@@ -1,7 +1,7 @@
 # Data sources — summit-expedition practice samples
 
 All samples are **small practice subsets** downloaded 2026-12-15 for local
-experimentation only. Total downloaded size: **~11 MB** (well under the
+experimentation only. Total downloaded size: **~22 MB** (well under the
 500 MB budget). Datasets and weights are **not committed to Git** (see
 `.gitignore`); manifests are committed so anyone can regenerate the exact
 same files.
@@ -29,20 +29,20 @@ stop threshold).
   (`https://api.inaturalist.org/v1/observations`, `quality_grade=research`,
   `photos=true`, sorted by votes). First photo of each observation,
   resized to iNaturalist's `medium` (~680 px) rendition.
-- **Sample:** 30 images — 6 each of Asian elephant (*Loxodonta africana*),
+- **Sample:** 120 images — 24 each of Asian elephant (*Loxodonta africana*),
   lion (*Panthera leo*), giraffe (*Giraffa camelopardalis*),
   zebra (*Equus zebra*), Indian peafowl (*Pavo cristatus*).
   Folders: `asian_elephant/ lion/ giraffe/ zebra/ indian_peafowl/`,
   files named `<species>_<observation_id>.jpg`.
-- **Licence:** per-photo, as recorded in `manifest.json`:
-  mostly **CC BY-NC 4.0**, plus CC BY, CC BY-SA, CC BY-NC-SA, CC BY-NC-ND,
-  CC0, and 2 photos with no licence code returned (treat as
+- **Licence:** per-photo, as recorded in `manifest.json` (120 photos):
+  CC BY-NC ×81, CC BY ×14, CC BY-NC-ND ×5, CC BY-NC-SA ×4, CC BY-SA ×2,
+  CC0 ×3, and 11 photos with no licence code returned (treat as
   **all-rights-reserved / do not redistribute**). **Non-commercial research
   use only — do not use commercially or redistribute the photos.**
   Attribution: cite the iNaturalist observation URL in `manifest.json`.
 - **Manifest:** `data/wildlife_images/manifest.json` (observation ID,
   licence, photo URL, observation URL, byte size per file).
-- **Size:** 3.4 MB total.
+- **Size:** 13.1 MB total.
 
 To expand later (e.g. to 100–200 images), re-run the same API call with a
 larger `per_page` / extra pages and more per-species targets — each
