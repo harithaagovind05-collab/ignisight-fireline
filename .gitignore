@@ -1,0 +1,78 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environment
+venv/
+.venv/
+env/
+ENV/
+
+# Data files — do not commit datasets
+data/*
+!data/.gitkeep
+*.csv
+*.parquet
+*.feather
+*.h5
+*.hdf5
+*.npz
+*.npy
+*.tif
+*.tiff
+*.adf
+*.shp
+*.shx
+*.dbf
+*.prj
+*.geojson
+*.gpkg
+*.kml
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.jpg
+*.jpeg
+*.png
+!docs/*.png
+*.mp4
+*.avi
+*.mov
+
+# Model weights / checkpoints
+models/*
+!models/.gitkeep
+*.pt
+*.pth
+*.onnx
+*.pkl
+*.joblib
+*.ckpt
+*.bin
+*.safetensors
+*.h5
+*.keras
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Apps / tooling
+.streamlit/
+.streamlit/secrets.toml
+__pycache__/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
