@@ -15,9 +15,12 @@ venv/
 env/
 ENV/
 
-# Data files — do not commit datasets
+# Data files — do not commit datasets (manifests with licences/URLs ARE committed)
 data/*
 !data/.gitkeep
+!data/*/
+!data/*/*.json
+!data/*/*/*.json
 *.csv
 *.parquet
 *.feather

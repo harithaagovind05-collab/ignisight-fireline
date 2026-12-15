@@ -1,0 +1,302 @@
+[
+  {
+    "file": "asian_elephant_102865331.jpg",
+    "species_label": "Asian elephant",
+    "taxon": "Loxodonta africana",
+    "obs_id": 102865331,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/172043765/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/102865331",
+    "bytes": 92892
+  },
+  {
+    "file": "asian_elephant_9439097.jpg",
+    "species_label": "Asian elephant",
+    "taxon": "Loxodonta africana",
+    "obs_id": 9439097,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/12833226/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/9439097",
+    "bytes": 37359
+  },
+  {
+    "file": "asian_elephant_29621881.jpg",
+    "species_label": "Asian elephant",
+    "taxon": "Loxodonta africana",
+    "obs_id": 29621881,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/46235912/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/29621881",
+    "bytes": 95133
+  },
+  {
+    "file": "asian_elephant_529615.jpg",
+    "species_label": "Asian elephant",
+    "taxon": "Loxodonta africana",
+    "obs_id": 529615,
+    "license": "cc-by-nc-sa",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/674164/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/529615",
+    "bytes": 101550
+  },
+  {
+    "file": "asian_elephant_33262442.jpg",
+    "species_label": "Asian elephant",
+    "taxon": "Loxodonta africana",
+    "obs_id": 33262442,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/52228463/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/33262442",
+    "bytes": 55346
+  },
+  {
+    "file": "asian_elephant_6484915.jpg",
+    "species_label": "Asian elephant",
+    "taxon": "Loxodonta africana",
+    "obs_id": 6484915,
+    "license": "cc-by-nc-nd",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/8202640/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/6484915",
+    "bytes": 56728
+  },
+  {
+    "file": "lion_214383153.jpg",
+    "species_label": "Lion",
+    "taxon": "Panthera leo",
+    "obs_id": 214383153,
+    "license": null,
+    "photo_url": "https://static.inaturalist.org/photos/378931921/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/214383153",
+    "bytes": 77788
+  },
+  {
+    "file": "lion_39540446.jpg",
+    "species_label": "Lion",
+    "taxon": "Panthera leo",
+    "obs_id": 39540446,
+    "license": "cc-by",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/62738921/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/39540446",
+    "bytes": 141430
+  },
+  {
+    "file": "lion_258473372.jpg",
+    "species_label": "Lion",
+    "taxon": "Panthera leo",
+    "obs_id": 258473372,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/463906933/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/258473372",
+    "bytes": 126871
+  },
+  {
+    "file": "lion_147856809.jpg",
+    "species_label": "Lion",
+    "taxon": "Panthera leo",
+    "obs_id": 147856809,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/254500649/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/147856809",
+    "bytes": 214193
+  },
+  {
+    "file": "lion_18038547.jpg",
+    "species_label": "Lion",
+    "taxon": "Panthera leo",
+    "obs_id": 18038547,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/27579558/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/18038547",
+    "bytes": 94221
+  },
+  {
+    "file": "lion_13389367.jpg",
+    "species_label": "Lion",
+    "taxon": "Panthera leo",
+    "obs_id": 13389367,
+    "license": null,
+    "photo_url": "https://static.inaturalist.org/photos/19636955/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/13389367",
+    "bytes": 250149
+  },
+  {
+    "file": "giraffe_202269353.jpg",
+    "species_label": "Giraffe",
+    "taxon": "Giraffa camelopardalis",
+    "obs_id": 202269353,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/357193977/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/202269353",
+    "bytes": 102864
+  },
+  {
+    "file": "giraffe_202308894.jpg",
+    "species_label": "Giraffe",
+    "taxon": "Giraffa camelopardalis",
+    "obs_id": 202308894,
+    "license": "cc-by-nc-sa",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/577657323/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/202308894",
+    "bytes": 185271
+  },
+  {
+    "file": "giraffe_35116497.jpg",
+    "species_label": "Giraffe",
+    "taxon": "Giraffa camelopardalis",
+    "obs_id": 35116497,
+    "license": "cc0",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/55355559/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/35116497",
+    "bytes": 22899
+  },
+  {
+    "file": "giraffe_239776664.jpg",
+    "species_label": "Giraffe",
+    "taxon": "Giraffa camelopardalis",
+    "obs_id": 239776664,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/427099097/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/239776664",
+    "bytes": 92890
+  },
+  {
+    "file": "giraffe_96781644.jpg",
+    "species_label": "Giraffe",
+    "taxon": "Giraffa camelopardalis",
+    "obs_id": 96781644,
+    "license": "cc-by-sa",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/160843859/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/96781644",
+    "bytes": 32705
+  },
+  {
+    "file": "giraffe_204631317.jpg",
+    "species_label": "Giraffe",
+    "taxon": "Giraffa camelopardalis",
+    "obs_id": 204631317,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/361716575/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/204631317",
+    "bytes": 81403
+  },
+  {
+    "file": "zebra_125599214.jpg",
+    "species_label": "Zebra",
+    "taxon": "Equus zebra",
+    "obs_id": 125599214,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/213008166/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/125599214",
+    "bytes": 111830
+  },
+  {
+    "file": "zebra_34152437.jpg",
+    "species_label": "Zebra",
+    "taxon": "Equus zebra",
+    "obs_id": 34152437,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/53713025/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/34152437",
+    "bytes": 118121
+  },
+  {
+    "file": "zebra_98394132.jpg",
+    "species_label": "Zebra",
+    "taxon": "Equus zebra",
+    "obs_id": 98394132,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/163807432/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/98394132",
+    "bytes": 277720
+  },
+  {
+    "file": "zebra_279907072.jpg",
+    "species_label": "Zebra",
+    "taxon": "Equus zebra",
+    "obs_id": 279907072,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/502680076/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/279907072",
+    "bytes": 98091
+  },
+  {
+    "file": "zebra_44520562.jpg",
+    "species_label": "Zebra",
+    "taxon": "Equus zebra",
+    "obs_id": 44520562,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/70585140/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/44520562",
+    "bytes": 98427
+  },
+  {
+    "file": "zebra_40749828.jpg",
+    "species_label": "Zebra",
+    "taxon": "Equus zebra",
+    "obs_id": 40749828,
+    "license": "cc-by-nc-sa",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/64595802/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/40749828",
+    "bytes": 75005
+  },
+  {
+    "file": "indian_peafowl_18691530.jpg",
+    "species_label": "Indian peafowl",
+    "taxon": "Pavo cristatus",
+    "obs_id": 18691530,
+    "license": "cc-by",
+    "photo_url": "https://static.inaturalist.org/photos/28617120/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/18691530",
+    "bytes": 60132
+  },
+  {
+    "file": "indian_peafowl_12247748.jpg",
+    "species_label": "Indian peafowl",
+    "taxon": "Pavo cristatus",
+    "obs_id": 12247748,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/17606614/medium.png",
+    "observation_url": "https://www.inaturalist.org/observations/12247748",
+    "bytes": 243777
+  },
+  {
+    "file": "indian_peafowl_58768328.jpg",
+    "species_label": "Indian peafowl",
+    "taxon": "Pavo cristatus",
+    "obs_id": 58768328,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/93844962/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/58768328",
+    "bytes": 167599
+  },
+  {
+    "file": "indian_peafowl_201044725.jpg",
+    "species_label": "Indian peafowl",
+    "taxon": "Pavo cristatus",
+    "obs_id": 201044725,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/354821106/medium.jpeg",
+    "observation_url": "https://www.inaturalist.org/observations/201044725",
+    "bytes": 164621
+  },
+  {
+    "file": "indian_peafowl_19127685.jpg",
+    "species_label": "Indian peafowl",
+    "taxon": "Pavo cristatus",
+    "obs_id": 19127685,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/29361909/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/19127685",
+    "bytes": 153238
+  },
+  {
+    "file": "indian_peafowl_165501696.jpg",
+    "species_label": "Indian peafowl",
+    "taxon": "Pavo cristatus",
+    "obs_id": 165501696,
+    "license": "cc-by-nc",
+    "photo_url": "https://inaturalist-open-data.s3.amazonaws.com/photos/286493118/medium.jpg",
+    "observation_url": "https://www.inaturalist.org/observations/165501696",
+    "bytes": 18941
+  }
+]

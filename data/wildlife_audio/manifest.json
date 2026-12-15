@@ -1,0 +1,29 @@
+[
+  {
+    "file": "asian_koel_XC1192379.mp3",
+    "species_label": "asian_koel",
+    "taxon": "Eudynamys scolopaceus",
+    "xeno_canto_id": "XC1192379",
+    "url": "https://xeno-canto.org/sounds/uploaded/XIBLXHRPJO/XC1192379-ASIAN-KOEL-MARINA-261101_0289.mp3",
+    "license": "CC BY-NC-SA 4.0 (per-recording, verify on XC page)",
+    "bytes": 405898
+  },
+  {
+    "file": "spotted_dove_XC1200947.mp3",
+    "species_label": "spotted_dove",
+    "taxon": "Spilopelia chinensis",
+    "xeno_canto_id": "XC1200947",
+    "url": "https://xeno-canto.org/sounds/uploaded/LSZURBUCIE/XC1200947-Spotted-Dove1.mp3",
+    "license": "CC BY-NC-SA 4.0 (per-recording, verify on XC page)",
+    "bytes": 236668
+  },
+  {
+    "file": "common_myna_XC1187893.mp3",
+    "species_label": "common_myna",
+    "taxon": "Acridotheres tristis",
+    "xeno_canto_id": "XC1187893",
+    "url": "https://xeno-canto.org/sounds/uploaded/AYKHDFBYIH/XC1187893-Common-Myna-singing-very-good-2026-07-11-Jumeirah-Village-Triangle,-Dubai-UAE_SoundDevices702_Telinga9_1950_edited.mp3",
+    "license": "CC BY-NC-SA 4.0 (per-recording, verify on XC page)",
+    "bytes": 813165
+  }
+]
