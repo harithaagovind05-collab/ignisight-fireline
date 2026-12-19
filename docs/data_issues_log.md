@@ -318,3 +318,27 @@
 - Target column 'fire' unique values: [0 1]
 2026-12-19 20:33:45,121 - INFO - Data cleaning complete. Final shape: (5005, 11)
 - Data cleaning complete. Final shape: (5005, 11)
+2026-12-19 22:45:04,510 - INFO - Generated synthetic dataset with 5050 samples
+- Generated synthetic dataset with 5050 samples
+2026-12-19 22:45:04,511 - INFO - Starting data cleaning. Original shape: (5050, 11)
+- Starting data cleaning. Original shape: (5050, 11)
+2026-12-19 22:45:04,533 - INFO - Removed 45 duplicate row(s). Shape after: (5005, 11)
+- Removed 45 duplicate row(s). Shape after: (5005, 11)
+2026-12-19 22:45:04,534 - INFO - Column 'humidity' has 100 missing values
+- Column 'humidity' has 100 missing values
+2026-12-19 22:45:04,534 - INFO - Column 'wind_speed' has 50 missing values
+- Column 'wind_speed' has 50 missing values
+2026-12-19 22:45:04,538 - INFO - Filled missing values in 'humidity' with median: 56.0615
+- Filled missing values in 'humidity' with median: 56.0615
+2026-12-19 22:45:04,539 - INFO - Filled missing values in 'wind_speed' with median: 10.0287
+- Filled missing values in 'wind_speed' with median: 10.0287
+2026-12-19 22:45:04,540 - INFO - Missing values: 150 -> 0
+- Missing values: 150 -> 0
+2026-12-19 22:45:04,541 - INFO - Converted temperature from Fahrenheit to Celsius (max was 103.9)
+- Converted temperature from Fahrenheit to Celsius (max was 103.9)
+2026-12-19 22:45:04,543 - INFO - Converted wind_speed from km/h to m/s (max was 71.8)
+- Converted wind_speed from km/h to m/s (max was 71.8)
+2026-12-19 22:45:04,545 - INFO - Target column 'fire' unique values: [0 1]
+- Target column 'fire' unique values: [0 1]
+2026-12-19 22:45:04,546 - INFO - Data cleaning complete. Final shape: (5005, 11)
+- Data cleaning complete. Final shape: (5005, 11)
