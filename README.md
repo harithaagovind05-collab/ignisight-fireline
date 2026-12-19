@@ -1,0 +1,217 @@
+# The Fireline: Autonomous Wildfire Simulation & Containment Intelligence
+
+**OOTY HACKS 2026 | The Summit Expedition | Mission 01**
+
+An offline, software-only decision-support platform that predicts wildfire risk, simulates fire propagation on a 64 x 64 terrain grid, coordinates a limited fleet of firefighting units, and measures how much better an optimised strategy performs than a baseline under identical conditions.
+
+> **Status note:** Parts marked *(done)* exist in this repository. Parts marked *(in progress)* or *(planned)* are being built during the event. All ML numbers produced so far come from **synthetic placeholder data** and are not findings. They will be regenerated on the provided core datasets.
+
+---
+
+## 1. Problem in one paragraph
+
+Wildfire spread depends on terrain, vegetation, moisture, wind and weather. Given multi-source (and deliberately messy) datasets, we must clean and integrate them, predict ignition and vulnerable regions, simulate propagation with physics-style rules, coordinate firefighting units that have speed, capacity and cooldown limits, allocate scarce resources intelligently, visualise everything interactively, and quantify the improvement over a baseline.
+
+**Fixed constraints:** 64 x 64 grid, 100 m per cell, 10-minute simulation step, limited resources, core datasets mandatory, core simulation must run **without internet**, software only.
+
+---
+
+## 2. System overview
+
+```
+RAW DATA (core + supplementary)
+   |
+   v
+[1] Data layer      clean -> features -> 64x64 layers
+   |
+   v
+[2] ML layer        risk_map | vulnerability_map | spread_prior
+   |
+   v
+[3] Fire simulator  <---- state / actions ---->  [4] Agents + optimiser
+   |                                                   |
+   +---------------------------+-----------------------+
+                               v
+[5] Evaluation   same seeds, many runs, baseline vs optimised
+                               v
+[6] Dashboard    interactive map, controls, comparison charts
+```
+
+| Block | Purpose | Status |
+|---|---|---|
+| 1. Data layer | Cleaning, integration, feature engineering, issue log | done (on synthetic data), real data pending |
+| 2. ML layer | Calibrated ignition risk, vulnerability map, spread prior | done (on synthetic data) |
+| 3. Fire simulator | Vectorised cellular automaton, 10-minute steps, seeded randomness | in progress |
+| 4. Agents + optimiser | Units, cooldowns, assignment, firebreaks, replanning | in progress |
+| 5. Evaluation | Burned area, containment time, resources, travel distance | planned |
+| 6. Dashboard | Streamlit interface | in progress |
+
+---
+
+## 3. Quick start (Windows, PowerShell)
+
+```powershell
+git clone <repository-url>
+cd summit-expedition
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+python verify_setup.py                 # checks that all libraries import
+python -m src.ml.run_pipeline          # raw data -> models -> ML output arrays
+python -m src.ml.api                   # prints the three outputs and timing
+pytest tests -q                        # runs the test suite
+streamlit run app/main.py              # dashboard at http://localhost:8501
+```
+
+Requirements: Python 3.10+ (developed on 3.13), CPU only (no GPU needed).
+
+The pipeline runs on synthetic placeholder data by default (`data.source: "synthetic"` in `config.yaml`). Switch this setting once the real core datasets are placed in `data/raw/`.
+
+---
+
+## 4. Repository layout
+
+```
+summit-expedition/
+|-- config.yaml            all tunable values and the random seed
+|-- requirements.txt
+|-- verify_setup.py
+|-- app/main.py            Streamlit dashboard
+|-- data/
+|   |-- raw/               provided datasets (not committed)
+|   `-- processed/         cleaned data and 64x64 layers
+|-- src/
+|   |-- ml/                data cleaning, features, training, calibration,
+|   |                      prediction, vulnerability, spread prior, api
+|   |-- sim/               grid and fire-spread engine         (in progress)
+|   |-- agents/            units, strategies, optimiser        (in progress)
+|   `-- eval/              metrics and experiments             (planned)
+|-- models/                trained models and output arrays
+|-- docs/                  data issue log, model report, plots, AI usage log
+`-- tests/                 pytest tests
+```
+
+---
+
+## 5. Data contract (shared by everyone)
+
+- Grid: **64 x 64**, **100 m** per cell, **10 minutes** per step.
+- Spatial layers are `float32` arrays of shape `(64, 64)`: `elevation`, `slope`, `vegetation`, `moisture`, `wind_u`, `wind_v`.
+- Time-varying weather: shape `(T, 64, 64)`, or `(T,)` when uniform over the grid.
+- Fire state codes: `0` unburnt, `1` burning, `2` burnt, `3` firebreak/protected.
+- Every tunable number lives in `config.yaml`. Every random call uses the seed from `config.yaml`.
+- The core simulation never needs the internet.
+
+**Conventions to confirm once the real datasets arrive** (and then record here):
+- Wind: whether `wind_u` / `wind_v` mean the direction the wind blows **toward** or comes **from**. Datasets usually give the direction it comes *from*; convert once, in the data layer.
+- Neighbour order for `spread_prior` (axis 0): **N, NE, E, SE, S, SW, W, NW**. The exact `(dy, dx)` pairs are defined in `src/ml/spread_prior.py`. Use the same order in the simulator.
+
+---
+
+## 6. ML outputs and interface
+
+Regenerate everything with:
+
+```powershell
+python -m src.ml.run_pipeline
+```
+
+| Output | File | Shape / dtype | Meaning |
+|---|---|---|---|
+| Risk map | `models/risk_map.npy` | (64, 64) float32, 0 to 1 | Calibrated ignition probability per cell |
+| Vulnerability map | `models/vulnerability_map.npy` | (64, 64) float32, 0 to 1 | Risk weighted by downwind fuel exposure; target priority for the optimiser |
+| Spread prior | `models/spread_prior.npy` | (8, 64, 64) float32 | Probability that a burning cell ignites each of its 8 neighbours in one 10-minute step |
+
+Re-callable interface for the simulator (recomputes quickly when wind changes):
+
+```python
+from src.ml.api import predict_all
+out = predict_all(layers_or_dataframe, weather)
+# out["risk_map"], out["vulnerability_map"], out["spread_prior"]
+```
+
+Notes for consumers:
+- The risk map is calibrated on the training table, which is a different population from the full grid. **The optimiser should use ranks or percentiles of the map**, not raw probabilities.
+- Recompute with `predict_all` only when the wind changes by more than a set threshold, and cache the result.
+- `spread_prior` coefficients (in `config.yaml` under `spread_prior`) are placeholders until calibrated on the provided historical fires.
+
+---
+
+## 7. ML pipeline details
+
+1. **Cleaning** (`clean_data.py`): missing values, duplicate rows, unit conversions, mixed formats. Every fix is appended to `docs/data_issues_log.md`.
+2. **Features** (`features.py`): slope from elevation, wind u/v components, dryness index, vegetation density, interactions, temporal features. The feature `burning_neighbors_frac` is **off by default** (`features.use_burning_neighbors: false`) because it is built from neighbouring fire labels. An ablation (`docs/ablation_burning_neighbors.md`) showed the models do not need it.
+3. **Training** (`train.py`): logistic regression, random forest, XGBoost, with class weights, a spatial train/test split, and 5-fold spatial cross-validation. The best model is chosen by mean CV PR-AUC (ROC-AUC as tiebreaker). The test set is used only for the final report.
+4. **Leakage check** (`leakage_check.py`): flags target-derived features, high correlation and high single-feature ROC-AUC.
+5. **Calibration** (`calibration.py`): sigmoid vs isotonic compared on a spatial validation split; the decision threshold is chosen on validation, not on the test set.
+6. **Prediction** (`predict.py`): risk map plus a base-rate check against the training fire rate.
+7. **Vulnerability and spread prior** (`vulnerability.py`, `spread_prior.py`): vectorised with NumPy and SciPy, no per-cell Python loops.
+
+Reports: `docs/model_report.md`, `docs/training_results.json`, `docs/calibration_results.json`, plots in `docs/`.
+
+---
+
+## 8. Simulation and optimisation design
+
+**Per 10-minute step:**
+1. Update weather (wind, moisture).
+2. Recompute risk, vulnerability and spread prior if conditions changed.
+3. Optimiser assigns each available unit a target and an action.
+4. Units move (speed limit, cannot cross active fire), then suppress fire or build a firebreak, then enter cooldown.
+5. Fire spreads using `spread_prior` and a seeded random draw.
+6. Record burned area, burning cells, unit positions, distance travelled, resources used.
+7. Stop when nothing is burning (containment time) or the scenario ends.
+
+**Strategies compared** (identical start conditions and seeds):
+1. No action
+2. Baseline: each unit goes to the nearest burning cell
+3. Risk-priority: units target high-vulnerability cells ahead of the fire front
+4. Risk-priority plus firebreaks
+5. Adaptive (optional): Monte Carlo burn probabilities and replanning on wind shifts
+
+**Metrics:** total burned area, containment time, resource consumption, total unit travel distance. Reported as averages over many seeded runs, with spread (for example standard deviation).
+
+---
+
+## 9. Reproducibility
+
+- Fixed seeds from `config.yaml`.
+- One command per component (see Quick start).
+- Pinned `requirements.txt`.
+- Before submission, test on a fresh clone: new folder, new venv, install, run the commands above.
+
+---
+
+## 10. Disclosures
+
+**AI development tools used:** Adaption AI chat (organiser-provided), OpenClaude, FreeBuff, and Claude. Details of what each was used for are kept in `docs/ai_usage.md`.
+
+**Open-source libraries:** NumPy, pandas, SciPy, scikit-learn, XGBoost, LightGBM, matplotlib, seaborn, plotly, geopandas, shapely, rasterio, folium, Streamlit, PyTorch (CPU), networkx, simpy, pytest, and others listed in `requirements.txt`.
+
+**Datasets:** the provided core simulation datasets (to be listed here with file names once released), plus any supplementary datasets, each with its source and licence in `docs/data_sources.md`.
+
+**Original work:** the main project is developed during the hackathon. Placeholder development before the datasets were released used only synthetic data and generic code.
+
+---
+
+## 11. Assumptions and limitations
+
+- Current ML results are computed on **synthetic data** and demonstrate the pipeline only.
+- The spread formula is a simplified physics-style model, not a full Rothermel implementation. Its coefficients must be calibrated on the provided historical fires.
+- The risk model is trained on tabular rows and applied to a grid, so probabilities are rank-reliable but not guaranteed to be absolute.
+- Units move at constant speed and cannot cross active fire.
+- Add further assumptions here as they are made.
+
+---
+
+## 12. Team
+
+| Role | Owner | Responsibility |
+|---|---|---|
+| ML and Data Lead | *(name)* | Cleaning, features, risk models, validation, ML outputs |
+| Simulation Engineer | *(name)* | Grid engine, spread rules, weather dynamics |
+| Agents and Optimisation Lead | *(name)* | Units, strategies, metrics, experiments |
+| Frontend, Integration and Pitch Lead | *(name)* | Dashboard, merging, documentation, demo |
+
+Team name: *(name)* | College: Sri Shakthi Institute of Engineering and Technology
