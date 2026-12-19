@@ -2,15 +2,18 @@
 
 Source: `weather_10min.npz` (10-minute steps). Each scenario is a 144-step (24 hour) window.
 
-| Scenario | Start time | Mean wind (m/s) | Max wind (m/s) | Mean humidity (%) | Wind-shift size (deg) |
-|---|---|---|---|---|---|
-| windy_dry | 2026-02-05T18:50:00 | 1.83 | 3.16 | 67.1 | -12.1 at local step 40 |
-| wind_shift | 2026-02-03T09:30:00 | 1.54 | 3.18 | 71.9 | -163.3 at local step 72 |
-| calm_baseline | 2026-02-05T03:20:00 | 1.14 | 2.72 | 78.3 | +12.7 at local step 61 |
+| Scenario | Start time | Mean wind (m/s) | Max wind (m/s) | Mean humidity (%) | Min humidity (%) | Daytime mean humidity (%) | Min moisture | Wind-shift size (deg) |
+|---|---|---|---|---|---|---|---|---|
+| windy_dry | 2026-04-14T23:10:00 | 3.13 | 4.75 | 46.5 | 32.0 | 36.9 | 0.313 | +8.6 at local step 110 |
+| wind_shift | 2026-02-03T09:30:00 | 1.54 | 3.18 | 71.9 | 28.0 | 43.3 | 0.316 | -163.3 at local step 72 |
+| calm_baseline | 2026-04-03T20:40:00 | 0.85 | 2.36 | 82.4 | 64.0 | 72.9 | 0.600 | +25.9 at local step 3 |
 
 ## Scenario details
 
-1. **windy_dry**: highest mean wind speed among all windows with mean humidity below the median window humidity (73.0%).
+- **Humidity and moisture columns**: minimum humidity is the lowest relative humidity in the window. Daytime mean humidity uses 10:00 to 17:00 local time (Asia/Calcutta), inclusive of both ends. Minimum moisture is the lowest per-step moisture value in the window.
+- **windy_dry selection**: highest mean wind speed among windows whose minimum humidity is in the lowest 25% of all windows. Percentile used: 25% (minimum-humidity threshold = 36.0%).
+
+1. **windy_dry**: highest mean wind speed among windows whose minimum humidity is in the lowest 25% of the box's candidate windows.
 2. **wind_shift**: window centred on the largest single-step wind direction change of the smoothed direction (circular moving average, window 5 steps). Event: -163.3 degrees at local step 72 (2026-02-03T21:30:00). Circular differences are used, so wrap-around at 0/360 degrees is handled correctly.
 3. **calm_baseline**: lowest mean wind speed.
 

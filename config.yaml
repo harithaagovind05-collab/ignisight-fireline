@@ -132,6 +132,13 @@ public_data:
     95: 0.8
     100: 0.3
 
+# Scenario selection settings (used by src/data/scenarios.py)
+scenarios:
+  windy_dry_min_humidity_percentile: 25  # windows with min humidity in the lowest 25% are eligible
+  local_timezone: "Asia/Calcutta"  # local time for daytime mean humidity
+  daytime_start_hour: 10  # 10:00 local
+  daytime_end_hour: 17  # 17:00 local (inclusive)
+
 # Vulnerability map settings
 vulnerability:
   kernel_size: 7  # neighbourhood side length in grid cells (odd)

@@ -29,6 +29,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import yaml
 
 SCENARIO_NAMES = ['windy_dry', 'wind_shift', 'calm_baseline']
@@ -91,12 +92,26 @@ def compute_moisture_series(weather: dict, config: dict) -> np.ndarray:
     return np.clip(moisture, 0.0, 1.0).astype(np.float32)
 
 
+def daytime_mask(time_strings, timezone_name: str = 'Asia/Calcutta',
+                 start_hour: int = 10, end_hour: int = 17) -> np.ndarray:
+    """Boolean mask for daytime steps (start_hour:00 to end_hour:00 local, both inclusive)."""
+    times = pd.to_datetime(pd.Series(time_strings))
+    if times.dt.tz is None:
+        times = times.dt.tz_localize('UTC')
+    local = times.dt.tz_convert(timezone_name)
+    minutes = (local.dt.hour * 60 + local.dt.minute).to_numpy()
+    return (minutes >= int(start_hour) * 60) & (minutes <= int(end_hour) * 60)
+
+
 def _window_stats(weather: dict, start: int, window_steps: int,
-                  direction_change: np.ndarray) -> dict:
+                  direction_change: np.ndarray, moisture_series: np.ndarray,
+                  day_mask: np.ndarray) -> dict:
     """Summary statistics for one window starting at `start`."""
     end = start + window_steps
     speed = np.asarray(weather['wind_speed'][start:end], dtype=float)
     humidity = np.asarray(weather['relative_humidity'][start:end], dtype=float)
+    day = day_mask[start:end]
+    daytime_mean = float(humidity[day].mean()) if day.any() else float('nan')
     seg = np.abs(direction_change[start + 1:end])
     if seg.size:
         j = int(np.argmax(seg))
@@ -112,6 +127,9 @@ def _window_stats(weather: dict, start: int, window_steps: int,
         'mean_wind_speed': float(speed.mean()),
         'max_wind_speed': float(speed.max()),
         'mean_humidity': float(humidity.mean()),
+        'min_humidity': float(humidity.min()),
+        'daytime_mean_humidity': daytime_mean,
+        'min_moisture': float(np.asarray(moisture_series[start:end], dtype=float).min()),
         'wind_shift_degrees': signed,
         'wind_shift_abs_degrees': abs(signed),
         'wind_shift_step_index': int(local_step),
@@ -120,24 +138,34 @@ def _window_stats(weather: dict, start: int, window_steps: int,
     }
 
 
-def select_windows(weather: dict, config: dict) -> dict:
+def select_windows(weather: dict, config: dict,
+                   moisture_series: np.ndarray = None) -> dict:
     """
     Choose the three scenario windows from the weather series.
 
     Returns a dict with keys 'windy_dry', 'wind_shift', 'calm_baseline', plus
-    'window_steps' and 'humidity_median'.
+    'window_steps', 'windy_dry_min_humidity_percentile' and
+    'windy_dry_min_humidity_threshold'.
     """
     cfg = config.get('public_data', {})
+    scen = config.get('scenarios', {})
     step_minutes = int(cfg.get('weather_step_minutes', 10))
     window_hours = float(cfg.get('scenario_window_hours', 24))
     window_steps = int(round(window_hours * 60.0 / step_minutes))
     smooth_steps = int(cfg.get('scenario_direction_smooth_steps', 5))
+    percentile = float(scen.get('windy_dry_min_humidity_percentile', 25))
+    tz_name = str(scen.get('local_timezone', 'Asia/Calcutta'))
+    day_start = int(scen.get('daytime_start_hour', 10))
+    day_end = int(scen.get('daytime_end_hour', 17))
 
     n = len(weather['time'])
     if n < window_steps:
         raise ValueError(
             f"Weather series has {n} steps, fewer than one {window_steps}-step window"
         )
+    if moisture_series is None:
+        moisture_series = compute_moisture_series(weather, config)
+    day_mask = daytime_mask(weather['time'], tz_name, day_start, day_end)
 
     speed = np.asarray(weather['wind_speed'], dtype=float)
     humidity = np.asarray(weather['relative_humidity'], dtype=float)
@@ -145,13 +173,12 @@ def select_windows(weather: dict, config: dict) -> dict:
 
     starts = list(range(0, n - window_steps + 1))
     mean_speed = np.array([speed[s:s + window_steps].mean() for s in starts])
-    mean_humidity = np.array([humidity[s:s + window_steps].mean() for s in starts])
+    min_humidity = np.array([humidity[s:s + window_steps].min() for s in starts])
 
-    # 1. windy_dry: highest mean wind among windows with below-median humidity
-    median_humidity = float(np.median(mean_humidity))
-    below = mean_humidity < median_humidity
-    if not below.any():
-        below = mean_humidity <= median_humidity
+    # 1. windy_dry: highest mean wind among windows whose minimum humidity is in
+    #    the lowest `percentile` percent of all windows.
+    humidity_threshold = float(np.percentile(min_humidity, percentile))
+    below = min_humidity <= humidity_threshold
     candidate_idx = np.where(below)[0]
     windy_idx = candidate_idx[int(np.argmax(mean_speed[candidate_idx]))]
     windy_start = starts[int(windy_idx)]
@@ -171,10 +198,17 @@ def select_windows(weather: dict, config: dict) -> dict:
         'window_steps': int(window_steps),
         'step_minutes': step_minutes,
         'smooth_steps': smooth_steps,
-        'humidity_median': median_humidity,
-        'windy_dry': _window_stats(weather, windy_start, window_steps, delta),
-        'wind_shift': _window_stats(weather, shift_start, window_steps, delta),
-        'calm_baseline': _window_stats(weather, calm_start, window_steps, delta),
+        'windy_dry_min_humidity_percentile': percentile,
+        'windy_dry_min_humidity_threshold': humidity_threshold,
+        'timezone': tz_name,
+        'daytime_start_hour': day_start,
+        'daytime_end_hour': day_end,
+        'windy_dry': _window_stats(weather, windy_start, window_steps, delta,
+                                   moisture_series, day_mask),
+        'wind_shift': _window_stats(weather, shift_start, window_steps, delta,
+                                    moisture_series, day_mask),
+        'calm_baseline': _window_stats(weather, calm_start, window_steps, delta,
+                                       moisture_series, day_mask),
     }
     return result
 
@@ -217,14 +251,17 @@ def write_scenarios_report(selection: dict, saved_paths: dict,
         f"Source: `weather_10min.npz` ({step_minutes}-minute steps). Each scenario is a "
         f"{selection['window_steps']}-step ({selection['window_steps'] * step_minutes // 60} hour) window.",
         "",
-        "| Scenario | Start time | Mean wind (m/s) | Max wind (m/s) | Mean humidity (%) | Wind-shift size (deg) |",
-        "|---|---|---|---|---|---|",
+        "| Scenario | Start time | Mean wind (m/s) | Max wind (m/s) | Mean humidity (%) | "
+        "Min humidity (%) | Daytime mean humidity (%) | Min moisture | Wind-shift size (deg) |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for name in SCENARIO_NAMES:
         info = selection[name]
         lines.append(
             f"| {name} | {info['start_time']} | {info['mean_wind_speed']:.2f} | "
             f"{info['max_wind_speed']:.2f} | {info['mean_humidity']:.1f} | "
+            f"{info['min_humidity']:.1f} | {info['daytime_mean_humidity']:.1f} | "
+            f"{info['min_moisture']:.3f} | "
             f"{info['wind_shift_degrees']:+.1f} at local step {info['wind_shift_step_index']} |"
         )
     lines.append("")
@@ -233,8 +270,17 @@ def write_scenarios_report(selection: dict, saved_paths: dict,
     lines.extend([
         "## Scenario details",
         "",
-        "1. **windy_dry**: highest mean wind speed among all windows with mean humidity "
-        f"below the median window humidity ({selection['humidity_median']:.1f}%).",
+        f"- **Humidity and moisture columns**: minimum humidity is the lowest relative humidity "
+        f"in the window. Daytime mean humidity uses 10:00 to 17:00 local time "
+        f"({selection['timezone']}), inclusive of both ends. Minimum moisture is the lowest "
+        f"per-step moisture value in the window.",
+        f"- **windy_dry selection**: highest mean wind speed among windows whose minimum "
+        f"humidity is in the lowest {selection['windy_dry_min_humidity_percentile']:g}% of all "
+        f"windows. Percentile used: {selection['windy_dry_min_humidity_percentile']:g}% "
+        f"(minimum-humidity threshold = {selection['windy_dry_min_humidity_threshold']:.1f}%).",
+        "",
+        "1. **windy_dry**: highest mean wind speed among windows whose minimum humidity is in the "
+        f"lowest {selection['windy_dry_min_humidity_percentile']:g}% of the box's candidate windows.",
         "2. **wind_shift**: window centred on the largest single-step wind direction change "
         f"of the smoothed direction (circular moving average, window {selection['smooth_steps']} steps). "
         f"Event: {shift['wind_shift_degrees']:+.1f} degrees at local step "
@@ -336,19 +382,24 @@ def run_scenarios(config_path: str = "config.yaml") -> dict:
         raise ValueError(f"Weather file {weather_path} is missing arrays: {missing}")
 
     moisture_series = compute_moisture_series(weather, config)
-    selection = select_windows(weather, config)
+    selection = select_windows(weather, config, moisture_series=moisture_series)
     saved = save_scenario_files(weather, selection, config, scenarios_dir, moisture_series)
     write_scenarios_report(selection, saved, report_path, config)
     plot_scenarios(weather, selection, plot_path)
 
     print(f"Scenario window: {selection['window_steps']} steps "
           f"({selection['window_steps'] * selection['step_minutes'] // 60} hours)")
+    print(f"windy_dry humidity percentile used: {selection['windy_dry_min_humidity_percentile']:g}% "
+          f"(min-humidity threshold {selection['windy_dry_min_humidity_threshold']:.1f}%)")
     for name in SCENARIO_NAMES:
         info = selection[name]
         print(
             f"  {name}: start={info['start_time']}, "
             f"mean wind={info['mean_wind_speed']:.2f} m/s, max={info['max_wind_speed']:.2f} m/s, "
             f"mean humidity={info['mean_humidity']:.1f}%, "
+            f"min humidity={info['min_humidity']:.1f}%, "
+            f"daytime mean humidity={info['daytime_mean_humidity']:.1f}%, "
+            f"min moisture={info['min_moisture']:.3f}, "
             f"wind shift={info['wind_shift_degrees']:+.1f} deg at local step "
             f"{info['wind_shift_step_index']} ({info['wind_shift_time']})"
         )

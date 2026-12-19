@@ -102,16 +102,27 @@ def test_known_windows_from_handmade_series():
     weather = _handmade_weather()
     selection = select_windows(weather, _config())
 
-    # windy_dry: exact block 1 (mean wind 10, humidity 20 below median)
+    # windy_dry: exact block 1 (mean wind 10; min humidity 20 is in the lowest 25%)
     windy = selection['windy_dry']
     assert windy['start_index'] == 144
     assert abs(windy['mean_wind_speed'] - 10.0) < 1e-6
     assert abs(windy['mean_humidity'] - 20.0) < 1e-6
+    assert selection['windy_dry_min_humidity_percentile'] == 25.0
+    assert abs(selection['windy_dry_min_humidity_threshold'] - 20.0) < 1e-6
+    assert windy['min_humidity'] <= selection['windy_dry_min_humidity_threshold']
+    # new humidity / moisture stats
+    assert abs(windy['min_humidity'] - 20.0) < 1e-6
+    assert abs(windy['daytime_mean_humidity'] - 20.0) < 1e-6
+    temp_term = 1.0 - 30.0 / 45.0
+    assert abs(windy['min_moisture'] - (0.6 * 0.20 + 0.25 * temp_term)) < 1e-5
 
     # calm_baseline: exact block 0 (mean wind 1; tie with block 3 broken by earliest start)
     calm = selection['calm_baseline']
     assert calm['start_index'] == 0
     assert abs(calm['mean_wind_speed'] - 1.0) < 1e-6
+    assert abs(calm['min_humidity'] - 80.0) < 1e-6
+    assert abs(calm['daytime_mean_humidity'] - 80.0) < 1e-6
+    assert abs(calm['min_moisture'] - (0.6 * 0.80 + 0.25 * temp_term)) < 1e-5
 
     # wind_shift: the 90 -> 300 deg jump at step 432, circularly -150 deg.
     # Smoothed over 5 steps (circular mean of u,v), the largest single-step
@@ -178,4 +189,6 @@ def test_run_scenarios_saves_files_report_and_plot(tmp_path):
     assert 'not in space' in report
     assert 'modelling assumption' in report
     assert 'Start time' in report and 'Wind-shift size' in report
+    assert 'Min humidity' in report and 'Daytime mean humidity' in report and 'Min moisture' in report
+    assert 'Percentile used: 25%' in report
     assert (tmp_path / 'scenarios.png').exists()
