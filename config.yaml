@@ -18,6 +18,7 @@ features:
   vegetation_col: "vegetation"
   slope_window: 3  # window size for slope calculation
   neighbor_radius: 1  # radius for neighbor features
+  use_burning_neighbors: false  # burning_neighbors_frac uses target labels (leakage); off by default
 
 # Model settings
 models:

@@ -147,8 +147,11 @@ def engineer_grid_features(grid_df: pd.DataFrame, config_path: str = "config.yam
     """
     from src.ml.features import build_features
 
-    # Build features (without target-dependent features)
-    df = build_features(grid_df, config_path)
+    config = load_config(config_path)
+    use_burning_neighbors = bool(config.get('features', {}).get('use_burning_neighbors', False))
+
+    # Build features. burning_neighbors_frac only exists when enabled in config.
+    df = build_features(grid_df, config_path, use_burning_neighbors=use_burning_neighbors)
 
     # Drop target-dependent features if they were created
     target_features = ['burning_neighbors_frac', 'fire']
@@ -156,8 +159,8 @@ def engineer_grid_features(grid_df: pd.DataFrame, config_path: str = "config.yam
         if col in df.columns:
             df = df.drop(columns=[col])
 
-    # Add dummy burning_neighbors_frac for model compatibility (grid has no fire history)
-    if 'burning_neighbors_frac' not in df.columns:
+    # The grid has no fire history; use zero exposure when the feature is enabled
+    if use_burning_neighbors:
         df['burning_neighbors_frac'] = 0.0
 
     return df

@@ -210,13 +210,17 @@ def compute_temporal_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def build_features(df: pd.DataFrame, config_path: str = "config.yaml") -> pd.DataFrame:
+def build_features(df: pd.DataFrame, config_path: str = "config.yaml",
+                   use_burning_neighbors: Optional[bool] = None) -> pd.DataFrame:
     """
     Build all features for the wildfire risk model.
 
     Args:
         df: Cleaned dataframe with raw features
         config_path: Path to config.yaml
+        use_burning_neighbors: Override for features.use_burning_neighbors in config.
+            burning_neighbors_frac uses the target labels of neighbours, so it leaks
+            the target; it is off by default.
 
     Returns:
         DataFrame with engineered features
@@ -226,6 +230,8 @@ def build_features(df: pd.DataFrame, config_path: str = "config.yaml") -> pd.Dat
 
     slope_window = feat_config.get('slope_window', 3)
     neighbor_radius = feat_config.get('neighbor_radius', 1.0)
+    if use_burning_neighbors is None:
+        use_burning_neighbors = bool(feat_config.get('use_burning_neighbors', False))
 
     df = df.copy()
     original_cols = df.columns.tolist()
@@ -263,8 +269,8 @@ def build_features(df: pd.DataFrame, config_path: str = "config.yaml") -> pd.Dat
             radius=neighbor_radius)
         print("  - Added vegetation density")
 
-    # 6. Burning neighbors (if target available)
-    if 'fire' in df.columns:
+    # 6. Burning neighbors (optional, off by default because it leaks the target)
+    if use_burning_neighbors and 'fire' in df.columns:
         df['burning_neighbors_frac'] = compute_burning_neighbors(
             df['x'].values, df['y'].values, df['fire'].values,
             radius=neighbor_radius * 2)
