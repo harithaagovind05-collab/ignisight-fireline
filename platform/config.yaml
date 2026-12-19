@@ -1,0 +1,74 @@
+# Mission 01: The Fireline - single source of truth for all tunable numbers.
+project:
+  name: "Mission 01: The Fireline"
+  seed: 42
+
+grid:
+  size: 64              # cells per side
+  cell_size_m: 100      # metres per cell
+
+time:
+  n_steps: 144          # 24 h at 10-minute steps
+  step_minutes: 10
+
+units:
+  n_units: 4
+  speed_cells_per_step: 2        # cells a unit can move in one 10-minute step
+  capacity_cells_per_step: 3     # burning cells suppressed with one suppress action
+  cooldown_steps: 1              # steps a unit must wait between suppress/firebreak actions
+  start_position: [60, 2]        # base station (row, col); unit k starts at (row, col + k)
+
+wind:
+  base_speed_kmh: 14.0
+  base_direction_deg: 215.0      # direction the wind blows TOWARD, degrees clockwise from north
+  shift_step: 72                 # step where the wind shift starts (12 h)
+  shift_angle_deg: 55.0          # direction change at the shift
+  shift_ramp_steps: 3            # steps to ramp from old to new direction
+  speed_after_shift_factor: 1.25
+
+runs:
+  seeds: [7, 13, 21, 42, 99]     # seeds for the run files in results/
+
+monte_carlo:
+  runs: 10                       # runs per strategy for burn_prob
+  seed_base: 5000                # run i uses seed seed_base + i
+  snapshot_every: 6              # save burn_prob every 6 steps
+
+sensitivity:
+  n_units: [1, 2, 3, 4, 6]       # unit counts for the sensitivity sweep
+  seeds: 5                       # use the first N seeds from runs.seeds (must be 2..len(runs.seeds))
+  confidence: 0.95               # confidence level of the sensitivity CI
+
+# Contract checker settings (single source for check_contract.py).
+checks:
+  summary_tolerance: 0.01        # abs tolerance for recomputed leaderboard/sensitivity values
+  distance_tolerance_m: 0.5      # abs tolerance for move distance = Chebyshev cells x cell_size_m
+  metric_tolerance: 0.01         # abs tolerance for precision/recall vs the confusion matrix
+
+# File owners, used in missing-file errors. First match wins (exact or path prefix).
+owners:
+  - match: "config.yaml"
+    owner: "Integration"
+  - match: "data/processed/wind_schedule.npy"
+    owner: "Simulation engineer"
+  - match: "data/processed/"
+    owner: "ML lead"
+  - match: "results/leaderboard.csv"
+    owner: "Agents lead"
+  - match: "results/sensitivity.csv"
+    owner: "Agents lead"
+  - match: "results/"
+    owner: "Simulation engineer"
+
+# Numbers below are used by the mock generator only (Phase 1).
+mock:
+  base_spread_rate: 0.10         # base chance per step that fire spreads to one neighbour
+  weather_factor_at_end: 0.45    # spread multiplier at step 144 after the wind shift
+  firebreak_half_length: 2       # firebreak line: 2*half_length + 1 cells, perpendicular to wind
+  fire_jump_cells: 30            # new burning cells in one step that count as a fire_jump
+  ignition: [8, 54]              # ignition cell (row, col), upwind of most of the map
+  elevation_range_m: [350.0, 2450.0]
+  wind_speed_noise: 0.10         # relative noise on wind speed
+  # Mock only: make each strategy visibly stronger than the one before.
+  capacity_by_strategy: {none: 0, nearest: 2, risk: 3, risk_firebreak: 4}
+  cooldown_by_strategy: {none: 0, nearest: 2, risk: 1, risk_firebreak: 1}
