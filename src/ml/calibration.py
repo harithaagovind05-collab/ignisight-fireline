@@ -314,9 +314,18 @@ def _resolve_model_name(config: dict, model_path: str, model_name: str = None) -
     results_file = Path("docs/training_results.json")
     if results_file.exists():
         with open(results_file) as f:
-            test_results = json.load(f).get('test_results', {})
-        if test_results:
-            return max(test_results, key=lambda k: test_results[k]['roc_auc'])
+            data = json.load(f)
+        if data.get('best_model'):
+            return data['best_model']
+        cv_results = data.get('cv_results', {})
+        if cv_results:
+            from src.ml.train import select_best_model_name
+            sel = data.get('selection', {})
+            return select_best_model_name(
+                cv_results,
+                primary=sel.get('primary', 'pr_auc_mean'),
+                tiebreaker=sel.get('tiebreaker', 'roc_auc_mean'),
+            )
     return 'random_forest'
 
 

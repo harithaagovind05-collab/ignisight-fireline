@@ -6,13 +6,15 @@ import joblib
 import json
 from pathlib import Path
 from typing import Dict, Tuple, Any, List
-from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
+from sklearn.base import clone
+from sklearn.model_selection import train_test_split, GroupKFold
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (roc_auc_score, average_precision_score,
                              recall_score, f1_score, classification_report,
-                             confusion_matrix)
+                             confusion_matrix, brier_score_loss)
 from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import Pipeline
 import xgboost as xgb
 import warnings
 warnings.filterwarnings('ignore')
@@ -170,36 +172,81 @@ def train_and_evaluate(X_train: pd.DataFrame, X_test: pd.DataFrame,
     return results, trained_models
 
 
-def cross_validate_models(X: pd.DataFrame, y: pd.Series,
-                          models: Dict[str, Any],
-                          cv_folds: int = 5,
-                          random_state: int = 42) -> Dict[str, Dict[str, float]]:
-    """Perform cross-validation for all models."""
+def make_spatial_groups(coords: pd.DataFrame, n_blocks: int = 20,
+                        random_state: int = 42) -> np.ndarray:
+    """Assign each row to a spatial grid block (used for spatial CV folds)."""
+    x_bins = pd.qcut(coords['x'], q=n_blocks, duplicates='drop')
+    y_bins = pd.qcut(coords['y'], q=n_blocks, duplicates='drop')
+    block_ids = (x_bins.astype(str) + '_' + y_bins.astype(str)).to_numpy()
+
+    # Shuffle block ids with the seed so folds are reproducible but not ordered
+    unique_blocks = np.unique(block_ids)
+    rng = np.random.RandomState(random_state)
+    perm = rng.permutation(len(unique_blocks))
+    mapping = {block: int(perm[i]) for i, block in enumerate(unique_blocks)}
+    return np.array([mapping[b] for b in block_ids])
+
+
+def spatial_cross_validate(X: pd.DataFrame, y: pd.Series,
+                           coords: pd.DataFrame,
+                           models: Dict[str, Any],
+                           cv_folds: int = 5,
+                           random_state: int = 42,
+                           n_blocks: int = 20) -> Dict[str, Dict[str, float]]:
+    """
+    Spatial K-fold cross-validation: whole spatial blocks are held out per fold.
+
+    Returns mean and std per metric for each model, including PR-AUC and ROC-AUC.
+    """
+    groups = make_spatial_groups(coords, n_blocks=n_blocks, random_state=random_state)
+    gkf = GroupKFold(n_splits=cv_folds)
+    splits = list(gkf.split(X, y, groups))
+
     cv_results = {}
-    skf = StratifiedKFold(n_splits=cv_folds, shuffle=True, random_state=random_state)
-
     for name, model in models.items():
-        print(f"\nCross-validating {name}...")
+        print(f"\nSpatial {cv_folds}-fold CV: {name}...")
+        fold_metrics = []
+        for fold_idx, (tr_idx, va_idx) in enumerate(splits, start=1):
+            if name == 'logistic_regression':
+                estimator = Pipeline([
+                    ('scaler', StandardScaler()),
+                    ('clf', clone(model)),
+                ])
+            else:
+                estimator = clone(model)
+            estimator.fit(X.iloc[tr_idx], y.iloc[tr_idx])
+            prob = estimator.predict_proba(X.iloc[va_idx])[:, 1]
+            pred = (prob >= 0.5).astype(int)
+            fold_metrics.append({
+                'roc_auc': roc_auc_score(y.iloc[va_idx], prob),
+                'pr_auc': average_precision_score(y.iloc[va_idx], prob),
+                'brier': brier_score_loss(y.iloc[va_idx], prob),
+                'recall': recall_score(y.iloc[va_idx], pred, zero_division=0),
+                'f1': f1_score(y.iloc[va_idx], pred, zero_division=0),
+            })
 
-        # Use scaled features for logistic regression
-        if name == 'logistic_regression':
-            scaler = StandardScaler()
-            X_scaled = scaler.fit_transform(X)
-            X_cv = X_scaled
-        else:
-            X_cv = X
-
-        # Cross-validation for each metric
         cv_metrics = {}
-        for metric in ['roc_auc', 'average_precision', 'recall', 'f1']:
-            scores = cross_val_score(model, X_cv, y, cv=skf, scoring=metric, n_jobs=-1)
-            cv_metrics[f'{metric}_mean'] = scores.mean()
-            cv_metrics[f'{metric}_std'] = scores.std()
-            print(f"  {metric}: {scores.mean():.4f} (+/- {scores.std()*2:.4f})")
+        for metric in ['pr_auc', 'roc_auc', 'brier', 'recall', 'f1']:
+            vals = np.array([fm[metric] for fm in fold_metrics])
+            cv_metrics[f'{metric}_mean'] = float(vals.mean())
+            cv_metrics[f'{metric}_std'] = float(vals.std())
+            print(f"  {metric}: {vals.mean():.4f} (+/- {vals.std():.4f})")
 
         cv_results[name] = cv_metrics
 
     return cv_results
+
+
+def select_best_model_name(cv_results: Dict[str, Dict[str, float]],
+                           primary: str = 'pr_auc_mean',
+                           tiebreaker: str = 'roc_auc_mean') -> str:
+    """Pick the best model by mean spatial-CV PR-AUC, with ROC-AUC as tiebreaker."""
+    if not cv_results:
+        raise ValueError("No cross-validation results to select a best model from")
+    return max(
+        cv_results,
+        key=lambda name: (cv_results[name][primary], cv_results[name][tiebreaker])
+    )
 
 
 def get_feature_importance(model: Any, feature_names: List[str],
@@ -237,7 +284,8 @@ def save_models(models: Dict[str, Any], model_path: str, scaler: Any = None) -> 
         print(f"Saved scaler to {scaler_path}")
 
 
-def save_results(results: Dict, cv_results: Dict, output_path: str = "docs/training_results.json") -> None:
+def save_results(results: Dict, cv_results: Dict, output_path: str = "docs/training_results.json",
+                 best_model: str = None, selection: Dict = None) -> None:
     """Save training results to JSON."""
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
@@ -254,8 +302,10 @@ def save_results(results: Dict, cv_results: Dict, output_path: str = "docs/train
         return obj
 
     output = {
-        'test_results': convert(results),
-        'cv_results': convert(cv_results)
+        'best_model': best_model,
+        'selection': selection,
+        'cv_results': convert(cv_results),
+        'test_results': convert(results)
     }
 
     with open(output_path, 'w') as f:
@@ -325,14 +375,22 @@ def main(config_path: str = "config.yaml", df: pd.DataFrame = None) -> Tuple[Dic
     test_results, trained_models = train_and_evaluate(
         X_train, X_test, y_train, y_test, models, X.columns.tolist())
 
-    # Cross-validation
+    # Spatial cross-validation. Model selection uses CV only, never the test set.
+    training_config = config.get('training', {})
     print("\n" + "="*50)
-    print("CROSS-VALIDATION")
+    print("SPATIAL CROSS-VALIDATION (model selection)")
     print("="*50)
-    cv_results = cross_validate_models(
-        X, y, models,
-        cv_folds=config.get('training', {}).get('cv_folds', 5),
-        random_state=random_seed)
+    cv_results = spatial_cross_validate(
+        X, y, coords, models,
+        cv_folds=training_config.get('cv_folds', 5),
+        random_state=random_seed,
+        n_blocks=training_config.get('spatial_blocks', 20))
+
+    selection = {'primary': 'pr_auc_mean', 'tiebreaker': 'roc_auc_mean'}
+    best_model_name = select_best_model_name(cv_results, **selection)
+    print(f"\nBest model (by {training_config.get('cv_folds', 5)}-fold spatial CV mean PR-AUC, "
+          f"ROC-AUC tiebreaker): {best_model_name}")
+    print("Test scores below are for the final report only; they do not select the model.")
 
     # Save models
     model_path = config.get('prediction', {}).get('model_path', 'models/')
@@ -341,11 +399,7 @@ def main(config_path: str = "config.yaml", df: pd.DataFrame = None) -> Tuple[Dic
     save_models(trained_models, model_path, scaler)
 
     # Save results
-    save_results(test_results, cv_results)
-
-    # Feature importance for best model (by ROC-AUC)
-    best_model_name = max(test_results.keys(), key=lambda k: test_results[k]['roc_auc'])
-    print(f"\nBest model (by ROC-AUC): {best_model_name}")
+    save_results(test_results, cv_results, best_model=best_model_name, selection=selection)
 
     importance_df = get_feature_importance(
         trained_models[best_model_name], X.columns.tolist(), best_model_name)

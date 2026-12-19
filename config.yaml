@@ -54,9 +54,10 @@ leakage:
 
 # Training settings
 training:
-  cv_folds: 5
-  scoring: "roc_auc"
-  metrics: ["roc_auc", "pr_auc", "recall", "f1"]
+  cv_folds: 5  # spatial K-fold CV for model selection
+  spatial_blocks: 20  # grid blocks per axis for spatial CV folds
+  scoring: "pr_auc"  # primary selection metric (mean PR-AUC)
+  metrics: ["pr_auc", "roc_auc", "brier", "recall", "f1"]
 
 # Calibration settings (threshold and method are chosen on a spatial validation split)
 calibration:

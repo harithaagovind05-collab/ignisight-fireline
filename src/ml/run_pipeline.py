@@ -29,11 +29,11 @@ def save_config(config: dict, config_path: str = "config.yaml") -> None:
         yaml.dump(config, f, default_flow_style=False)
 
 
-def select_best_model(test_results: dict) -> str:
-    """Pick the model with the highest ROC-AUC from training results."""
-    if not test_results:
-        raise ValueError("No training results to select a best model from")
-    return max(test_results, key=lambda name: test_results[name]['roc_auc'])
+def select_best_model(cv_results: dict, primary: str = 'pr_auc_mean',
+                      tiebreaker: str = 'roc_auc_mean') -> str:
+    """Pick the best model by spatial-CV mean PR-AUC (ROC-AUC tiebreaker)."""
+    from src.ml.train import select_best_model_name
+    return select_best_model_name(cv_results, primary=primary, tiebreaker=tiebreaker)
 
 
 def load_best_model_name(config: dict) -> str:
@@ -44,9 +44,17 @@ def load_best_model_name(config: dict) -> str:
     results_file = Path("docs/training_results.json")
     if results_file.exists():
         with open(results_file) as f:
-            test_results = json.load(f).get('test_results', {})
-        if test_results:
-            return select_best_model(test_results)
+            data = json.load(f)
+        if data.get('best_model'):
+            return data['best_model']
+        cv_results = data.get('cv_results', {})
+        if cv_results:
+            sel = data.get('selection', {})
+            return select_best_model(
+                cv_results,
+                primary=sel.get('primary', 'pr_auc_mean'),
+                tiebreaker=sel.get('tiebreaker', 'roc_auc_mean'),
+            )
     return 'random_forest'
 
 
@@ -168,13 +176,13 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
         print(f"\n[{step_no['train']}/7] Training models...")
         from src.ml.train import main as train_main
         test_results, cv_results, _ = train_main(config_path, df=df)
-        best_model_name = select_best_model(test_results)
+        best_model_name = select_best_model(cv_results)
         results['train'] = {
             'test_results': test_results,
             'cv_results': cv_results,
             'best_model': best_model_name
         }
-        print(f"    Best model (by ROC-AUC): {best_model_name}")
+        print(f"    Best model (by spatial-CV mean PR-AUC): {best_model_name}")
     else:
         best_model_name = load_best_model_name(config)
 
