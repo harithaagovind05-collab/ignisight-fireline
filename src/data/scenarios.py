@@ -44,6 +44,14 @@ def load_config(config_path: str = "config.yaml") -> dict:
         return yaml.safe_load(f)
 
 
+def scenario_names_for_factor(stress_factor: float) -> dict:
+    """Map base scenario name -> scenario label/file name; '_stress' suffix when factor != 1.0."""
+    factor = float(stress_factor)
+    if factor != 1.0:
+        return {name: f'{name}_stress' for name in SCENARIO_NAMES}
+    return {name: name for name in SCENARIO_NAMES}
+
+
 def circular_difference(new_deg, old_deg):
     """Signed smallest rotation from old to new in (-180, 180] degrees."""
     new = np.asarray(new_deg, dtype=float)
@@ -288,11 +296,14 @@ def save_scenario_files(weather: dict, selection: dict, config: dict,
     scenarios_dir.mkdir(parents=True, exist_ok=True)
     window_steps = int(selection['window_steps'])
     saved = {}
+    names = selection.get('scenario_names', scenario_names_for_factor(1.0))
+    stress_factor = float(selection.get('stress_wind_factor', 1.0))
     for name in SCENARIO_NAMES:
         info = selection[name]
         start = info['start_index']
         end = start + window_steps
-        path = scenarios_dir / f'{name}.npz'
+        label = names[name]
+        path = scenarios_dir / f'{label}.npz'
         np.savez(
             path,
             time=np.asarray(weather['time'][start:end]),
@@ -303,6 +314,7 @@ def save_scenario_files(weather: dict, selection: dict, config: dict,
             temperature=np.asarray(weather['temperature'][start:end], dtype=np.float32),
             relative_humidity=np.asarray(weather['relative_humidity'][start:end], dtype=np.float32),
             moisture=np.asarray(moisture_series[start:end], dtype=np.float32),
+            stress_wind_factor=np.float32(stress_factor),
         )
         saved[name] = str(path)
     return saved
@@ -324,13 +336,15 @@ def write_scenarios_report(selection: dict, saved_paths: dict,
         f"Wind-shift size ({selection['wind_shift_span_steps']}-step span, deg) |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
+    names = selection.get('scenario_names', scenario_names_for_factor(1.0))
+    stress_factor = float(selection.get('stress_wind_factor', 1.0))
     for name in SCENARIO_NAMES:
         info = selection[name]
         shift_text = f"{info['wind_shift_degrees']:+.1f} at local steps {info['wind_shift_step_index']}-{info['wind_shift_end_step_index']}"
         if not np.isfinite(info['wind_before']) or not np.isfinite(info['wind_after']):
             shift_text = "no span above speed limit"
         lines.append(
-            f"| {name} | {info['start_time']} | {info['mean_wind_speed']:.2f} | "
+            f"| {names[name]} | {info['start_time']} | {info['mean_wind_speed']:.2f} | "
             f"{info['max_wind_speed']:.2f} | {info['mean_humidity']:.1f} | "
             f"{info['min_humidity']:.1f} | {info['daytime_mean_humidity']:.1f} | "
             f"{info['min_moisture']:.3f} | {shift_text} |"
@@ -363,6 +377,15 @@ def write_scenarios_report(selection: dict, saved_paths: dict,
         f"in the window. Daytime mean humidity uses 10:00 to 17:00 local time "
         f"({selection['timezone']}), inclusive of both ends. Minimum moisture is the lowest "
         f"per-step moisture value in the window.",
+        (
+            f"- **Wind stress factor**: {stress_factor:g} (what-if run, NOT observed weather). "
+            f"`wind_speed`, `wind_u` and `wind_v` in the saved `*_stress.npz` files and in the "
+            f"wind columns of this table are multiplied by {stress_factor:g}; wind direction is "
+            f"unchanged. Scenario selection used the unscaled weather. Each .npz stores the "
+            f"`stress_wind_factor` value."
+            if stress_factor != 1.0 else
+            "- **Wind stress factor**: 1.0 (default). No wind scaling was applied."
+        ),
         f"- **windy_dry selection**: highest mean wind speed among windows whose minimum "
         f"humidity is in the lowest {selection['windy_dry_min_humidity_percentile']:g}% of all "
         f"windows. Percentile used: {selection['windy_dry_min_humidity_percentile']:g}% "
@@ -409,9 +432,12 @@ def plot_scenarios(weather: dict, selection: dict, plot_path: Path) -> str:
     smooth_steps = selection['smooth_steps']
     hours = np.arange(window_steps) * step_minutes / 60.0
 
+    names = selection.get('scenario_names', scenario_names_for_factor(1.0))
+    stress_factor = float(selection.get('stress_wind_factor', 1.0))
     fig, axes = plt.subplots(3, 2, figsize=(14, 11))
     for row, name in enumerate(SCENARIO_NAMES):
         info = selection[name]
+        label = names[name]
         start = info['start_index']
         end = start + window_steps
         speed = np.asarray(weather['wind_speed'][start:end], dtype=float)
@@ -420,7 +446,7 @@ def plot_scenarios(weather: dict, selection: dict, plot_path: Path) -> str:
 
         ax_speed = axes[row, 0]
         ax_speed.plot(hours, speed, color='#2E86AB', lw=1.8)
-        ax_speed.set_title(f"{name}: wind speed (start {info['start_time']})")
+        ax_speed.set_title(f"{label}: wind speed (start {info['start_time']})")
         ax_speed.set_ylabel('Wind speed (m/s)')
         ax_speed.grid(alpha=0.3)
 
@@ -430,7 +456,7 @@ def plot_scenarios(weather: dict, selection: dict, plot_path: Path) -> str:
         ax_dir.set_ylim(0, 360)
         ax_dir.set_yticks([0, 90, 180, 270, 360])
         ax_dir.set_ylabel('Wind direction (deg, from)')
-        ax_dir.set_title(f"{name}: wind direction")
+        ax_dir.set_title(f"{label}: wind direction")
         ax_dir.grid(alpha=0.3)
         ax_dir.legend(fontsize=8, loc='best')
 
@@ -450,8 +476,10 @@ def plot_scenarios(weather: dict, selection: dict, plot_path: Path) -> str:
 
     for col in range(2):
         axes[2, col].set_xlabel('Hours from window start')
-    fig.suptitle('Candidate 24-hour weather scenarios (north-up grid weather)', fontsize=14,
-                 fontweight='bold')
+    title = 'Candidate 24-hour weather scenarios (north-up grid weather)'
+    if stress_factor != 1.0:
+        title += f' — wind stress x{stress_factor:g} (what-if)'
+    fig.suptitle(title, fontsize=14, fontweight='bold')
     plt.tight_layout(rect=(0, 0, 1, 0.96))
     plot_path = Path(plot_path)
     plot_path.parent.mkdir(parents=True, exist_ok=True)
@@ -480,20 +508,48 @@ def run_scenarios(config_path: str = "config.yaml") -> dict:
     if missing:
         raise ValueError(f"Weather file {weather_path} is missing arrays: {missing}")
 
+    stress_factor = float(config.get('scenarios', {}).get('stress_wind_factor', 1.0))
+    if not np.isfinite(stress_factor) or stress_factor <= 0:
+        raise ValueError(
+            f"scenarios.stress_wind_factor must be a positive number, got {stress_factor}"
+        )
+
     moisture_series = compute_moisture_series(weather, config)
     selection = select_windows(weather, config, moisture_series=moisture_series)
-    saved = save_scenario_files(weather, selection, config, scenarios_dir, moisture_series)
+    names = scenario_names_for_factor(stress_factor)
+    selection['stress_wind_factor'] = stress_factor
+    selection['scenario_names'] = names
+    if stress_factor != 1.0:
+        # Optional what-if stress: applied AFTER window selection. Scale wind
+        # fields only; direction, humidity, temperature and moisture are unchanged.
+        for base_name in SCENARIO_NAMES:
+            info = selection[base_name]
+            for field in ['mean_wind_speed', 'max_wind_speed', 'wind_before', 'wind_after']:
+                if np.isfinite(info[field]):
+                    info[field] = float(info[field]) * stress_factor
+        save_weather = dict(weather)
+        for key in ['wind_speed', 'wind_u', 'wind_v']:
+            save_weather[key] = (np.asarray(weather[key], dtype=np.float32) * stress_factor).astype(np.float32)
+    else:
+        save_weather = weather
+
+    saved = save_scenario_files(save_weather, selection, config, scenarios_dir, moisture_series)
     write_scenarios_report(selection, saved, report_path, config)
-    plot_scenarios(weather, selection, plot_path)
+    plot_scenarios(save_weather, selection, plot_path)
 
     print(f"Scenario window: {selection['window_steps']} steps "
           f"({selection['window_steps'] * selection['step_minutes'] // 60} hours)")
+    if stress_factor != 1.0:
+        print(f"Stress factor: {stress_factor:g} — wind_speed, wind_u, wind_v scaled; "
+              f"scenario labels get '_stress' suffix (what-if, not observed weather)")
+    else:
+        print("Stress factor: 1.0 (no wind scaling)")
     print(f"windy_dry humidity percentile used: {selection['windy_dry_min_humidity_percentile']:g}% "
           f"(min-humidity threshold {selection['windy_dry_min_humidity_threshold']:.1f}%)")
     for name in SCENARIO_NAMES:
         info = selection[name]
         print(
-            f"  {name}: start={info['start_time']}, "
+            f"  {names[name]}: start={info['start_time']}, "
             f"mean wind={info['mean_wind_speed']:.2f} m/s, max={info['max_wind_speed']:.2f} m/s, "
             f"mean humidity={info['mean_humidity']:.1f}%, "
             f"min humidity={info['min_humidity']:.1f}%, "

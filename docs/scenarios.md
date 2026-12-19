@@ -11,6 +11,7 @@ Source: `weather_10min.npz` (10-minute steps). Each scenario is a 144-step (24 h
 ## Scenario details
 
 - **Humidity and moisture columns**: minimum humidity is the lowest relative humidity in the window. Daytime mean humidity uses 10:00 to 17:00 local time (Asia/Calcutta), inclusive of both ends. Minimum moisture is the lowest per-step moisture value in the window.
+- **Wind stress factor**: 1.0 (default). No wind scaling was applied.
 - **windy_dry selection**: highest mean wind speed among windows whose minimum humidity is in the lowest 25% of all windows. Percentile used: 25% (minimum-humidity threshold = 36.0%).
 
 1. **windy_dry**: highest mean wind speed among windows whose minimum humidity is in the lowest 25% of the box's candidate windows.

@@ -37,6 +37,7 @@ def _config(tmp_path=None):
             'wind_shift_span_steps': 6,
             'wind_shift_min_speed': 1.5,
             'wind_shift_fallback_min_speed': 0.5,
+            'stress_wind_factor': 1.0,
         },
     }
     if tmp_path is not None:
@@ -189,17 +190,20 @@ def test_run_scenarios_saves_files_report_and_plot(tmp_path):
 
     result = run_scenarios(str(config_path))
 
-    expected_keys = {
+    array_keys = {
         'time', 'wind_speed', 'wind_direction', 'wind_u', 'wind_v',
         'temperature', 'relative_humidity', 'moisture',
     }
+    expected_keys = array_keys | {'stress_wind_factor'}
     for name in SCENARIO_NAMES:
         path = tmp_path / 'public' / 'scenarios' / f'{name}.npz'
         assert path.exists()
         data = np.load(path, allow_pickle=False)
         assert set(data.files) == expected_keys
-        for key in expected_keys:
+        for key in array_keys:
             assert data[key].shape == (WINDOW,)
+        assert data['stress_wind_factor'].shape == ()
+        assert float(data['stress_wind_factor']) == 1.0
         assert data['time'][0] == result['selection'][name]['start_time']
         # moisture is uniform in space: a single 1-D series per step
         assert data['moisture'].ndim == 1
@@ -259,3 +263,62 @@ def test_wind_shift_falls_back_to_half_metre_per_second(tmp_path):
     assert 'Fallback used' in report
     assert '1.5 m/s limit' in report
     assert '0.5 m/s at both ends were used' in report
+
+
+def _run_in(tmp_path, weather, stress_factor=1.0):
+    config = _config(tmp_path)
+    config['scenarios']['stress_wind_factor'] = stress_factor
+    public_dir = tmp_path / 'public'
+    public_dir.mkdir(parents=True)
+    np.savez(public_dir / 'weather_10min.npz', **weather)
+    config_path = tmp_path / 'config.yaml'
+    config_path.write_text(yaml.safe_dump(config))
+    return run_scenarios(str(config_path))
+
+
+def test_stress_factor_scales_wind_and_labels_scenarios(tmp_path):
+    weather = _handmade_weather()
+    base = _run_in(tmp_path / 'base', weather, stress_factor=1.0)
+    stress = _run_in(tmp_path / 'stress', weather, stress_factor=1.5)
+
+    for name in SCENARIO_NAMES:
+        # same windows are selected; selection uses the unscaled weather
+        assert stress['selection'][name]['start_index'] == base['selection'][name]['start_index']
+        stress_file = tmp_path / 'stress' / 'public' / 'scenarios' / f'{name}_stress.npz'
+        plain_file = tmp_path / 'stress' / 'public' / 'scenarios' / f'{name}.npz'
+        assert stress_file.exists()
+        assert not plain_file.exists()
+        base_file = tmp_path / 'base' / 'public' / 'scenarios' / f'{name}.npz'
+
+        s = np.load(stress_file, allow_pickle=False)
+        b = np.load(base_file, allow_pickle=False)
+        assert float(s['stress_wind_factor']) == 1.5
+        assert float(b['stress_wind_factor']) == 1.0
+        assert np.allclose(s['wind_speed'], b['wind_speed'] * 1.5, atol=1e-4)
+        assert np.allclose(s['wind_u'], b['wind_u'] * 1.5, atol=1e-4)
+        assert np.allclose(s['wind_v'], b['wind_v'] * 1.5, atol=1e-4)
+        # direction, humidity and moisture are not scaled
+        assert np.allclose(s['wind_direction'], b['wind_direction'])
+        assert np.allclose(s['relative_humidity'], b['relative_humidity'])
+        assert np.allclose(s['moisture'], b['moisture'])
+        assert abs(
+            stress['selection'][name]['mean_wind_speed']
+            - base['selection'][name]['mean_wind_speed'] * 1.5
+        ) < 1e-4
+
+    stress_report = (tmp_path / 'stress' / 'scenarios.md').read_text()
+    assert '_stress' in stress_report
+    assert 'Wind stress factor' in stress_report
+    assert '1.5' in stress_report
+    assert 'what-if' in stress_report
+    assert (tmp_path / 'stress' / 'scenarios.png').exists()
+
+    base_report = (tmp_path / 'base' / 'scenarios.md').read_text()
+    assert 'No wind scaling was applied' in base_report
+    assert '_stress' not in base_report
+
+
+def test_stress_factor_must_be_positive(tmp_path):
+    import pytest
+    with pytest.raises(ValueError, match='stress_wind_factor'):
+        _run_in(tmp_path, _handmade_weather(), stress_factor=0.0)
