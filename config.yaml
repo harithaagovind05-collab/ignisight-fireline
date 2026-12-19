@@ -1,0 +1,63 @@
+# ML Pipeline Configuration for Wildfire Risk Model
+
+# Data settings
+data:
+  source: "synthetic"  # "uci" or "synthetic"
+  n_samples: 5000
+  test_size: 0.2
+  random_seed: 42
+  spatial_split: true  # Use spatial split instead of random
+
+# Feature engineering settings
+features:
+  elevation_col: "elevation"
+  wind_speed_col: "wind_speed"
+  wind_dir_col: "wind_direction"
+  temp_col: "temperature"
+  humidity_col: "humidity"
+  vegetation_col: "vegetation"
+  slope_window: 3  # window size for slope calculation
+  neighbor_radius: 1  # radius for neighbor features
+
+# Model settings
+models:
+  logistic_regression:
+    max_iter: 1000
+    class_weight: "balanced"
+    C: 1.0
+    random_state: 42
+  random_forest:
+    n_estimators: 200
+    max_depth: 15
+    min_samples_split: 5
+    min_samples_leaf: 2
+    class_weight: "balanced"
+    random_state: 42
+    n_jobs: -1
+  xgboost:
+    n_estimators: 200
+    max_depth: 6
+    learning_rate: 0.1
+    subsample: 0.8
+    colsample_bytree: 0.8
+    scale_pos_weight: 10  # for class imbalance
+    random_state: 42
+    n_jobs: -1
+    eval_metric: "logloss"
+
+# Training settings
+training:
+  cv_folds: 5
+  scoring: "roc_auc"
+  metrics: ["roc_auc", "pr_auc", "recall", "f1"]
+
+# Prediction settings
+prediction:
+  grid_size: 64
+  output_path: "models/risk_map.npy"
+  model_path: "models/"
+
+# Feature importance plot
+visualization:
+  importance_plot_path: "docs/feature_importance.png"
+  top_k_features: 20
