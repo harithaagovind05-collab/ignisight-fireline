@@ -1,0 +1,265 @@
+"""Tests for src.data.fetch_public using local fixtures and mocked HTTP only."""
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from src.data import fetch_public as fp
+
+
+class FakeResponse:
+    def __init__(self, json_data=None, text=''):
+        self._json = json_data
+        self.text = text
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        if self._json is None:
+            raise ValueError("no JSON in fake response")
+        return self._json
+
+
+def _public_cfg(tmp_path, **overrides):
+    cfg = {
+        'centre_lat': 11.41,
+        'centre_lon': 76.70,
+        'box_km': 6.4,
+        'start_date': '2024-03-01',
+        'end_date': '2024-03-02',
+        'output_dir': str(tmp_path / 'supp'),
+        'docs_path': str(tmp_path / 'data_sources.md'),
+        'timeout': 2,
+        'retries': 3,
+        'elevation_sample_size': 4,
+        'firms_source': 'VIIRS_SNPP_NRT',
+        'firms_day_range': 5,
+        'firms_key_env': 'FIRMS_API_KEY',
+    }
+    cfg.update(overrides)
+    return {'public_data': cfg}
+
+
+def _weather_payload():
+    times = ['2024-03-01T00:00', '2024-03-01T01:00', '2024-03-01T02:00']
+    return {
+        'hourly': {
+            'time': times,
+            'temperature_2m': [25.0, 26.0, 27.0],
+            'relative_humidity_2m': [50.0, 45.0, 40.0],
+            'precipitation': [0.0, 1.0, 0.0],
+            'wind_speed_10m': [5.0, 6.0, 7.0],
+            'wind_direction_10m': [90.0, 100.0, 110.0],
+        }
+    }
+
+
+def test_worldcover_tile_name():
+    assert fp.worldcover_tile_name(11.41, 76.70) == 'N09E075'
+    assert fp.worldcover_tile_name(-1.2, -1.5) == 'S03W003'
+    assert fp.worldcover_tile_name(0.0, 0.0) == 'N00E000'
+
+
+def test_append_source_record_creates_table_and_rows(tmp_path):
+    docs = tmp_path / 'data_sources.md'
+    docs.write_text('# Existing doc\n')
+    fp.append_source_record(docs, 'Dataset A', 'https://example.org/a', 'CC BY 4.0',
+                            'Testing', downloaded='2026-01-01')
+    fp.append_source_record(docs, 'Dataset B', 'https://example.org/b', 'CC0',
+                            'More testing', downloaded='2026-01-02')
+
+    text = docs.read_text()
+    assert text.count('## Public supplementary downloads') == 1
+    assert '| Dataset | URL | Date downloaded | Licence | Used for |' in text
+    assert '| Dataset A | https://example.org/a | 2026-01-01 | CC BY 4.0 | Testing |' in text
+    assert '| Dataset B | https://example.org/b | 2026-01-02 | CC0 | More testing |' in text
+    assert text.startswith('# Existing doc')
+
+
+def test_http_get_retries_then_succeeds(monkeypatch):
+    calls = {'n': 0}
+
+    def fake_get(url, params=None, timeout=None, headers=None):
+        calls['n'] += 1
+        if calls['n'] < 3:
+            raise ConnectionError('temporary failure')
+        return FakeResponse({'ok': True})
+
+    monkeypatch.setattr(fp.requests, 'get', fake_get)
+    monkeypatch.setattr(fp.time, 'sleep', lambda s: None)
+
+    resp = fp._http_get('https://example.org/api', timeout=1, retries=3)
+    assert resp.json() == {'ok': True}
+    assert calls['n'] == 3
+
+
+def test_http_get_raises_clear_error_after_retries(monkeypatch):
+    def fake_get(url, params=None, timeout=None, headers=None):
+        raise TimeoutError('timed out')
+
+    monkeypatch.setattr(fp.requests, 'get', fake_get)
+    monkeypatch.setattr(fp.time, 'sleep', lambda s: None)
+
+    with pytest.raises(fp.FetchError) as excinfo:
+        fp._http_get('https://example.org/api', timeout=1, retries=2)
+    assert 'Download failed after 2 attempt(s)' in str(excinfo.value)
+    assert 'https://example.org/api' in str(excinfo.value)
+
+
+def test_fetch_weather_saves_file_logs_row_and_caches(tmp_path, monkeypatch):
+    cfg = _public_cfg(tmp_path)
+    out_dir = Path(cfg['public_data']['output_dir'])
+    docs = Path(cfg['public_data']['docs_path'])
+    calls = []
+
+    def fake_get(url, params=None, timeout=None, headers=None):
+        calls.append({'url': url, 'params': params, 'timeout': timeout})
+        return FakeResponse(_weather_payload())
+
+    monkeypatch.setattr(fp.requests, 'get', fake_get)
+
+    path = fp.fetch_weather(cfg, out_dir, docs)
+    assert path.exists()
+    assert len(calls) == 1
+    params = calls[0]['params']
+    assert params['start_date'] == '2024-03-01'
+    assert params['end_date'] == '2024-03-02'
+    assert params['wind_speed_unit'] == 'ms'
+    assert params['timezone'] == 'UTC'
+    assert 'wind_direction_10m' in params['hourly']
+
+    saved = json.loads(path.read_text())
+    assert 'hourly' in saved
+    assert saved['_meta']['source'] == 'Open-Meteo Historical Weather API'
+    assert docs.exists()
+    docs_text = docs.read_text()
+    assert 'Hourly weather (Open-Meteo Historical Weather API)' in docs_text
+    assert 'CC BY 4.0' in docs_text
+
+    # Second call is served from cache: no new HTTP call, no duplicate docs row
+    path2 = fp.fetch_weather(cfg, out_dir, docs)
+    assert path2 == path
+    assert len(calls) == 1
+    assert docs.read_text().count('Hourly weather (Open-Meteo Historical Weather API)') == 1
+
+
+def test_fetch_elevation_mocked_chunks(tmp_path, monkeypatch):
+    cfg = _public_cfg(tmp_path, elevation_sample_size=12)  # 144 points -> 2 chunks
+    out_dir = Path(cfg['public_data']['output_dir'])
+    docs = Path(cfg['public_data']['docs_path'])
+    calls = []
+
+    def fake_get(url, params=None, timeout=None, headers=None):
+        n = len(params['latitude'].split(','))
+        calls.append(n)
+        return FakeResponse({'elevation': [1000.0 + i for i in range(n)]})
+
+    monkeypatch.setattr(fp.requests, 'get', fake_get)
+
+    path = fp.fetch_elevation(cfg, out_dir, docs)
+    assert calls == [100, 44]
+    data = json.loads(path.read_text())
+    assert len(data['lats']) == 144
+    assert len(data['lons']) == 144
+    assert len(data['elevation']) == 144
+    assert data['centre_lat'] == 11.41
+    assert 'Elevation' in docs.read_text()
+
+
+def test_fetch_elevation_bad_payload_raises(tmp_path, monkeypatch):
+    cfg = _public_cfg(tmp_path)
+    out_dir = Path(cfg['public_data']['output_dir'])
+    docs = Path(cfg['public_data']['docs_path'])
+
+    def fake_get(url, params=None, timeout=None, headers=None):
+        return FakeResponse({'elevation': [1.0]})  # wrong count
+
+    monkeypatch.setattr(fp.requests, 'get', fake_get)
+
+    with pytest.raises(fp.FetchError) as excinfo:
+        fp.fetch_elevation(cfg, out_dir, docs)
+    assert 'unexpected payload' in str(excinfo.value)
+
+
+def test_cached_files_skip_download(tmp_path, monkeypatch):
+    cfg = _public_cfg(tmp_path)
+    out_dir = Path(cfg['public_data']['output_dir'])
+    out_dir.mkdir(parents=True)
+    (out_dir / 'elevation_openmeteo.json').write_text('{}')
+    (out_dir / 'landcover_worldcover.tif').write_bytes(b'fake tif')
+    (out_dir / 'weather_openmeteo.json').write_text('{}')
+    docs = Path(cfg['public_data']['docs_path'])
+
+    def fail_get(*args, **kwargs):
+        raise AssertionError("network must not be called for cached files")
+
+    monkeypatch.setattr(fp.requests, 'get', fail_get)
+
+    assert fp.fetch_elevation(cfg, out_dir, docs) == out_dir / 'elevation_openmeteo.json'
+    assert fp.fetch_landcover(cfg, out_dir, docs) == out_dir / 'landcover_worldcover.tif'
+    assert fp.fetch_weather(cfg, out_dir, docs) == out_dir / 'weather_openmeteo.json'
+    # Cached files must not append new docs rows
+    assert not docs.exists()
+
+
+def test_firms_skipped_without_api_key(tmp_path, capsys):
+    cfg = _public_cfg(tmp_path)
+    out_dir = Path(cfg['public_data']['output_dir'])
+    docs = Path(cfg['public_data']['docs_path'])
+
+    result = fp.fetch_firms(cfg, out_dir, docs, env={})
+    assert result is None
+    out = capsys.readouterr().out
+    assert 'Skipping NASA FIRMS hotspots' in out
+    assert 'FIRMS_API_KEY' in out
+    assert not docs.exists()
+
+
+def test_firms_uses_key_from_env_and_never_writes_it(tmp_path, monkeypatch):
+    cfg = _public_cfg(tmp_path)
+    out_dir = Path(cfg['public_data']['output_dir'])
+    docs = Path(cfg['public_data']['docs_path'])
+    secret = 'SUPER_SECRET_FIRMS_KEY_123'
+    captured = {}
+
+    def fake_http_get(url, params=None, timeout=None, retries=None, headers=None, display_url=None):
+        captured['url'] = url
+        captured['display_url'] = display_url
+        return FakeResponse(text='latitude,longitude,brightness\n11.4,76.7,300\n')
+
+    monkeypatch.setattr(fp, '_http_get', fake_http_get)
+
+    path = fp.fetch_firms(cfg, out_dir, docs, env={'FIRMS_API_KEY': secret})
+    assert path.exists()
+    assert secret in captured['url']          # key sent only in the request URL
+    assert secret not in captured['display_url']
+    assert '{FIRMS_API_KEY}' in captured['display_url']
+
+    docs_text = docs.read_text()
+    assert secret not in docs_text
+    assert '{FIRMS_API_KEY}' in docs_text
+    assert 'NASA FIRMS' in docs_text
+    # Saved hotspots file has no key either
+    assert secret not in path.read_text()
+
+
+def test_fetch_all_prints_total_size(tmp_path, monkeypatch, capsys):
+    cfg = _public_cfg(tmp_path)
+    out_dir = Path(cfg['public_data']['output_dir'])
+    out_dir.mkdir(parents=True)
+    (out_dir / 'elevation_openmeteo.json').write_text('{"a": 1}')
+    (out_dir / 'landcover_worldcover.tif').write_bytes(b'12345')
+    (out_dir / 'weather_openmeteo.json').write_text('{"b": 2}')
+    cfg_path = tmp_path / 'config.yaml'
+    cfg_path.write_text(yaml.safe_dump(cfg))
+    monkeypatch.delenv('FIRMS_API_KEY', raising=False)
+
+    results = fp.fetch_all(str(cfg_path))
+    out = capsys.readouterr().out
+    assert 'Total downloaded this run: 0 bytes' in out
+    assert 'Total supplementary folder:' in out
+    assert 'Skipping NASA FIRMS hotspots' in out
+    assert results['firms'] is None
+    assert results['elevation'] == out_dir / 'elevation_openmeteo.json'

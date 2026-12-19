@@ -1,5 +1,10 @@
 # Wildfire risk model report
 
+## Data source
+
+- Active data.source: `synthetic`
+- Data folder: `data/processed/synthetic`
+
 ## Model selection (spatial cross-validation)
 
 Models are compared with 5-fold spatial cross-validation. Spatial blocks are held out per fold, so nearby cells are not shared between train and validation. Primary metric: `pr_auc_mean` (mean PR-AUC). Tiebreaker: `roc_auc_mean` (mean ROC-AUC). The test set is used only for the final report.

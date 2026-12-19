@@ -2,7 +2,11 @@
 
 # Data settings
 data:
-  source: "synthetic"  # "uci" or "synthetic"
+  source: "synthetic"  # "synthetic", "public" or "core"; pipeline reads the matching folder
+  processed_dirs:  # folder per data.source
+    synthetic: "data/processed/synthetic"
+    public: "data/processed/public"
+    core: "data/processed/core"
   n_samples: 5000
   test_size: 0.2
   random_seed: 42
@@ -72,7 +76,7 @@ calibration:
 
 # Pipeline settings
 pipeline:
-  intermediate_dir: "data/processed"  # saved cleaned/feature data for skipped steps
+  intermediate_dir: null  # null = use data.processed_dirs[data.source]
 
 # Prediction settings
 prediction:
@@ -84,6 +88,44 @@ prediction:
   decision_threshold: null  # null = threshold from calibration results
   base_rate_max_factor: 2.0  # warn if risk map mean differs from training fire rate by more than this
   report_path: "docs/model_report.md"
+
+# Public supplementary data settings (only used by src/data/fetch_public.py and build_public_layers.py)
+public_data:
+  centre_lat: 11.41  # placeholder point in the Nilgiris — fill in the real test-area centre
+  centre_lon: 76.70  # placeholder point in the Nilgiris — fill in the real test-area centre
+  box_km: 6.4  # box side length in km (64 cells x 100 m)
+  start_date: "2024-03-01"  # Open-Meteo weather date range (YYYY-MM-DD)
+  end_date: "2024-03-05"
+  output_dir: "data/supplementary"  # downloaded raw files (not committed)
+  layers_dir: "data/processed/public"  # built 64x64 layers
+  elevation_sample_size: 16  # N x N elevation points requested, interpolated to 64x64
+  elevation_api: "https://api.open-meteo.com/v1/elevation"
+  landcover_tile_url: "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map"
+  weather_api: "https://archive-api.open-meteo.com/v1/archive"
+  firms_api: "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
+  firms_source: "VIIRS_SNPP_NRT"
+  firms_day_range: 5
+  firms_key_env: "FIRMS_API_KEY"  # API key is read from this environment variable only
+  timeout: 30  # seconds per HTTP request
+  retries: 3
+  weather_step_minutes: 10  # target spacing of the weather time series
+  moisture_proxy:  # time-mean moisture proxy weights
+    humidity_weight: 0.6
+    temperature_weight: 0.25
+    precipitation_weight: 0.15
+  vegetation_default: 0.0  # vegetation value for unknown WorldCover classes
+  vegetation_classes:  # ESA WorldCover class code -> vegetation density 0..1
+    10: 1.0
+    20: 0.75
+    30: 0.6
+    40: 0.45
+    50: 0.05
+    60: 0.05
+    70: 0.0
+    80: 0.0
+    90: 0.5
+    95: 0.8
+    100: 0.3
 
 # Vulnerability map settings
 vulnerability:

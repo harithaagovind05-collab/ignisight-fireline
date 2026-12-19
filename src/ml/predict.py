@@ -295,7 +295,16 @@ def get_training_fire_rate(config_path: str = "config.yaml",
     """Get the fire rate (mean of the target) from the training data."""
     if df is not None and 'fire' in df.columns:
         return float(df['fire'].mean())
-    for path in (Path("data/processed/features.csv"), Path("data/processed/cleaned_data.csv")):
+    candidates = []
+    try:
+        from src.ml.clean_data import get_source_dir
+        folder = get_source_dir(config_path=config_path)
+        candidates.extend([folder / 'features.csv', folder / 'cleaned_data.csv'])
+    except Exception:
+        pass
+    candidates.extend([Path("data/processed/features.csv"),
+                       Path("data/processed/cleaned_data.csv")])
+    for path in candidates:
         if path.exists():
             data = pd.read_csv(path, usecols=['fire'])
             return float(data['fire'].mean())

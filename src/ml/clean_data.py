@@ -146,23 +146,62 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+VALID_DATA_SOURCES = ('synthetic', 'public', 'core')
+
+
+def get_active_source(config: dict = None, config_path: str = "config.yaml") -> str:
+    """Return the active data.source from config (synthetic, public or core)."""
+    if config is None:
+        with open(config_path) as f:
+            config = yaml.safe_load(f)
+    source = str(config.get('data', {}).get('source', 'synthetic')).lower()
+    if source not in VALID_DATA_SOURCES:
+        raise ValueError(
+            f"Unknown data.source '{source}'. Valid values: {VALID_DATA_SOURCES}"
+        )
+    return source
+
+
+def get_source_dir(config: dict = None, config_path: str = "config.yaml") -> Path:
+    """Return the processed-data folder that matches the active data.source."""
+    if config is None:
+        with open(config_path) as f:
+            config = yaml.safe_load(f)
+    source = get_active_source(config)
+    dirs = config.get('data', {}).get('processed_dirs', {}) or {}
+    return Path(dirs.get(source, f"data/processed/{source}"))
+
+
 def load_and_clean(config_path: str = "config.yaml") -> pd.DataFrame:
-    """Load data from source and clean it."""
+    """
+    Load data from the active source folder and clean it.
+
+    - synthetic: generate the placeholder dataset (fixed seed).
+    - public / core: read cleaned_data.csv from the matching processed folder
+      (data.processed_dirs[source]). The file must contain the 'fire' target
+      column and the raw feature columns.
+    """
     with open(config_path) as f:
         config = yaml.safe_load(f)
 
     data_config = config.get('data', {})
-    source = data_config.get('source', 'synthetic')
+    source = get_active_source(config)
 
-    if source == 'uci':
-        # UCI Forest Fires dataset
-        url = "https://archive.ics.uci.edu/ml/machine-learning-databases/forest-fires/forestfires.csv"
-        df = pd.read_csv(url)
-        log_issue(f"Loaded UCI Forest Fires dataset from {url}")
-    else:
-        # Generate synthetic data
+    if source == 'synthetic':
         df = generate_synthetic_data(data_config)
         log_issue(f"Generated synthetic dataset with {len(df)} samples")
+    else:
+        folder = get_source_dir(config)
+        table_path = folder / 'cleaned_data.csv'
+        if not table_path.exists():
+            raise FileNotFoundError(
+                f"Data source is '{source}' but {table_path} does not exist. "
+                f"Put the cleaned table (with the 'fire' target column and the raw "
+                f"feature columns) in {folder}/, or set data.source to 'synthetic' "
+                f"in config.yaml."
+            )
+        df = pd.read_csv(table_path)
+        log_issue(f"Loaded '{source}' data from {table_path} ({len(df)} rows)")
 
     return clean_data(df)
 

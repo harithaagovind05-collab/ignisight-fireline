@@ -66,7 +66,15 @@ def write_model_report(config_path: str = "config.yaml", base_rate_check: dict =
     if output_path is None:
         output_path = pred_config.get('report_path', 'docs/model_report.md')
 
+    data_config = config.get('data', {})
+    active_source = str(data_config.get('source', 'synthetic'))
+    source_dirs = data_config.get('processed_dirs', {}) or {}
+    active_folder = source_dirs.get(active_source, f"data/processed/{active_source}")
+
     lines = ["# Wildfire risk model report\n"]
+    lines.append("## Data source\n")
+    lines.append(f"- Active data.source: `{active_source}`")
+    lines.append(f"- Data folder: `{active_folder}`\n")
 
     # Model selection and test report
     training_file = Path("docs/training_results.json")
@@ -199,12 +207,17 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
     Returns:
         Dictionary with pipeline results
     """
+    from src.ml.clean_data import get_active_source, get_source_dir
+
     config = load_config(config_path)
     pred_config = config.get('prediction', {})
     pipe_config = config.get('pipeline', {})
     leak_config = config.get('leakage', {})
     model_path = pred_config.get('model_path', 'models/')
-    intermediate_dir = Path(pipe_config.get('intermediate_dir', 'data/processed'))
+    active_source = get_active_source(config)
+    source_dir = get_source_dir(config)
+    # Intermediates live in the folder that matches the active data.source
+    intermediate_dir = Path(pipe_config.get('intermediate_dir') or source_dir)
     cleaned_path = intermediate_dir / 'cleaned_data.csv'
     features_path = intermediate_dir / 'features.csv'
     leakage_results_path = Path(leak_config.get('results_path', 'docs/leakage_results.json'))
@@ -217,13 +230,16 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
     # Always run in canonical order
     steps = [s for s in ALL_STEPS if s in steps]
 
-    results = {}
+    results = {
+        'data_source': {'source': active_source, 'folder': str(intermediate_dir)}
+    }
     df = None
     best_model_name = None
 
     print("="*60)
     print("WILDFIRE RISK ML PIPELINE")
     print("="*60)
+    print(f"Active data source: {active_source} (folder: {intermediate_dir})")
     print(f"Steps to run: {steps}")
     print(f"Step numbers below refer to the full 7-step pipeline.\n")
 
