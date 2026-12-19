@@ -37,6 +37,8 @@ def _config(tmp_path=None):
             'wind_shift_span_steps': 6,
             'wind_shift_min_speed': 1.5,
             'wind_shift_fallback_min_speed': 0.5,
+            'wind_shift_humidity_percentile': 50,
+            'wind_shift_humidity_fallback_percentile': 75,
             'stress_wind_factor': 1.0,
         },
     }
@@ -55,8 +57,8 @@ def _handmade_weather():
     4 blocks of 144 steps (576 steps total):
       block 0 (0..143):   calm (wind 1 m/s), humid (80%), direction flips randomly
       block 1 (144..287): windy, dry (wind 10 m/s, humidity 20%, direction 90 deg)
-      block 2 (288..431): moderate (wind 2 m/s, humidity 60%, direction 90 deg)
-      block 3 (432..575): moderate (wind 2 m/s, humidity 50%, direction 300 deg)
+      block 2 (288..431): moderate (wind 2 m/s, humidity 30%, direction 90 deg)
+      block 3 (432..575): moderate, dry (wind 2 m/s, humidity 20%, direction 300 deg)
     The real direction change is at step 432: 90 -> 300 deg, which is -150 deg
     circularly (a naive difference would say +210 deg). The calm block 0 flips
     direction randomly, but its wind speed (1 m/s) is below the 1.5 m/s limit,
@@ -73,8 +75,8 @@ def _handmade_weather():
     speed[432:576] = 2.0
     humidity[0:144] = 80.0
     humidity[144:288] = 20.0
-    humidity[288:432] = 60.0
-    humidity[432:576] = 50.0
+    humidity[288:432] = 30.0
+    humidity[432:576] = 20.0
     direction[0:144] = rng.choice([0.0, 90.0, 180.0, 270.0], size=144)
     direction[144:432] = 90.0
     direction[432:576] = 300.0
@@ -316,6 +318,109 @@ def test_stress_factor_scales_wind_and_labels_scenarios(tmp_path):
     base_report = (tmp_path / 'base' / 'scenarios.md').read_text()
     assert 'No wind scaling was applied' in base_report
     assert '_stress' not in base_report
+
+
+def _weather_from_blocks(speeds_per_block, humidity_per_block, direction_per_block, n_blocks=4):
+    n = n_blocks * WINDOW
+    speed = np.empty(n)
+    humidity = np.empty(n)
+    direction = np.empty(n)
+    for i in range(n_blocks):
+        speed[i * WINDOW:(i + 1) * WINDOW] = speeds_per_block[i]
+        humidity[i * WINDOW:(i + 1) * WINDOW] = humidity_per_block[i]
+        direction[i * WINDOW:(i + 1) * WINDOW] = direction_per_block[i]
+    temperature = np.full(n, 30.0)
+    precipitation = np.zeros(n)
+    u, v = wind_from_meteorological(speed, direction)
+    times = pd.date_range('2026-02-01T00:00:00', periods=n, freq='10min')
+    return {
+        'time': np.array([t.strftime('%Y-%m-%dT%H:%M:%S') for t in times]),
+        'wind_speed': speed.astype(np.float32),
+        'wind_direction': direction.astype(np.float32),
+        'wind_u': u.astype(np.float32),
+        'wind_v': v.astype(np.float32),
+        'temperature': temperature.astype(np.float32),
+        'relative_humidity': humidity.astype(np.float32),
+        'precipitation': precipitation.astype(np.float32),
+    }
+
+
+def test_wind_shift_prefers_dry_block_over_larger_humid_shift(tmp_path):
+    # 6 blocks of 144 steps (864 total, 721 windows).
+    # blocks 0-1: humid (85%), wind 2 m/s, direction 90 -> 300 at step 144
+    #             (larger circular shift -150 deg, but window min humidity 85%)
+    # blocks 2-3: dry (25%), wind 2 m/s, direction 300 -> 200 at step 432
+    #             (smaller circular shift -100 deg, window min humidity 25%)
+    # blocks 4-5: humid (85%), wind 2 m/s, direction 200 (no shift)
+    weather = _weather_from_blocks(
+        speeds_per_block=[2.0] * 6,
+        humidity_per_block=[85.0, 85.0, 25.0, 25.0, 85.0, 85.0],
+        direction_per_block=[90.0, 300.0, 300.0, 200.0, 200.0, 200.0],
+        n_blocks=6,
+    )
+    config = _config()
+    selection = select_windows(weather, config)
+    shift = selection['wind_shift']
+
+    # The humid block has the larger shift, but the dry block must win.
+    assert selection['wind_shift_humidity_fallback_used'] is False
+    assert selection['wind_shift_humidity_percentile_used'] == 50.0
+    assert 3 * WINDOW - 8 <= shift['wind_shift_global_index'] <= 3 * WINDOW + 2
+    assert shift['wind_shift_degrees'] < 0
+    assert 60.0 < abs(shift['wind_shift_degrees']) <= 101.0  # dry shift, not the -150 humid one
+    assert abs(shift['min_humidity'] - 25.0) < 1e-6
+    assert shift['min_moisture'] < 0.6  # dry block has lower moisture
+
+    report_path = tmp_path / 'scenarios.md'
+    write_scenarios_report(selection, {}, report_path, config)
+    report = report_path.read_text()
+    assert 'Humidity filter used: 50%' in report
+    assert 'Chosen window minimum humidity 25.0%' in report
+    assert 'minimum moisture' in report
+
+
+def _humid_only_speed_weather():
+    # 4 blocks (576 steps, 433 windows). Blocks 0-1 are dry (20%) with wind 1 m/s
+    # (below the 1.5 m/s limit). Blocks 2-3 are humid (80%); wind 2 m/s only in
+    # the middle of blocks 2-3 (steps 357..507), so every speed-qualified span
+    # has a centred window that is fully humid (min humidity 80%). Only 145 of
+    # 433 windows (33.5%) are fully humid, so the 50% threshold is 20% and no
+    # span passes at 50%; the 75% threshold is 80% and spans pass there.
+    weather = _weather_from_blocks(
+        speeds_per_block=[1.0, 1.0, 2.0, 2.0],
+        humidity_per_block=[20.0, 20.0, 80.0, 80.0],
+        direction_per_block=[90.0, 90.0, 90.0, 300.0],
+        n_blocks=4,
+    )
+    speed = weather['wind_speed'].astype(float).copy()
+    speed[:357] = 1.0
+    speed[508:] = 1.0
+    weather['wind_speed'] = speed.astype(np.float32)
+    u, v = wind_from_meteorological(speed, weather['wind_direction'].astype(float))
+    weather['wind_u'] = u.astype(np.float32)
+    weather['wind_v'] = v.astype(np.float32)
+    return weather
+
+
+def test_wind_shift_humidity_falls_back_to_75(tmp_path):
+    weather = _humid_only_speed_weather()
+    config = _config()
+    selection = select_windows(weather, config)
+    shift = selection['wind_shift']
+
+    assert selection['wind_shift_fallback_used'] is False  # speed rule met at 1.5 m/s
+    assert selection['wind_shift_humidity_fallback_used'] is True
+    assert selection['wind_shift_humidity_percentile_used'] == 75.0
+    assert shift['wind_shift_degrees'] < 0
+    assert abs(shift['wind_shift_degrees']) > 60.0
+    assert abs(shift['min_humidity'] - 80.0) < 1e-6
+
+    report_path = tmp_path / 'scenarios.md'
+    write_scenarios_report(selection, {}, report_path, config)
+    report = report_path.read_text()
+    assert 'Humidity fallback used' in report
+    assert 'lowest 50% of all windows' in report
+    assert 'fell back to the lowest 75%' in report
 
 
 def test_stress_factor_must_be_positive(tmp_path):

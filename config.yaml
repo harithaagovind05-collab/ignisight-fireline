@@ -141,6 +141,8 @@ scenarios:
   wind_shift_span_steps: 6  # compare smoothed direction 6 steps (1 hour) apart
   wind_shift_min_speed: 1.5  # m/s at both span ends
   wind_shift_fallback_min_speed: 0.5  # m/s fallback if no span meets the limit
+  wind_shift_humidity_percentile: 50  # window min humidity must be in lowest 50% (dry enough)
+  wind_shift_humidity_fallback_percentile: 75  # fallback humidity percentile, then no limit
   stress_wind_factor: 1.0  # optional what-if multiplier for wind_speed, wind_u, wind_v (1.0 = off)
 
 # Vulnerability map settings

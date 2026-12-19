@@ -192,6 +192,8 @@ def select_windows(weather: dict, config: dict,
     span_steps = int(scen.get('wind_shift_span_steps', 6))
     min_speed = float(scen.get('wind_shift_min_speed', 1.5))
     fallback_min_speed = float(scen.get('wind_shift_fallback_min_speed', 0.5))
+    hum_percentile = float(scen.get('wind_shift_humidity_percentile', 50))
+    hum_fallback_percentile = float(scen.get('wind_shift_humidity_fallback_percentile', 75))
 
     n = len(weather['time'])
     if n < window_steps:
@@ -248,8 +250,35 @@ def select_windows(weather: dict, config: dict,
     if n_spans <= 0:
         raise ValueError(f"Weather series has {n} steps, too short for a {span_steps}-step wind span")
 
-    valid_idx = np.where(span_valid)[0]
-    best_span = int(valid_idx[int(np.argmax(np.abs(span_delta[valid_idx])))])
+    # Humidity filter for wind_shift: the 144-step window centred on a span
+    # must have its minimum humidity in the lowest `hum_percentile`% of all
+    # windows. If no speed-qualified span passes, relax to 75%, then to no limit.
+    span_window_starts = np.clip(
+        np.round(np.arange(n_spans) + span_steps / 2.0 - window_steps / 2.0).astype(int),
+        0, n - window_steps,
+    )
+    span_window_min_humidity = min_humidity[span_window_starts]
+    speed_valid_idx = np.where(span_valid)[0]
+    hum_percentile_used = None
+    hum_threshold_used = float('nan')
+    hum_fallback_used = False
+    candidates = None
+    for pct in (hum_percentile, hum_fallback_percentile, None):
+        if pct is None:
+            candidates = speed_valid_idx
+            hum_percentile_used = None
+            hum_threshold_used = float('nan')
+            hum_fallback_used = True
+            break
+        threshold = float(np.percentile(min_humidity, pct))
+        subset = speed_valid_idx[span_window_min_humidity[speed_valid_idx] <= threshold]
+        if subset.size:
+            candidates = subset
+            hum_percentile_used = float(pct)
+            hum_threshold_used = threshold
+            hum_fallback_used = (float(pct) != hum_percentile)
+            break
+    best_span = int(candidates[int(np.argmax(np.abs(span_delta[candidates])))])
     event_centre = best_span + span_steps / 2.0
     shift_start = int(np.clip(round(event_centre - window_steps / 2.0),
                               0, n - window_steps))
@@ -278,6 +307,11 @@ def select_windows(weather: dict, config: dict,
         'wind_shift_fallback_min_speed': fallback_min_speed,
         'wind_shift_fallback_used': bool(fallback_used),
         'wind_shift_speed_threshold_used': float(threshold_used),
+        'wind_shift_humidity_percentile': hum_percentile,
+        'wind_shift_humidity_fallback_percentile': hum_fallback_percentile,
+        'wind_shift_humidity_percentile_used': hum_percentile_used,
+        'wind_shift_humidity_threshold_used': hum_threshold_used,
+        'wind_shift_humidity_fallback_used': bool(hum_fallback_used),
         'windy_dry': _window_stats(weather, windy_start, window_steps, span_delta,
                                    span_valid, span_steps, moisture_series, day_mask),
         'wind_shift': _window_stats(weather, shift_start, window_steps, span_delta,
@@ -370,6 +404,26 @@ def write_scenarios_report(selection: dict, saved_paths: dict,
             f"No fallback needed: every selected span endpoint has wind speed >= "
             f"{selection['wind_shift_min_speed']:g} m/s."
         )
+    hum_used = selection['wind_shift_humidity_percentile_used']
+    if not selection['wind_shift_humidity_fallback_used'] and hum_used is not None:
+        humidity_text = (
+            f"Humidity filter used: {hum_used:g}% (window minimum humidity threshold = "
+            f"{selection['wind_shift_humidity_threshold_used']:.1f}%)."
+        )
+    elif hum_used is not None:
+        humidity_text = (
+            f"Humidity fallback used: no speed-qualified span had its window minimum humidity in "
+            f"the lowest {selection['wind_shift_humidity_percentile']:g}% of all windows; fell back "
+            f"to the lowest {hum_used:g}% (threshold = "
+            f"{selection['wind_shift_humidity_threshold_used']:.1f}%)."
+        )
+    else:
+        humidity_text = (
+            f"Humidity limit removed: no speed-qualified span had its window minimum humidity in "
+            f"the lowest {selection['wind_shift_humidity_percentile']:g}% or "
+            f"{selection['wind_shift_humidity_fallback_percentile']:g}% of all windows; no humidity "
+            f"limit was applied."
+        )
     lines.extend([
         "## Scenario details",
         "",
@@ -390,6 +444,7 @@ def write_scenarios_report(selection: dict, saved_paths: dict,
         f"humidity is in the lowest {selection['windy_dry_min_humidity_percentile']:g}% of all "
         f"windows. Percentile used: {selection['windy_dry_min_humidity_percentile']:g}% "
         f"(minimum-humidity threshold = {selection['windy_dry_min_humidity_threshold']:.1f}%).",
+        f"- **wind_shift humidity filter**: {humidity_text}",
         "",
         "1. **windy_dry**: highest mean wind speed among windows whose minimum humidity is in the "
         f"lowest {selection['windy_dry_min_humidity_percentile']:g}% of the box's candidate windows.",
@@ -397,13 +452,18 @@ def write_scenarios_report(selection: dict, saved_paths: dict,
         f"window {selection['smooth_steps']} steps), measure the circular direction change "
         f"over a {selection['wind_shift_span_steps']}-step span, keep spans with wind speed "
         f">= {selection['wind_shift_min_speed']:g} m/s at both ends, and choose the largest "
-        f"absolute change. The {selection['window_steps']}-step window is centred on that span. "
+        f"absolute change. Only spans whose centred {selection['window_steps']}-step window has "
+        f"minimum humidity in the lowest {selection['wind_shift_humidity_percentile']:g}% of all "
+        f"windows are used (fallback: lowest "
+        f"{selection['wind_shift_humidity_fallback_percentile']:g}%, then no humidity limit). "
         f"Event: {shift['wind_shift_degrees']:+.1f} degrees from local step "
         f"{shift['wind_shift_step_index']} to step {shift['wind_shift_end_step_index']} "
         f"({shift['wind_shift_time']} to {shift['wind_shift_end_time']}), wind speed before "
         f"{shift['wind_before']:.2f} m/s and after {shift['wind_after']:.2f} m/s. "
+        f"Chosen window minimum humidity {shift['min_humidity']:.1f}% and minimum moisture "
+        f"{shift['min_moisture']:.3f}. "
         "Circular differences are used, so wrap-around at 0/360 degrees is handled correctly. "
-        + fallback_text,
+        + fallback_text + " " + humidity_text,
         "3. **calm_baseline**: lowest mean wind speed.",
         "",
         "Saved files: " + ", ".join(f"`{Path(p).name}`" for p in saved_paths.values()),
@@ -477,7 +537,8 @@ def plot_scenarios(weather: dict, selection: dict, plot_path: Path) -> str:
             ax_dir.annotate(
                 f"{info['wind_shift_degrees']:+.1f}° over "
                 f"{info['wind_shift_span_steps']} steps\n"
-                f"wind {info['wind_before']:.1f} → {info['wind_after']:.1f} m/s",
+                f"wind {info['wind_before']:.1f} → {info['wind_after']:.1f} m/s\n"
+                f"min RH {info['min_humidity']:.0f}%, min moisture {info['min_moisture']:.2f}",
                 xy=(end_hours, 0.5), xycoords=('data', 'axes fraction'),
                 xytext=(6, 0), textcoords='offset points', color='#c0392b', fontsize=8,
             )
@@ -576,6 +637,15 @@ def run_scenarios(config_path: str = "config.yaml") -> dict:
               f"(limit was {selection['wind_shift_min_speed']:g} m/s at both span ends)")
     else:
         print(f"  wind_shift: no fallback needed (speed limit {selection['wind_shift_min_speed']:g} m/s met at both ends)")
+    hum_used = selection['wind_shift_humidity_percentile_used']
+    if not selection['wind_shift_humidity_fallback_used'] and hum_used is not None:
+        print(f"  wind_shift humidity filter used: {hum_used:g}% "
+              f"(threshold {selection['wind_shift_humidity_threshold_used']:.1f}%)")
+    elif hum_used is not None:
+        print(f"  wind_shift humidity fallback used: {hum_used:g}% "
+              f"(threshold {selection['wind_shift_humidity_threshold_used']:.1f}%)")
+    else:
+        print("  wind_shift humidity limit removed: no humidity filter applied")
     print(f"Report saved to {report_path}")
     print(f"Plot saved to {plot_path}")
 
