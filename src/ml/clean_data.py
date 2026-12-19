@@ -141,6 +141,7 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
             df[target_col] = (df[target_col] > 0).astype(int)
             log_issue(f"Binarized target column '{target_col}' to 0/1")
 
+    df = df.reset_index(drop=True)
     log_issue(f"Data cleaning complete. Final shape: {df.shape}")
     return df
 
