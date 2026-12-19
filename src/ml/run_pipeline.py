@@ -58,6 +58,122 @@ def load_best_model_name(config: dict) -> str:
     return 'random_forest'
 
 
+def write_model_report(config_path: str = "config.yaml", base_rate_check: dict = None,
+                       output_path: str = None) -> str:
+    """Write docs/model_report.md from saved training, calibration and ablation results."""
+    config = load_config(config_path)
+    pred_config = config.get('prediction', {})
+    if output_path is None:
+        output_path = pred_config.get('report_path', 'docs/model_report.md')
+
+    lines = ["# Wildfire risk model report\n"]
+
+    # Model selection and test report
+    training_file = Path("docs/training_results.json")
+    if training_file.exists():
+        with open(training_file) as f:
+            data = json.load(f)
+        best = data.get('best_model', 'unknown')
+        selection = data.get('selection', {})
+        cv_results = data.get('cv_results', {})
+        test_results = data.get('test_results', {})
+
+        lines.append("## Model selection (spatial cross-validation)\n")
+        lines.append(f"Models are compared with {config.get('training', {}).get('cv_folds', 5)}-fold "
+                     "spatial cross-validation. Spatial blocks are held out per fold, so nearby "
+                     "cells are not shared between train and validation. "
+                     f"Primary metric: `{selection.get('primary', 'pr_auc_mean')}` (mean PR-AUC). "
+                     f"Tiebreaker: `{selection.get('tiebreaker', 'roc_auc_mean')}` (mean ROC-AUC). "
+                     "The test set is used only for the final report.\n")
+        if cv_results:
+            lines.append("| Model | PR-AUC mean | PR-AUC std | ROC-AUC mean | ROC-AUC std | Brier mean | Recall mean | F1 mean |")
+            lines.append("|---|---|---|---|---|---|---|---|")
+            for name, m in cv_results.items():
+                lines.append(
+                    f"| {name} | {m.get('pr_auc_mean', float('nan')):.4f} | {m.get('pr_auc_std', float('nan')):.4f} | "
+                    f"{m.get('roc_auc_mean', float('nan')):.4f} | {m.get('roc_auc_std', float('nan')):.4f} | "
+                    f"{m.get('brier_mean', float('nan')):.4f} | {m.get('recall_mean', float('nan')):.4f} | "
+                    f"{m.get('f1_mean', float('nan')):.4f} |")
+        lines.append(f"\nSelected model: **{best}**\n")
+
+        if test_results:
+            lines.append("## Final test-set report (not used for selection)\n")
+            lines.append("| Model | ROC-AUC | PR-AUC | Recall | F1 |")
+            lines.append("|---|---|---|---|---|")
+            for name, m in test_results.items():
+                lines.append(f"| {name} | {m.get('roc_auc', float('nan')):.4f} | "
+                             f"{m.get('pr_auc', float('nan')):.4f} | "
+                             f"{m.get('recall', float('nan')):.4f} | "
+                             f"{m.get('f1', float('nan')):.4f} |")
+            lines.append("")
+
+    # Calibration
+    cal_file = Path("docs/calibration_results.json")
+    if cal_file.exists():
+        with open(cal_file) as f:
+            cal = json.load(f)
+        lines.append("## Calibration (model, method and threshold chosen on validation)\n")
+        lines.append(f"- Model: {cal.get('model_name', 'unknown')}")
+        lines.append(f"- Method: {cal.get('chosen_method', 'unknown')} (lowest validation Brier score)")
+        lines.append(f"- Decision threshold: {cal.get('decision_threshold', float('nan')):.4f} "
+                     f"({cal.get('threshold_metric', 'f1')} on validation)")
+        vm = cal.get('validation_metrics', {})
+        tm = cal.get('test_metrics', {})
+        if vm and tm:
+            lines.append("")
+            lines.append("| Split | ROC-AUC | PR-AUC | Brier | Precision | Recall | F1 |")
+            lines.append("|---|---|---|---|---|---|---|")
+            for label, m in (('validation', vm), ('test (once)', tm)):
+                lines.append(f"| {label} | {m.get('roc_auc', float('nan')):.4f} | {m.get('pr_auc', float('nan')):.4f} | "
+                             f"{m.get('brier', float('nan')):.4f} | {m.get('precision', float('nan')):.4f} | "
+                             f"{m.get('recall', float('nan')):.4f} | {m.get('f1', float('nan')):.4f} |")
+            lines.append("")
+
+    # Ablation reference
+    ablation_file = Path("docs/ablation_burning_neighbors.md")
+    if ablation_file.exists():
+        lines.append("## Ablation: burning_neighbors_frac\n")
+        lines.append("See `docs/ablation_burning_neighbors.md` for the with/without comparison. "
+                     "`burning_neighbors_frac` leaks the target (neighbour labels at the same time "
+                     "step), so it is off by default (`features.use_burning_neighbors: false`). "
+                     "A legitimate version would use the simulator's fire state at time t to "
+                     "predict ignition at time t+1.\n")
+
+    # Base-rate check
+    lines.append("## Base-rate check: risk map mean vs training fire rate\n")
+    if base_rate_check:
+        lines.append(f"- Mean of `models/risk_map.npy`: {base_rate_check['map_mean']:.4f}")
+        lines.append(f"- Fire rate in training data: {base_rate_check['training_fire_rate']:.4f}")
+        lines.append(f"- Ratio: {base_rate_check['ratio']:.2f} "
+                     f"(warn if outside {1.0/base_rate_check['max_factor']:.2f} to {base_rate_check['max_factor']:.2f})")
+        lines.append(f"- Warning raised: {'YES' if base_rate_check['warning'] else 'no'}\n")
+    else:
+        lines.append("No base-rate check result available. Run the `predict` step to fill this in.\n")
+
+    lines.append("## How the optimiser should use the risk map\n")
+    lines.append("The risk map is a calibrated probability *on the training distribution*. The "
+                 "prediction grid is synthetic (fixed July weather, no fire history), so the "
+                 "map mean can differ from the training fire rate.\n")
+    lines.append("- If the base-rate check **passes** (ratio between 0.5 and 2), the raw value can be "
+                 "read as a risk probability for the training-like conditions, and also used as a "
+                 "ranking score.")
+    lines.append("- If the base-rate check **warns** (ratio above 2 or below 0.5), do **not** use the raw "
+                 "probability as an expected fire frequency or expected burned area. Use the map as a "
+                 "**rank** instead: pick the top-k share of cells, or normalise to quantiles, so the "
+                 "optimiser only relies on the relative ordering of cells.")
+    lines.append("- In both cases the relative ordering is the part that transfers best to the "
+                 "simulator. The raw probability is only as good as the base rate and the "
+                 "calibration data; re-check the base rate when real historical fire data arrives.")
+    lines.append("")
+
+    markdown = "\n".join(lines) + "\n"
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, 'w') as f:
+        f.write(markdown)
+    print(f"Model report saved to {output_path}")
+    return output_path
+
+
 def _load_or_build_csv(path: Path, builder, label: str) -> pd.DataFrame:
     """Load a saved intermediate CSV, or compute and save it if missing."""
     if path.exists():
@@ -203,12 +319,24 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
         print(f"\n[{step_no['predict']}/7] Generating risk map...")
         from src.ml.predict import main as predict_main
         risk_map = predict_main(config_path)
+        from src.ml.predict import check_base_rate, get_training_fire_rate
+        max_factor = pred_config.get('base_rate_max_factor', 2.0)
+        fire_rate = get_training_fire_rate(
+            config_path,
+            df if (df is not None and 'fire' in df.columns) else None,
+        )
+        base_rate_check = check_base_rate(
+            risk_map, fire_rate, max_factor=max_factor, verbose=False
+        )
         results['predict'] = {
             'shape': list(risk_map.shape),
+            'dtype': str(risk_map.dtype),
             'min': float(risk_map.min()),
             'max': float(risk_map.max()),
-            'mean': float(risk_map.mean())
+            'mean': float(risk_map.mean()),
+            'base_rate_check': base_rate_check,
         }
+        write_model_report(config_path, base_rate_check=base_rate_check)
 
     # Step 7: Generate plots
     if 'plot' in steps:

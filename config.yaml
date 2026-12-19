@@ -82,6 +82,8 @@ prediction:
   model_name: null  # null = best model by ROC-AUC from training results
   calibration_method: null  # null = best method from calibration results
   decision_threshold: null  # null = threshold from calibration results
+  base_rate_max_factor: 2.0  # warn if risk map mean differs from training fire rate by more than this
+  report_path: "docs/model_report.md"
 
 # Feature importance plot
 visualization:

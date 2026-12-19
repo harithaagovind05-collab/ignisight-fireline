@@ -289,6 +289,56 @@ def predict_from_model(model_name: Optional[str] = None,
     return risk_map
 
 
+def get_training_fire_rate(config_path: str = "config.yaml",
+                           df: Optional[pd.DataFrame] = None) -> Optional[float]:
+    """Get the fire rate (mean of the target) from the training data."""
+    if df is not None and 'fire' in df.columns:
+        return float(df['fire'].mean())
+    for path in (Path("data/processed/features.csv"), Path("data/processed/cleaned_data.csv")):
+        if path.exists():
+            data = pd.read_csv(path, usecols=['fire'])
+            return float(data['fire'].mean())
+    return None
+
+
+def check_base_rate(risk_map: np.ndarray, training_fire_rate: Optional[float],
+                    max_factor: float = 2.0,
+                    verbose: bool = True) -> Optional[Dict[str, Any]]:
+    """
+    Compare the mean of the risk map with the fire rate in the training data.
+
+    Warns when they differ by more than max_factor (in either direction).
+    """
+    if training_fire_rate is None or training_fire_rate <= 0:
+        if verbose:
+            print("\nBase-rate check skipped: training fire rate not available")
+        return None
+
+    map_mean = float(np.mean(risk_map))
+    ratio = map_mean / training_fire_rate
+    warning = (ratio > max_factor) or (ratio < 1.0 / max_factor)
+
+    if verbose:
+        print("\nBase-rate check:")
+        print(f"  Mean of risk map:         {map_mean:.4f}")
+        print(f"  Training fire rate:       {training_fire_rate:.4f}")
+        print(f"  Ratio (map mean / rate):  {ratio:.2f} (limit: {1.0/max_factor:.2f} to {max_factor:.2f})")
+        if warning:
+            print("  ⚠️  WARNING: risk map mean differs from the training fire rate by "
+                  f"more than a factor of {max_factor:g}. Treat the map as a rank, "
+                  "not as raw probabilities.")
+        else:
+            print("  ✅ Risk map mean is within the base-rate tolerance")
+
+    return {
+        'map_mean': map_mean,
+        'training_fire_rate': float(training_fire_rate),
+        'ratio': float(ratio),
+        'max_factor': float(max_factor),
+        'warning': bool(warning),
+    }
+
+
 def get_risk_statistics(risk_map: np.ndarray) -> Dict[str, float]:
     """Get statistics from risk map."""
     return {
@@ -331,6 +381,9 @@ def main(config_path: str = "config.yaml") -> np.ndarray:
         output_path=output_path,
         config_path=config_path
     )
+
+    max_factor = pred_config.get('base_rate_max_factor', 2.0)
+    check_base_rate(risk_map, get_training_fire_rate(config_path), max_factor=max_factor)
 
     stats = get_risk_statistics(risk_map)
     print("\nRisk Map Statistics:")
