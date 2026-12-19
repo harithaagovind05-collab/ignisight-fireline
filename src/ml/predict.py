@@ -234,14 +234,15 @@ def predict_risk(grid_features: pd.DataFrame,
     else:
         probs = model.predict_proba(X)[:, 1]
 
-    # Reshape to grid
-    risk_map = probs.reshape(grid_size, grid_size)
+    # Reshape to grid and store as float32
+    risk_map = probs.reshape(grid_size, grid_size).astype(np.float32)
 
     return risk_map
 
 
 def save_risk_map(risk_map: np.ndarray, output_path: str = "models/risk_map.npy") -> None:
-    """Save risk map to numpy file."""
+    """Save risk map to numpy file as float32."""
+    risk_map = np.asarray(risk_map, dtype=np.float32)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     np.save(output_path, risk_map)
     print(f"Risk map saved to {output_path}")
