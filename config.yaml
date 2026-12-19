@@ -112,6 +112,9 @@ agents:
 
   # Strategy tunables
   replan_interval: 4
+  commitment: true  # moving/suppressing units keep their target while it is valid
+  hysteresis: true  # switch target only if new score > replan_margin * current score
+  replan_margin: 1.25
   firebreak_distance: 2  # cells downwind of the fire front
   firebreaks_per_step: 2
   firebreak_min_risk: 0.35
