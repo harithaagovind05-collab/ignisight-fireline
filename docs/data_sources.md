@@ -96,3 +96,11 @@ curl -o data/fire/algerian_forest_fires.csv https://archive.ics.uci.edu/static/p
 # YOLO weights (from project root, venv active)
 python -c "from ultralytics import YOLO; YOLO('models/yolov8n.pt')"
 ```
+
+## Public supplementary downloads
+
+| Dataset | URL | Date downloaded | Licence | Used for |
+|---|---|---|---|---|
+| Elevation (Copernicus DEM GLO-90 via Open-Meteo) | https://api.open-meteo.com/v1/elevation | 2026-12-20 | CC BY 4.0 (Open-Meteo API; Copernicus DEM GLO-90) | Elevation and slope layers for the 64x64 grid |
+| Land cover (ESA WorldCover 2021 v200, 10 m) | https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N09E075_Map.tif | 2026-12-20 | CC BY 4.0 (ESA WorldCover project; contains modified Copernicus Sentinel data) | Vegetation layer for the 64x64 grid |
+| Hourly weather (Open-Meteo Historical Weather API) | https://archive-api.open-meteo.com/v1/archive | 2026-12-20 | CC BY 4.0 (Open-Meteo; underlying models ERA5/ECMWF and national weather services) | Wind, temperature, humidity, precipitation and moisture proxy layers / time series |
