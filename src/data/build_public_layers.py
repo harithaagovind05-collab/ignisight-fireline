@@ -33,6 +33,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from src.data.fetch_public import weather_cache_filename
 from src.ml.gridding import (
     box_bounds,
     compute_slope_grid,
@@ -109,10 +110,16 @@ def _load_vegetation(source_dir: Path, bounds, grid_size: int, config: dict) -> 
 
 
 def _load_weather_series(source_dir: Path, config: dict) -> dict:
-    path = source_dir / 'weather_openmeteo.json'
+    cfg = config.get('public_data', {})
+    if 'start_date' not in cfg or 'end_date' not in cfg:
+        raise ValueError(
+            "public_data.start_date and public_data.end_date are needed to find the weather cache file"
+        )
+    path = source_dir / weather_cache_filename(str(cfg['start_date']), str(cfg['end_date']))
     if not path.exists():
         raise FileNotFoundError(
-            f"Missing weather file: {path}. Run: python -m src.data.fetch_public"
+            f"Missing weather file for {cfg['start_date']} to {cfg['end_date']}: {path}. "
+            "Run: python -m src.data.fetch_public"
         )
     payload = json.loads(path.read_text())
     hourly = payload.get('hourly')
@@ -124,7 +131,6 @@ def _load_weather_series(source_dir: Path, config: dict) -> dict:
     if missing:
         raise ValueError(f"Weather file is missing hourly variables {missing}: {path}")
 
-    cfg = config.get('public_data', {})
     step = int(cfg.get('weather_step_minutes', 10))
     times = hourly['time']
     temperature = np.asarray(hourly['temperature_2m'], dtype=float)

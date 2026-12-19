@@ -122,6 +122,7 @@ def test_fetch_weather_saves_file_logs_row_and_caches(tmp_path, monkeypatch):
 
     path = fp.fetch_weather(cfg, out_dir, docs)
     assert path.exists()
+    assert path.name == 'weather_openmeteo_2024-03-01_2024-03-02.json'
     assert len(calls) == 1
     params = calls[0]['params']
     assert params['start_date'] == '2024-03-01'
@@ -143,6 +144,23 @@ def test_fetch_weather_saves_file_logs_row_and_caches(tmp_path, monkeypatch):
     assert path2 == path
     assert len(calls) == 1
     assert docs.read_text().count('Hourly weather (Open-Meteo Historical Weather API)') == 1
+
+    # Changing the date range must trigger a fresh download (new cache file name)
+    cfg['public_data']['end_date'] = '2024-03-03'
+    path3 = fp.fetch_weather(cfg, out_dir, docs)
+    assert path3 != path
+    assert path3.name == 'weather_openmeteo_2024-03-01_2024-03-03.json'
+    assert path3.exists()
+    assert len(calls) == 2
+    assert calls[1]['params']['end_date'] == '2024-03-03'
+
+
+def test_weather_cache_filename_includes_date_range():
+    first = fp.weather_cache_filename('2026-02-01', '2026-02-07')
+    second = fp.weather_cache_filename('2026-02-01', '2026-04-15')
+    assert first == 'weather_openmeteo_2026-02-01_2026-02-07.json'
+    assert second == 'weather_openmeteo_2026-02-01_2026-04-15.json'
+    assert first != second
 
 
 def test_fetch_elevation_mocked_chunks(tmp_path, monkeypatch):
@@ -189,7 +207,7 @@ def test_cached_files_skip_download(tmp_path, monkeypatch):
     out_dir.mkdir(parents=True)
     (out_dir / 'elevation_openmeteo.json').write_text('{}')
     (out_dir / 'landcover_worldcover.tif').write_bytes(b'fake tif')
-    (out_dir / 'weather_openmeteo.json').write_text('{}')
+    (out_dir / 'weather_openmeteo_2024-03-01_2024-03-02.json').write_text('{}')
     docs = Path(cfg['public_data']['docs_path'])
 
     def fail_get(*args, **kwargs):
@@ -199,7 +217,7 @@ def test_cached_files_skip_download(tmp_path, monkeypatch):
 
     assert fp.fetch_elevation(cfg, out_dir, docs) == out_dir / 'elevation_openmeteo.json'
     assert fp.fetch_landcover(cfg, out_dir, docs) == out_dir / 'landcover_worldcover.tif'
-    assert fp.fetch_weather(cfg, out_dir, docs) == out_dir / 'weather_openmeteo.json'
+    assert fp.fetch_weather(cfg, out_dir, docs) == out_dir / 'weather_openmeteo_2024-03-01_2024-03-02.json'
     # Cached files must not append new docs rows
     assert not docs.exists()
 
@@ -251,7 +269,7 @@ def test_fetch_all_prints_total_size(tmp_path, monkeypatch, capsys):
     out_dir.mkdir(parents=True)
     (out_dir / 'elevation_openmeteo.json').write_text('{"a": 1}')
     (out_dir / 'landcover_worldcover.tif').write_bytes(b'12345')
-    (out_dir / 'weather_openmeteo.json').write_text('{"b": 2}')
+    (out_dir / 'weather_openmeteo_2024-03-01_2024-03-02.json').write_text('{"b": 2}')
     cfg_path = tmp_path / 'config.yaml'
     cfg_path.write_text(yaml.safe_dump(cfg))
     monkeypatch.delenv('FIRMS_API_KEY', raising=False)

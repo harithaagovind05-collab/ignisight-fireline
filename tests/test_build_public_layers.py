@@ -50,7 +50,7 @@ def _make_inputs(tmp_path):
     # Hourly weather: 7 hourly points, wind FROM the east (90 deg) at 10 m/s
     times = [f'2024-03-01T{h:02d}:00' for h in range(7)]
     n = len(times)
-    (src / 'weather_openmeteo.json').write_text(json.dumps({
+    (src / 'weather_openmeteo_2024-03-01_2024-03-07.json').write_text(json.dumps({
         'hourly': {
             'time': times,
             'temperature_2m': [30.0] * n,
@@ -68,6 +68,8 @@ def _make_inputs(tmp_path):
             'centre_lat': lat, 'centre_lon': lon, 'box_km': box_km,
             'output_dir': str(src),
             'layers_dir': str(out),
+            'start_date': '2024-03-01',
+            'end_date': '2024-03-07',
             'weather_step_minutes': 10,
             'vegetation_default': 0.0,
             'vegetation_classes': {10: 1.0, 30: 0.6, 80: 0.0},

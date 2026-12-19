@@ -21,6 +21,9 @@ Datasets:
      file; the recorded URL uses a placeholder instead.
 
 Every download is cached: if the output file already exists it is skipped.
+The weather cache file name includes the date range
+(weather_openmeteo_<start>_<end>.json), so a changed date range triggers a
+fresh download instead of reusing an old file.
 Each actual download appends a row to docs/data_sources.md with dataset name,
 URL, date downloaded, licence and what it was used for.
 """
@@ -245,19 +248,24 @@ def fetch_landcover(config: dict, out_dir: Path, docs_path: Path) -> Path:
     return out_path
 
 
+def weather_cache_filename(start_date: str, end_date: str) -> str:
+    """Cache file name for hourly weather; includes the date range."""
+    return f"weather_openmeteo_{start_date}_{end_date}.json"
+
+
 def fetch_weather(config: dict, out_dir: Path, docs_path: Path) -> Path:
     """Fetch hourly weather for the date range from the Open-Meteo archive API."""
     cfg = config.get('public_data', {})
     out_dir = Path(out_dir)
-    out_path = out_dir / 'weather_openmeteo.json'
+    start_date = str(cfg['start_date'])
+    end_date = str(cfg['end_date'])
+    out_path = out_dir / weather_cache_filename(start_date, end_date)
     cached = _cached(out_path, 'Weather')
     if cached:
         return cached
 
     lat = float(cfg['centre_lat'])
     lon = float(cfg['centre_lon'])
-    start_date = str(cfg['start_date'])
-    end_date = str(cfg['end_date'])
     timeout = int(cfg.get('timeout', DEFAULT_TIMEOUT))
     retries = int(cfg.get('retries', DEFAULT_RETRIES))
     url = cfg.get('weather_api', 'https://archive-api.open-meteo.com/v1/archive')
