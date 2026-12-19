@@ -209,9 +209,9 @@ Reports: `docs/model_report.md`, `docs/training_results.json`, `docs/calibration
 
 | Role | Owner | Responsibility |
 |---|---|---|
-| ML and Data Lead | *(name)* | Cleaning, features, risk models, validation, ML outputs |
-| Simulation Engineer | *(name)* | Grid engine, spread rules, weather dynamics |
-| Agents and Optimisation Lead | *(name)* | Units, strategies, metrics, experiments |
-| Frontend, Integration and Pitch Lead | *(name)* | Dashboard, merging, documentation, demo |
+| ML and Data Lead | *Harithaa* | Cleaning, features, risk models, validation, ML outputs |
+| Simulation Engineer | *Harshitha* | Grid engine, spread rules, weather dynamics |
+| Agents and Optimisation Lead | *Isaac Daniel* | Units, strategies, metrics, experiments |
+| Frontend, Integration and Pitch Lead | *Gowthaman* | Dashboard, merging, documentation, demo |
 
-Team name: *(name)* | College: Sri Shakthi Institute of Engineering and Technology
+Team name: *Git Fauna* | College: Sri Shakthi Institute of Engineering and Technology
