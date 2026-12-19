@@ -26,6 +26,11 @@ TABLE_SUFFIXES = {'.csv', '.xlsx', '.xls', '.json'}
 RASTER_SUFFIXES = {'.tif', '.tiff'}
 SUPPORTED_SUFFIXES = TABLE_SUFFIXES | RASTER_SUFFIXES
 
+# Tables larger than this are profiled on a random sample
+LARGE_TABLE_THRESHOLD = 1_000_000
+DEFAULT_SAMPLE_SIZE = 100_000
+DEFAULT_SAMPLE_SEED = 42
+
 NON_NEGATIVE_TOKENS = (
     'speed', 'area', 'count', 'distance', 'precip', 'rain', 'burned',
     'cost', 'resource', 'population', 'elevation', 'altitude',
@@ -53,28 +58,94 @@ def discover_files(path: str) -> list:
     raise FileNotFoundError(f"Path not found: {p}")
 
 
-def load_table(path: Path) -> pd.DataFrame:
-    """Load a CSV, Excel or JSON file into a DataFrame (read-only)."""
+def _count_csv_rows(path: Path) -> int:
+    """Count data rows in a CSV file without loading it into memory."""
+    with open(path, 'rb') as f:
+        lines = sum(1 for _ in f)
+    return max(lines - 1, 0)
+
+
+def _sample_csv(path: Path, total_rows: int, sample_size: int, seed: int) -> pd.DataFrame:
+    """Randomly sample rows from a large CSV by reading it in chunks."""
+    rng = np.random.default_rng(seed)
+    fraction = min(1.0, sample_size / max(total_rows, 1))
+    kept = []
+    chunk_size = 200_000
+    for chunk in pd.read_csv(path, chunksize=chunk_size, low_memory=False):
+        mask = rng.random(len(chunk)) < fraction
+        if mask.any():
+            kept.append(chunk.loc[mask])
+    sample = pd.concat(kept, ignore_index=True) if kept else pd.DataFrame()
+    if sample.empty:
+        sample = pd.read_csv(path, nrows=min(sample_size, max(total_rows, 1)))
+    elif len(sample) > sample_size:
+        sample = sample.sample(n=sample_size, random_state=seed).reset_index(drop=True)
+    return sample
+
+
+def _apply_sample_limit(df: pd.DataFrame, sample_threshold: int,
+                        sample_size: int, seed: int):
+    """Return (df, sample_info). Sample the dataframe when it is too large."""
+    total = len(df)
+    if total <= sample_threshold:
+        return df, None
+    n = min(sample_size, total)
+    sampled = df.sample(n=n, random_state=seed).reset_index(drop=True)
+    info = {
+        'total_rows': int(total),
+        'sample_rows': int(n),
+        'threshold': int(sample_threshold),
+        'seed': int(seed),
+    }
+    return sampled, info
+
+
+def load_table(path: Path, sample_threshold: int = LARGE_TABLE_THRESHOLD,
+               sample_size: int = DEFAULT_SAMPLE_SIZE,
+               sample_seed: int = DEFAULT_SAMPLE_SEED):
+    """
+    Load a CSV, Excel or JSON file into a DataFrame (read-only).
+
+    Tables with more than sample_threshold rows are loaded as a random sample.
+    Returns (dataframe, sample_info) where sample_info is None when not sampled.
+    """
     suffix = path.suffix.lower()
     if suffix == '.csv':
-        return pd.read_csv(path, low_memory=False)
+        total_rows = _count_csv_rows(path)
+        if total_rows > sample_threshold:
+            sample = _sample_csv(path, total_rows, sample_size, sample_seed)
+            info = {
+                'total_rows': int(total_rows),
+                'sample_rows': int(len(sample)),
+                'threshold': int(sample_threshold),
+                'seed': int(sample_seed),
+            }
+            return sample, info
+        return pd.read_csv(path, low_memory=False), None
+
     if suffix in ('.xlsx', '.xls'):
-        return pd.read_excel(path)
+        return _apply_sample_limit(pd.read_excel(path), sample_threshold,
+                                   sample_size, sample_seed)
+
     if suffix == '.json':
+        df = None
         try:
-            df = pd.read_json(path)
-            if isinstance(df, pd.DataFrame) and df.size > 0:
-                return df
+            candidate = pd.read_json(path)
+            if isinstance(candidate, pd.DataFrame) and candidate.size > 0:
+                df = candidate
         except Exception:
-            pass
-        with open(path) as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            lists = [v for v in data.values() if isinstance(v, list)]
-            data = lists[0] if len(lists) == 1 else [data]
-        if not isinstance(data, list):
-            raise ValueError(f"Cannot read JSON table from {path}")
-        return pd.json_normalize(data)
+            df = None
+        if df is None:
+            with open(path) as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                lists = [v for v in data.values() if isinstance(v, list)]
+                data = lists[0] if len(lists) == 1 else [data]
+            if not isinstance(data, list):
+                raise ValueError(f"Cannot read JSON table from {path}")
+            df = pd.json_normalize(data)
+        return _apply_sample_limit(df, sample_threshold, sample_size, sample_seed)
+
     raise ValueError(f"Not a table file: {path}")
 
 
@@ -247,7 +318,7 @@ def detect_unit_hints(df: pd.DataFrame) -> list:
     return hints
 
 
-def _table_sections(df: pd.DataFrame) -> tuple:
+def _table_sections(df: pd.DataFrame, sample_info: dict = None) -> tuple:
     """Profile a dataframe and return (markdown_text, issues_list)."""
     issues = []
     lines = []
@@ -256,6 +327,13 @@ def _table_sections(df: pd.DataFrame) -> tuple:
     lines.append('### Shape and duplicate rows')
     lines.append('')
     lines.append(f"- Shape: {df.shape[0]} rows x {df.shape[1]} columns")
+    if sample_info:
+        lines.append(
+            f"- Large table: {sample_info['total_rows']:,} rows is over the "
+            f"{sample_info['threshold']:,}-row limit. Statistics below come from a "
+            f"random sample of {sample_info['sample_rows']:,} rows "
+            f"(seed {sample_info['seed']})."
+        )
     duplicate_count = int(df.duplicated().sum())
     lines.append(f"- Duplicate rows: {duplicate_count}")
     if duplicate_count > 0:
@@ -464,7 +542,10 @@ def profile_raster(path: Path) -> tuple:
     return '\n'.join(lines), issues
 
 
-def profile_file(path: Path, root: Path = None) -> str:
+def profile_file(path: Path, root: Path = None,
+                 sample_threshold: int = LARGE_TABLE_THRESHOLD,
+                 sample_size: int = DEFAULT_SAMPLE_SIZE,
+                 sample_seed: int = DEFAULT_SAMPLE_SEED) -> str:
     """Profile one file and return its markdown section."""
     display = str(path)
     try:
@@ -480,16 +561,19 @@ def profile_file(path: Path, root: Path = None) -> str:
             raster_md, issues = profile_raster(path)
             lines.append(raster_md)
         except Exception as exc:
-            issues = [f"Could not read raster: {exc}"]
+            issues = [f"could not read: {exc}"]
     else:
         lines.append(f'- Type: {path.suffix.lower().lstrip(".")} table')
         lines.append('')
         try:
-            df = load_table(path)
-            table_md, issues = _table_sections(df)
+            df, sample_info = load_table(
+                path, sample_threshold=sample_threshold,
+                sample_size=sample_size, sample_seed=sample_seed,
+            )
+            table_md, issues = _table_sections(df, sample_info=sample_info)
             lines.append(table_md)
         except Exception as exc:
-            issues = [f"Could not read table: {exc}"]
+            issues = [f"could not read: {exc}"]
 
     lines.append('### Issues found')
     lines.append('')
@@ -503,9 +587,15 @@ def profile_file(path: Path, root: Path = None) -> str:
 
 
 def profile_path(path: str, output_path: str = 'docs/data_profile.md',
-                 root_path: str = None) -> str:
+                 root_path: str = None,
+                 sample_threshold: int = LARGE_TABLE_THRESHOLD,
+                 sample_size: int = DEFAULT_SAMPLE_SIZE,
+                 sample_seed: int = DEFAULT_SAMPLE_SEED) -> str:
     """
     Profile a file or folder and write the markdown report.
+
+    Tables larger than sample_threshold rows are profiled on a random sample.
+    A file that cannot be read is recorded and skipped; the rest still run.
 
     Returns the output path.
     """
@@ -522,7 +612,24 @@ def profile_path(path: str, output_path: str = 'docs/data_profile.md',
         '',
     ]
     for file_path in files:
-        parts.append(profile_file(file_path, root=root))
+        try:
+            parts.append(profile_file(
+                file_path, root=root,
+                sample_threshold=sample_threshold,
+                sample_size=sample_size,
+                sample_seed=sample_seed,
+            ))
+        except Exception as exc:
+            # One bad file must not stop the rest of the folder
+            try:
+                display = str(file_path.relative_to(root))
+            except Exception:
+                display = str(file_path)
+            parts.append(
+                f"## File: `{display}`\n\n"
+                f"### Issues found\n\n"
+                f"- could not read: {exc}\n"
+            )
 
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, 'w') as f:
