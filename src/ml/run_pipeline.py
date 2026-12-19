@@ -46,7 +46,7 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
     # Step 1: Clean data
     if 'clean' in steps:
         print("\n[1/7] Cleaning data...")
-        from clean_data import load_and_clean
+        from src.ml.clean_data import load_and_clean
         df = load_and_clean(config_path)
         results['clean_data'] = {'shape': df.shape, 'target_dist': df['fire'].value_counts().to_dict()}
         print(f"    Cleaned data shape: {df.shape}")
@@ -54,7 +54,7 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
     # Step 2: Build features
     if 'features' in steps:
         print("\n[2/7] Building features...")
-        from features import build_features
+        from src.ml.features import build_features
         df = build_features(df, config_path)
         results['features'] = {'shape': df.shape, 'n_features': len(df.columns)}
         print(f"    Features shape: {df.shape}")
@@ -62,7 +62,7 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
     # Step 3: Leakage check
     if 'leakage_check' in steps:
         print("\n[3/7] Checking for target leakage...")
-        from leakage_check import run_leakage_check
+        from src.ml.leakage_check import run_leakage_check
         leakage_results = run_leakage_check(config_path)
         results['leakage_check'] = leakage_results
         if leakage_results['suspected_leakage']:
@@ -73,7 +73,7 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
     # Step 4: Train models
     if 'train' in steps:
         print("\n[4/7] Training models...")
-        from train import main as train_main
+        from src.ml.train import main as train_main
         test_results, cv_results, best_model = train_main(config_path)
         results['train'] = {
             'test_results': test_results,
@@ -84,14 +84,14 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
     # Step 5: Calibrate
     if 'calibrate' in steps:
         print("\n[5/7] Calibrating probabilities...")
-        from calibration import run_calibration
+        from src.ml.calibration import run_calibration
         cal_results = run_calibration(config_path)
         results['calibration'] = cal_results
 
     # Step 6: Predict risk map
     if 'predict' in steps:
         print("\n[6/7] Generating risk map...")
-        from predict import main as predict_main
+        from src.ml.predict import main as predict_main
         risk_map = predict_main(config_path)
         results['predict'] = {
             'shape': risk_map.shape,
@@ -103,7 +103,7 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
     # Step 7: Generate plots
     if 'plot' in steps:
         print("\n[7/7] Generating plots...")
-        from plot_importance import generate_all_plots
+        from src.ml.plot_importance import generate_all_plots
         generate_all_plots(config_path)
         results['plot'] = 'completed'
 

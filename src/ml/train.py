@@ -273,8 +273,8 @@ def main(config_path: str = "config.yaml") -> Tuple[Dict, Dict, Any]:
     config = load_config(config_path)
 
     # Load and prepare data
-    from clean_data import load_and_clean
-    from features import build_features, prepare_features_for_training
+    from src.ml.clean_data import load_and_clean
+    from src.ml.features import build_features, prepare_features_for_training
 
     print("Loading and cleaning data...")
     df = load_and_clean(config_path)

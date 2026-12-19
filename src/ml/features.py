@@ -318,7 +318,7 @@ def prepare_features_for_training(df: pd.DataFrame, target_col: str = 'fire') ->
 
 
 if __name__ == "__main__":
-    from clean_data import load_and_clean
+    from src.ml.clean_data import load_and_clean
 
     df = load_and_clean()
     df = build_features(df)

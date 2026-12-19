@@ -271,9 +271,9 @@ def run_calibration(config_path: str = "config.yaml") -> dict:
     Returns:
         Calibration results dictionary
     """
-    from clean_data import load_and_clean
-    from features import build_features, prepare_features_for_training
-    from train import get_models, spatial_train_test_split
+    from src.ml.clean_data import load_and_clean
+    from src.ml.features import build_features, prepare_features_for_training
+    from src.ml.train import get_models, spatial_train_test_split
 
     config = load_config(config_path)
 

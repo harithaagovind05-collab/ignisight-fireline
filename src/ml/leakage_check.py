@@ -155,8 +155,8 @@ def print_leakage_report(results: dict) -> None:
 
 def run_leakage_check(config_path: str = "config.yaml") -> dict:
     """Run leakage check on the full pipeline data."""
-    from clean_data import load_and_clean
-    from features import build_features, prepare_features_for_training
+    from src.ml.clean_data import load_and_clean
+    from src.ml.features import build_features, prepare_features_for_training
 
     df = load_and_clean(config_path)
     df = build_features(df, config_path)

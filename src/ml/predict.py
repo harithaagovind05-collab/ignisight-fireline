@@ -125,7 +125,7 @@ def engineer_grid_features(grid_df: pd.DataFrame, config_path: str = "config.yam
     Returns:
         DataFrame with engineered features
     """
-    from features import build_features
+    from src.ml.features import build_features
 
     # Build features (without target-dependent features)
     df = build_features(grid_df, config_path)
@@ -167,7 +167,7 @@ def predict_risk(grid_features: pd.DataFrame,
     scaler = load_scaler(model_path)
 
     # Prepare features (same as training)
-    from features import prepare_features_for_training
+    from src.ml.features import prepare_features_for_training
     X, _ = prepare_features_for_training(grid_features)
 
     # Ensure feature order matches training (critical for XGBoost)
