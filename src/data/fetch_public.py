@@ -203,8 +203,14 @@ def fetch_elevation_copernicus(config: dict, out_dir: Path, docs_path: Path) -> 
         docs_path,
         'Elevation (Copernicus DEM GLO-30, 30 m COG, window)',
         url,
-        'Free use with attribution: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; via AWS Open Data',
-        'Elevation and slope layers for the 64x64 grid (native 30 m window, cubic resample)',
+        'Copernicus DEM GLO-30 free and open licence COP-DEM-GLO-30-F (not CC BY 4.0; terms: '
+        'https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf). '
+        'Attribution notice: "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 '
+        'provided under COPERNICUS by the European Union and ESA; all rights reserved". '
+        'Modified data notice: "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and '
+        '© Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; '
+        'all rights reserved". Citation DOI: https://doi.org/10.5270/ESA-c5d3d65',
+        'Elevation and slope layers for the 64x64 grid (native 30 m window, area-average resample)',
     )
     print(f"Saved elevation window to {out_path} ({out_path.stat().st_size:,} bytes)")
     return out_path
@@ -260,7 +266,10 @@ def fetch_elevation_openmeteo(config: dict, out_dir: Path, docs_path: Path) -> P
         'source': f'Open-Meteo Elevation API (Copernicus DEM GLO-90), {n}x{n} samples',
         'url': url,
         'downloaded': date.today().isoformat(),
-        'licence': 'CC BY 4.0 (Open-Meteo API; Copernicus DEM GLO-90)',
+        'licence': 'API data: CC BY 4.0 (Open-Meteo; terms: https://open-meteo.com/en/licence). '
+                   'Elevation data: Copernicus DEM GLO-90 free licence with attribution notice '
+                   '"© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under '
+                   'COPERNICUS by the European Union and ESA; all rights reserved"',
         'centre_lat': lat,
         'centre_lon': lon,
         'box_km': box_km,
@@ -277,7 +286,10 @@ def fetch_elevation_openmeteo(config: dict, out_dir: Path, docs_path: Path) -> P
         docs_path,
         f'Elevation (Open-Meteo, {n}x{n} samples; Copernicus DEM GLO-90)',
         url,
-        'CC BY 4.0 (Open-Meteo API; Copernicus DEM GLO-90)',
+        'API data: CC BY 4.0 (Open-Meteo; terms: https://open-meteo.com/en/licence). '
+        'Elevation data: Copernicus DEM GLO-90 free licence with attribution notice '
+        '"© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under '
+        'COPERNICUS by the European Union and ESA; all rights reserved"',
         'Elevation and slope layers (fallback source, cubic spline)',
         record['downloaded'],
     )
@@ -362,7 +374,9 @@ def fetch_landcover(config: dict, out_dir: Path, docs_path: Path) -> Path:
         docs_path,
         'Land cover (ESA WorldCover 2021 v200, 10 m)',
         url,
-        'CC BY 4.0 (ESA WorldCover project; contains modified Copernicus Sentinel data)',
+        'CC BY 4.0 (terms: https://worldcover2021.esa.int/download). Attribution: '
+        '"© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) '
+        'processed by ESA WorldCover consortium". Citation: Zanaga et al. 2022, doi:10.5281/zenodo.7254221',
         'Vegetation layer for the 64x64 grid',
     )
     print(f"Saved land cover window to {out_path} ({out_path.stat().st_size:,} bytes)")
@@ -449,7 +463,9 @@ def fetch_weather(config: dict, out_dir: Path, docs_path: Path) -> Path:
         'source': 'Open-Meteo Historical Weather API',
         'url': url,
         'downloaded': date.today().isoformat(),
-        'licence': 'CC BY 4.0 (Open-Meteo; underlying models ERA5/ECMWF and national weather services)',
+        'licence': 'API data: CC BY 4.0 (Open-Meteo; terms: https://open-meteo.com/en/licence; '
+                   'attribution "Weather data by Open-Meteo.com" linked to https://open-meteo.com/). '
+                   'Underlying models ERA5/ECMWF and national weather services keep their own open licences',
         'centre_lat': lat,
         'centre_lon': lon,
         'box_km': float(cfg['box_km']),
@@ -462,7 +478,9 @@ def fetch_weather(config: dict, out_dir: Path, docs_path: Path) -> Path:
         docs_path,
         'Hourly weather (Open-Meteo Historical Weather API)',
         url,
-        'CC BY 4.0 (Open-Meteo; underlying models ERA5/ECMWF and national weather services)',
+        'API data: CC BY 4.0 (Open-Meteo; terms: https://open-meteo.com/en/licence; '
+        'attribution "Weather data by Open-Meteo.com" linked to https://open-meteo.com/). '
+        'Underlying models ERA5/ECMWF and national weather services keep their own open licences',
         'Wind, temperature, humidity, precipitation and moisture proxy layers / time series',
         payload['_meta']['downloaded'],
     )
