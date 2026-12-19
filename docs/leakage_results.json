@@ -1,0 +1,18 @@
+{
+  "target_derived_features": [
+    "burning_neighbors_frac"
+  ],
+  "high_correlation_features": [],
+  "high_auc_features": [],
+  "constant_features": [],
+  "suspected_leakage": true,
+  "details": {
+    "n_features_checked": 22,
+    "n_target_derived": 1,
+    "n_high_corr": 0,
+    "n_high_auc": 0,
+    "n_constant": 0,
+    "correlation_threshold": 0.95,
+    "auc_threshold": 0.95
+  }
+}

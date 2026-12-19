@@ -132,7 +132,7 @@ def compute_vegetation_density(vegetation: np.ndarray, x: np.ndarray, y: np.ndar
     veg_grid = griddata((x, y), vegetation, (Xi, Yi), method='linear', fill_value=0)
 
     # Apply Gaussian filter
-    sigma = radius * 100 / (xi[1] - xi[0])  # Convert radius to grid units
+    sigma = radius / (xi[1] - xi[0])  # Convert radius (coordinate units) to grid cells
     veg_smooth = gaussian_filter(veg_grid, sigma=sigma)
 
     # Interpolate back
@@ -303,10 +303,11 @@ def prepare_features_for_training(df: pd.DataFrame, target_col: str = 'fire') ->
     Returns:
         Tuple of (X, y)
     """
-    # Select numeric features only
+    # Select numeric features only (is_numeric_dtype also keeps int8 codes like elev_band,
+    # so saved-CSV round trips produce the same feature list as in-memory data)
     exclude_cols = [target_col, 'month', 'day', 'x', 'y']  # Exclude raw coords and categoricals
     feature_cols = [c for c in df.columns if c not in exclude_cols
-                    and df[c].dtype in ['int64', 'float64', 'int32', 'float32']]
+                    and pd.api.types.is_numeric_dtype(df[c])]
 
     X = df[feature_cols].copy()
     y = df[target_col].copy() if target_col in df.columns else None

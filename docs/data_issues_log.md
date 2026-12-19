@@ -118,3 +118,131 @@
 - Target column 'fire' unique values: [0 1]
 2026-12-19 18:52:47,258 - INFO - Data cleaning complete. Final shape: (5005, 11)
 - Data cleaning complete. Final shape: (5005, 11)
+2026-12-19 19:29:20,057 - INFO - Starting data cleaning. Original shape: (3, 2)
+- Starting data cleaning. Original shape: (3, 2)
+2026-12-19 19:29:20,089 - INFO - Removed 1 duplicate row(s). Shape after: (2, 2)
+- Removed 1 duplicate row(s). Shape after: (2, 2)
+2026-12-19 19:29:20,091 - INFO - Missing values: 0 -> 0
+- Missing values: 0 -> 0
+2026-12-19 19:29:20,099 - INFO - Data cleaning complete. Final shape: (2, 2)
+- Data cleaning complete. Final shape: (2, 2)
+2026-12-19 19:32:10,419 - INFO - Generated synthetic dataset with 5050 samples
+- Generated synthetic dataset with 5050 samples
+2026-12-19 19:32:10,420 - INFO - Starting data cleaning. Original shape: (5050, 11)
+- Starting data cleaning. Original shape: (5050, 11)
+2026-12-19 19:32:10,434 - INFO - Removed 45 duplicate row(s). Shape after: (5005, 11)
+- Removed 45 duplicate row(s). Shape after: (5005, 11)
+2026-12-19 19:32:10,435 - INFO - Column 'humidity' has 100 missing values
+- Column 'humidity' has 100 missing values
+2026-12-19 19:32:10,435 - INFO - Column 'wind_speed' has 50 missing values
+- Column 'wind_speed' has 50 missing values
+2026-12-19 19:32:10,437 - INFO - Filled missing values in 'humidity' with median: 56.0615
+- Filled missing values in 'humidity' with median: 56.0615
+2026-12-19 19:32:10,438 - INFO - Filled missing values in 'wind_speed' with median: 10.0287
+- Filled missing values in 'wind_speed' with median: 10.0287
+2026-12-19 19:32:10,439 - INFO - Missing values: 150 -> 0
+- Missing values: 150 -> 0
+2026-12-19 19:32:10,440 - INFO - Converted temperature from Fahrenheit to Celsius (max was 103.9)
+- Converted temperature from Fahrenheit to Celsius (max was 103.9)
+2026-12-19 19:32:10,440 - INFO - Converted wind_speed from km/h to m/s (max was 71.8)
+- Converted wind_speed from km/h to m/s (max was 71.8)
+2026-12-19 19:32:10,447 - INFO - Target column 'fire' unique values: [0 1]
+- Target column 'fire' unique values: [0 1]
+2026-12-19 19:32:10,447 - INFO - Data cleaning complete. Final shape: (5005, 11)
+- Data cleaning complete. Final shape: (5005, 11)
+2026-12-19 19:37:21,394 - INFO - Generated synthetic dataset with 5050 samples
+- Generated synthetic dataset with 5050 samples
+2026-12-19 19:37:21,396 - INFO - Starting data cleaning. Original shape: (5050, 11)
+- Starting data cleaning. Original shape: (5050, 11)
+2026-12-19 19:37:21,416 - INFO - Removed 45 duplicate row(s). Shape after: (5005, 11)
+- Removed 45 duplicate row(s). Shape after: (5005, 11)
+2026-12-19 19:37:21,417 - INFO - Column 'humidity' has 100 missing values
+- Column 'humidity' has 100 missing values
+2026-12-19 19:37:21,417 - INFO - Column 'wind_speed' has 50 missing values
+- Column 'wind_speed' has 50 missing values
+2026-12-19 19:37:21,421 - INFO - Filled missing values in 'humidity' with median: 56.0615
+- Filled missing values in 'humidity' with median: 56.0615
+2026-12-19 19:37:21,421 - INFO - Filled missing values in 'wind_speed' with median: 10.0287
+- Filled missing values in 'wind_speed' with median: 10.0287
+2026-12-19 19:37:21,423 - INFO - Missing values: 150 -> 0
+- Missing values: 150 -> 0
+2026-12-19 19:37:21,424 - INFO - Converted temperature from Fahrenheit to Celsius (max was 103.9)
+- Converted temperature from Fahrenheit to Celsius (max was 103.9)
+2026-12-19 19:37:21,424 - INFO - Converted wind_speed from km/h to m/s (max was 71.8)
+- Converted wind_speed from km/h to m/s (max was 71.8)
+2026-12-19 19:37:21,428 - INFO - Target column 'fire' unique values: [0 1]
+- Target column 'fire' unique values: [0 1]
+2026-12-19 19:37:21,428 - INFO - Data cleaning complete. Final shape: (5005, 11)
+- Data cleaning complete. Final shape: (5005, 11)
+2026-12-19 19:53:15,465 - INFO - Generated synthetic dataset with 5050 samples
+- Generated synthetic dataset with 5050 samples
+2026-12-19 19:53:15,467 - INFO - Starting data cleaning. Original shape: (5050, 11)
+- Starting data cleaning. Original shape: (5050, 11)
+2026-12-19 19:53:15,479 - INFO - Removed 45 duplicate row(s). Shape after: (5005, 11)
+- Removed 45 duplicate row(s). Shape after: (5005, 11)
+2026-12-19 19:53:15,480 - INFO - Column 'humidity' has 100 missing values
+- Column 'humidity' has 100 missing values
+2026-12-19 19:53:15,481 - INFO - Column 'wind_speed' has 50 missing values
+- Column 'wind_speed' has 50 missing values
+2026-12-19 19:53:15,483 - INFO - Filled missing values in 'humidity' with median: 56.0615
+- Filled missing values in 'humidity' with median: 56.0615
+2026-12-19 19:53:15,484 - INFO - Filled missing values in 'wind_speed' with median: 10.0287
+- Filled missing values in 'wind_speed' with median: 10.0287
+2026-12-19 19:53:15,486 - INFO - Missing values: 150 -> 0
+- Missing values: 150 -> 0
+2026-12-19 19:53:15,487 - INFO - Converted temperature from Fahrenheit to Celsius (max was 103.9)
+- Converted temperature from Fahrenheit to Celsius (max was 103.9)
+2026-12-19 19:53:15,531 - INFO - Converted wind_speed from km/h to m/s (max was 71.8)
+- Converted wind_speed from km/h to m/s (max was 71.8)
+2026-12-19 19:53:15,536 - INFO - Target column 'fire' unique values: [0 1]
+- Target column 'fire' unique values: [0 1]
+2026-12-19 19:53:15,537 - INFO - Data cleaning complete. Final shape: (5005, 11)
+- Data cleaning complete. Final shape: (5005, 11)
+2026-12-19 19:55:57,278 - INFO - Generated synthetic dataset with 5050 samples
+- Generated synthetic dataset with 5050 samples
+2026-12-19 19:55:57,279 - INFO - Starting data cleaning. Original shape: (5050, 11)
+- Starting data cleaning. Original shape: (5050, 11)
+2026-12-19 19:55:57,288 - INFO - Removed 45 duplicate row(s). Shape after: (5005, 11)
+- Removed 45 duplicate row(s). Shape after: (5005, 11)
+2026-12-19 19:55:57,290 - INFO - Column 'humidity' has 100 missing values
+- Column 'humidity' has 100 missing values
+2026-12-19 19:55:57,291 - INFO - Column 'wind_speed' has 50 missing values
+- Column 'wind_speed' has 50 missing values
+2026-12-19 19:55:57,293 - INFO - Filled missing values in 'humidity' with median: 56.0615
+- Filled missing values in 'humidity' with median: 56.0615
+2026-12-19 19:55:57,294 - INFO - Filled missing values in 'wind_speed' with median: 10.0287
+- Filled missing values in 'wind_speed' with median: 10.0287
+2026-12-19 19:55:57,295 - INFO - Missing values: 150 -> 0
+- Missing values: 150 -> 0
+2026-12-19 19:55:57,297 - INFO - Converted temperature from Fahrenheit to Celsius (max was 103.9)
+- Converted temperature from Fahrenheit to Celsius (max was 103.9)
+2026-12-19 19:55:57,305 - INFO - Converted wind_speed from km/h to m/s (max was 71.8)
+- Converted wind_speed from km/h to m/s (max was 71.8)
+2026-12-19 19:55:57,308 - INFO - Target column 'fire' unique values: [0 1]
+- Target column 'fire' unique values: [0 1]
+2026-12-19 19:55:57,309 - INFO - Data cleaning complete. Final shape: (5005, 11)
+- Data cleaning complete. Final shape: (5005, 11)
+2026-12-19 20:02:19,675 - INFO - Generated synthetic dataset with 5050 samples
+- Generated synthetic dataset with 5050 samples
+2026-12-19 20:02:19,677 - INFO - Starting data cleaning. Original shape: (5050, 11)
+- Starting data cleaning. Original shape: (5050, 11)
+2026-12-19 20:02:19,692 - INFO - Removed 45 duplicate row(s). Shape after: (5005, 11)
+- Removed 45 duplicate row(s). Shape after: (5005, 11)
+2026-12-19 20:02:19,695 - INFO - Column 'humidity' has 100 missing values
+- Column 'humidity' has 100 missing values
+2026-12-19 20:02:19,697 - INFO - Column 'wind_speed' has 50 missing values
+- Column 'wind_speed' has 50 missing values
+2026-12-19 20:02:19,702 - INFO - Filled missing values in 'humidity' with median: 56.0615
+- Filled missing values in 'humidity' with median: 56.0615
+2026-12-19 20:02:19,704 - INFO - Filled missing values in 'wind_speed' with median: 10.0287
+- Filled missing values in 'wind_speed' with median: 10.0287
+2026-12-19 20:02:19,705 - INFO - Missing values: 150 -> 0
+- Missing values: 150 -> 0
+2026-12-19 20:02:19,707 - INFO - Converted temperature from Fahrenheit to Celsius (max was 103.9)
+- Converted temperature from Fahrenheit to Celsius (max was 103.9)
+2026-12-19 20:02:19,709 - INFO - Converted wind_speed from km/h to m/s (max was 71.8)
+- Converted wind_speed from km/h to m/s (max was 71.8)
+2026-12-19 20:02:19,712 - INFO - Target column 'fire' unique values: [0 1]
+- Target column 'fire' unique values: [0 1]
+2026-12-19 20:02:19,713 - INFO - Data cleaning complete. Final shape: (5005, 11)
+- Data cleaning complete. Final shape: (5005, 11)
