@@ -338,6 +338,16 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
         }
         write_model_report(config_path, base_rate_check=base_rate_check)
 
+        # Vulnerability map from the risk map and the grid layers
+        from src.ml.vulnerability import run_vulnerability
+        vuln_map = run_vulnerability(config_path, risk_map=risk_map)
+        results['vulnerability'] = {
+            'shape': list(vuln_map.shape),
+            'dtype': str(vuln_map.dtype),
+            'min': float(vuln_map.min()),
+            'max': float(vuln_map.max()),
+        }
+
     # Step 7: Generate plots
     if 'plot' in steps:
         print(f"\n[{step_no['plot']}/7] Generating plots...")

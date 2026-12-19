@@ -85,6 +85,15 @@ prediction:
   base_rate_max_factor: 2.0  # warn if risk map mean differs from training fire rate by more than this
   report_path: "docs/model_report.md"
 
+# Vulnerability map settings
+vulnerability:
+  kernel_size: 7  # neighbourhood side length in grid cells (odd)
+  sigma_along: 2.0  # Gaussian spread along the wind direction (cells)
+  sigma_across: 1.0  # Gaussian spread across the wind direction (cells)
+  fuel_threshold: 0.5  # vegetation >= this counts as high-fuel
+  output_path: "models/vulnerability_map.npy"
+  plot_path: "docs/vulnerability_map.png"
+
 # Feature importance plot
 visualization:
   importance_plot_path: "docs/feature_importance.png"
