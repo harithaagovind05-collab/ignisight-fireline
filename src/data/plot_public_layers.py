@@ -5,8 +5,8 @@ Usage:
 
 Saves docs/public_layers.png: a 2x3 panel figure with
 
-  1. elevation            4. moisture
-  2. slope                5. wind quiver plot (mean wind, north up, labelled arrow)
+  1. elevation            4. humidity and moisture proxy time series (first week, UTC)
+  2. slope                5. wind quiver plot (mean wind, north up, 6x6 arrows, reference arrow)
   3. vegetation           6. 10-minute wind speed time series
 
 It also prints the burnable / non-burnable share of the box and warns when
@@ -45,6 +45,24 @@ def compute_burnable_fraction(vegetation: np.ndarray) -> tuple:
     veg = np.asarray(vegetation)
     burnable = float((veg > 0).mean())
     return burnable, 1.0 - burnable
+
+
+def compute_moisture_proxy_series(weather: dict, config: dict) -> np.ndarray:
+    """Time-step moisture proxy in [0, 1] from the weather series (same weights as layer build)."""
+    cfg = config.get('public_data', {}).get('moisture_proxy', {})
+    w_hum = float(cfg.get('humidity_weight', 0.6))
+    w_temp = float(cfg.get('temperature_weight', 0.25))
+    w_precip = float(cfg.get('precipitation_weight', 0.15))
+    humidity = np.asarray(weather['relative_humidity'], dtype=float)
+    temperature = np.asarray(weather['temperature'], dtype=float)
+    precipitation = np.asarray(weather['precipitation'], dtype=float)
+    humidity_term = np.clip(humidity / 100.0, 0.0, 1.0)
+    temperature_term = 1.0 - np.clip(temperature / 45.0, 0.0, 1.0)
+    precipitation_term = (precipitation > 0).astype(float)
+    moisture = (w_hum * humidity_term
+                + w_temp * temperature_term
+                + w_precip * precipitation_term)
+    return np.clip(moisture, 0.0, 1.0)
 
 
 def check_public_layer_warnings(layers: dict, wind_speed: np.ndarray = None) -> list:
@@ -143,12 +161,35 @@ def plot_public_layers(config_path: str = "config.yaml",
     ax.set_title('Vegetation (0-1)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
-    # 4. Moisture proxy
+    # 4. Relative humidity and moisture proxy over the first week (UTC)
     ax = axes[1, 0]
-    im = ax.imshow(layers['moisture'], origin='lower', extent=extent,
-                   cmap='Blues', vmin=0, vmax=1)
-    ax.set_title('Moisture (0-1)')
-    fig.colorbar(im, ax=ax, shrink=0.85)
+    times = pd.to_datetime(pd.Series(weather['time']))
+    week = (times < times.min() + pd.Timedelta(days=7)).to_numpy()
+    moisture_series = compute_moisture_proxy_series(weather, config)
+    humidity = np.asarray(weather['relative_humidity'], dtype=float)
+
+    ax.plot(times[week], humidity[week], color='#2E86AB', lw=1.1,
+            label='Relative humidity (%)')
+    ax.set_ylabel('Relative humidity (%)', color='#2E86AB')
+    ax.tick_params(axis='y', labelcolor='#2E86AB')
+    ax.set_ylim(0, 100)
+    ax.set_xlabel('Time (UTC)')
+    ax.set_title('Humidity and moisture (UTC)')
+    ax.grid(alpha=0.3)
+
+    ax_m = ax.twinx()
+    ax_m.plot(times[week], moisture_series[week], color='#7a4b12', lw=1.4,
+              label='Moisture proxy (0-1)')
+    ax_m.set_ylim(0, 1)
+    ax_m.set_ylabel('Moisture proxy (0-1)', color='#7a4b12')
+    ax_m.tick_params(axis='y', labelcolor='#7a4b12')
+
+    lines = ax.get_lines() + ax_m.get_lines()
+    ax.legend(lines, [line.get_label() for line in lines], loc='lower right',
+              fontsize=8, framealpha=0.9)
+    ax.text(0.02, 0.97, 'Moisture proxy is uniform in space.', transform=ax.transAxes,
+            fontsize=8, va='top', ha='left',
+            bbox=dict(facecolor='white', alpha=0.85, edgecolor='none', pad=1.5))
 
     # 5. Mean wind quiver plot (north up)
     ax = axes[1, 1]
@@ -203,18 +244,19 @@ def plot_public_layers(config_path: str = "config.yaml",
 
     # 6. 10-minute wind speed time series
     ax = axes[1, 2]
-    times = pd.to_datetime(pd.Series(weather['time']))
     ax.plot(times, weather['wind_speed'], color='#2E86AB', lw=1.0)
     ax.set_title('Wind speed (UTC)')
     ax.set_xlabel('Time (UTC)')
     ax.set_ylabel('Wind speed (m/s)')
     ax.grid(alpha=0.3)
-    for label in ax.get_xticklabels():
-        label.set_rotation(30)
-        label.set_horizontalalignment('right')
+
+    for time_ax in (axes[1, 0], axes[1, 2]):
+        time_ax.tick_params(axis='x', labelrotation=30)
+        for label in time_ax.get_xticklabels():
+            label.set_horizontalalignment('right')
 
     # Common labels for the map panels (north-up explanation lives in the docstring)
-    for ax in axes.flat[:4]:
+    for ax in axes.flat[:3]:
         ax.set_xlabel('x / east (km)')
         ax.set_ylabel('y / north (km)')
 
