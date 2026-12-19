@@ -85,3 +85,49 @@ prediction:
 visualization:
   importance_plot_path: "docs/feature_importance.png"
   top_k_features: 20
+
+# Agents & optimisation settings (Role 3)
+agents:
+  grid_size: 64  # row = y, col = x
+  use_stub: true  # true: stub layers + stub fire simulator; false: real layers/simulator
+  layers:
+    risk_map: "models/risk_map.npy"
+    elevation: "data/processed/elevation.npy"
+    slope: "data/processed/slope.npy"
+    vegetation: "data/processed/vegetation_density.npy"
+    moisture: "data/processed/moisture.npy"
+  results_dir: "agents/results"
+
+  # Unit tunables
+  unit_count: 5
+  speed_cells_per_step: 4
+  water_capacity: 5
+  suppress_cost: 1
+  suppress_radius: 1  # Chebyshev cells; 1 = same cell or a neighbour
+  cooldown_steps: 2
+  refill_per_step: 1
+  firebreak_cost: 1
+  unit_start_base: [28, 8]
+  unit_start_spacing: 2
+
+  # Strategy tunables
+  replan_interval: 4
+  firebreak_distance: 2  # cells downwind of the fire front
+  firebreaks_per_step: 2
+  firebreak_min_risk: 0.35
+  firebreak_min_slope_deg: 10.0
+  firebreak_min_vegetation: 0.35
+
+  # Experiment tunables
+  seed_count: 30
+  seed_start: 0
+  max_steps: 60
+
+  # Stub simulator tunables (used only when use_stub is true)
+  stub:
+    smooth_sigma: 4.0
+    initial_fire_radius: 0
+    spread_prob: 0.10
+    wind_speed: 1.0
+    wind_dr: 0.0
+    wind_dc: 1.0
