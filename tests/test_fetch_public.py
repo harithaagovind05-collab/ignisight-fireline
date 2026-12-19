@@ -33,7 +33,10 @@ def _public_cfg(tmp_path, **overrides):
         'docs_path': str(tmp_path / 'data_sources.md'),
         'timeout': 2,
         'retries': 3,
+        'elevation_source': 'copernicus_cog',
         'elevation_sample_size': 4,
+        'elevation_request_delay_seconds': 0.0,
+        'elevation_cog_base_url': 'https://copernicus-dem-30m.s3.amazonaws.com',
         'firms_source': 'VIIRS_SNPP_NRT',
         'firms_day_range': 5,
         'firms_key_env': 'FIRMS_API_KEY',
@@ -73,6 +76,18 @@ def test_worldcover_tile_name():
     assert fp.worldcover_tile_name(11.41, 76.70) == 'N09E075'
     assert fp.worldcover_tile_name(-1.2, -1.5) == 'S03W003'
     assert fp.worldcover_tile_name(0.0, 0.0) == 'N00E000'
+
+
+def test_copernicus_dem_tile_name_and_url():
+    assert fp.copernicus_tile_name(11.44, 76.66) == 'Copernicus_DSM_COG_10_N11_00_E076_00_DEM'
+    assert fp.copernicus_tile_name(-0.5, -70.2) == 'Copernicus_DSM_COG_10_S01_00_W071_00_DEM'
+    url, tile = fp.copernicus_dem_url(11.44, 76.66)
+    assert tile == 'Copernicus_DSM_COG_10_N11_00_E076_00_DEM'
+    assert url == (
+        'https://copernicus-dem-30m.s3.amazonaws.com/'
+        'Copernicus_DSM_COG_10_N11_00_E076_00_DEM/'
+        'Copernicus_DSM_COG_10_N11_00_E076_00_DEM.tif'
+    )
 
 
 def test_append_source_record_creates_table_and_rows(tmp_path):
@@ -211,10 +226,13 @@ def test_weather_cache_filename_includes_date_range():
 
 
 def test_fetch_elevation_mocked_chunks(tmp_path, monkeypatch):
-    cfg = _public_cfg(tmp_path, elevation_sample_size=12)  # 144 points -> 2 chunks
+    cfg = _public_cfg(tmp_path, elevation_source='openmeteo',
+                      elevation_sample_size=12,  # 144 points -> 2 chunks
+                      elevation_request_delay_seconds=0.25)
     out_dir = Path(cfg['public_data']['output_dir'])
     docs = Path(cfg['public_data']['docs_path'])
     calls = []
+    sleeps = []
 
     def fake_get(url, params=None, timeout=None, headers=None):
         n = len(params['latitude'].split(','))
@@ -222,19 +240,41 @@ def test_fetch_elevation_mocked_chunks(tmp_path, monkeypatch):
         return FakeResponse({'elevation': [1000.0 + i for i in range(n)]})
 
     monkeypatch.setattr(fp.requests, 'get', fake_get)
+    monkeypatch.setattr(fp.time, 'sleep', lambda s: sleeps.append(s))
 
     path = fp.fetch_elevation(cfg, out_dir, docs)
-    assert calls == [100, 44]
+    assert calls == [100, 44]  # never more than 100 points per request
+    assert sleeps == [0.25]  # short pause between requests, none after the last
+    assert path.name == 'elevation_openmeteo_12x12.json'
     data = json.loads(path.read_text())
     assert len(data['lats']) == 144
     assert len(data['lons']) == 144
     assert len(data['elevation']) == 144
     assert data['centre_lat'] == 11.41
-    assert 'Elevation' in docs.read_text()
+    assert 'Elevation (Open-Meteo, 12x12 samples' in docs.read_text()
+
+
+def test_fetch_elevation_default_sample_size_is_32(tmp_path, monkeypatch):
+    cfg = _public_cfg(tmp_path, elevation_source='openmeteo')
+    cfg['public_data'].pop('elevation_sample_size')
+    out_dir = Path(cfg['public_data']['output_dir'])
+    docs = Path(cfg['public_data']['docs_path'])
+    calls = []
+
+    def fake_get(url, params=None, timeout=None, headers=None):
+        n = len(params['latitude'].split(','))
+        calls.append(n)
+        return FakeResponse({'elevation': [1000.0] * n})
+
+    monkeypatch.setattr(fp.requests, 'get', fake_get)
+    path = fp.fetch_elevation(cfg, out_dir, docs)
+    assert path.name == 'elevation_openmeteo_32x32.json'
+    assert len(calls) == 11  # 1024 points -> 10 full chunks of 100 + 24
+    assert calls == [100] * 10 + [24]
 
 
 def test_fetch_elevation_bad_payload_raises(tmp_path, monkeypatch):
-    cfg = _public_cfg(tmp_path)
+    cfg = _public_cfg(tmp_path, elevation_source='openmeteo')
     out_dir = Path(cfg['public_data']['output_dir'])
     docs = Path(cfg['public_data']['docs_path'])
 
@@ -248,11 +288,47 @@ def test_fetch_elevation_bad_payload_raises(tmp_path, monkeypatch):
     assert 'unexpected payload' in str(excinfo.value)
 
 
-def test_cached_files_skip_download(tmp_path, monkeypatch):
+def test_fetch_elevation_falls_back_to_openmeteo_when_cog_fails(tmp_path, monkeypatch, capsys):
+    cfg = _public_cfg(tmp_path, elevation_source='copernicus_cog',
+                      elevation_sample_size=4)
+    out_dir = Path(cfg['public_data']['output_dir'])
+    docs = Path(cfg['public_data']['docs_path'])
+
+    def fail_cog(config, out_dir, docs_path):
+        raise fp.FetchError('AWS unreachable')
+
+    def fake_get(url, params=None, timeout=None, headers=None):
+        n = len(params['latitude'].split(','))
+        return FakeResponse({'elevation': [1200.0] * n})
+
+    monkeypatch.setattr(fp, 'fetch_elevation_copernicus', fail_cog)
+    monkeypatch.setattr(fp.requests, 'get', fake_get)
+
+    path = fp.fetch_elevation(cfg, out_dir, docs)
+    assert path.name == 'elevation_openmeteo_4x4.json'
+    out = capsys.readouterr().out
+    assert '[fallback]' in out
+    assert 'Open-Meteo elevation sampling on a 4x4 grid' in out
+    assert 'Elevation (Open-Meteo, 4x4 samples' in docs.read_text()
+    assert 'Copernicus DEM GLO-30' not in docs.read_text()
+
+
+def test_fetch_elevation_unknown_source_raises(tmp_path):
+    cfg = _public_cfg(tmp_path, elevation_source='srtm')
+    out_dir = Path(cfg['public_data']['output_dir'])
+    docs = Path(cfg['public_data']['docs_path'])
+    with pytest.raises(fp.FetchError, match='copernicus_cog'):
+        fp.fetch_elevation(cfg, out_dir, docs)
+
+
+def test_cached_files_skip_download_and_old_cache_untouched(tmp_path, monkeypatch):
     cfg = _public_cfg(tmp_path)
     out_dir = Path(cfg['public_data']['output_dir'])
     out_dir.mkdir(parents=True)
-    (out_dir / 'elevation_openmeteo.json').write_text('{}')
+    old_cache = out_dir / 'elevation_openmeteo.json'
+    old_cache.write_text('{"old": true}')
+    (out_dir / 'elevation_copernicus.tif').write_bytes(b'fake cog window')
+    (out_dir / 'elevation_openmeteo_4x4.json').write_text('{}')
     (out_dir / 'landcover_worldcover.tif').write_bytes(b'fake tif')
     (out_dir / 'weather_openmeteo_2024-03-01_2024-03-02.json').write_text('{}')
     docs = Path(cfg['public_data']['docs_path'])
@@ -262,7 +338,10 @@ def test_cached_files_skip_download(tmp_path, monkeypatch):
 
     monkeypatch.setattr(fp.requests, 'get', fail_get)
 
-    assert fp.fetch_elevation(cfg, out_dir, docs) == out_dir / 'elevation_openmeteo.json'
+    assert fp.fetch_elevation(cfg, out_dir, docs) == out_dir / 'elevation_copernicus.tif'
+    cfg['public_data']['elevation_source'] = 'openmeteo'
+    assert fp.fetch_elevation(cfg, out_dir, docs) == out_dir / 'elevation_openmeteo_4x4.json'
+    assert old_cache.read_text() == '{"old": true}'
     assert fp.fetch_landcover(cfg, out_dir, docs) == out_dir / 'landcover_worldcover.tif'
     assert fp.fetch_weather(cfg, out_dir, docs) == out_dir / 'weather_openmeteo_2024-03-01_2024-03-02.json'
     # Cached files must not append new docs rows
@@ -315,6 +394,7 @@ def test_fetch_all_prints_total_size(tmp_path, monkeypatch, capsys):
     out_dir = Path(cfg['public_data']['output_dir'])
     out_dir.mkdir(parents=True)
     (out_dir / 'elevation_openmeteo.json').write_text('{"a": 1}')
+    (out_dir / 'elevation_copernicus.tif').write_bytes(b'12345')
     (out_dir / 'landcover_worldcover.tif').write_bytes(b'12345')
     (out_dir / 'weather_openmeteo_2024-03-01_2024-03-02.json').write_text('{"b": 2}')
     cfg_path = tmp_path / 'config.yaml'
@@ -327,4 +407,4 @@ def test_fetch_all_prints_total_size(tmp_path, monkeypatch, capsys):
     assert 'Total supplementary folder:' in out
     assert 'Skipping NASA FIRMS hotspots' in out
     assert results['firms'] is None
-    assert results['elevation'] == out_dir / 'elevation_openmeteo.json'
+    assert results['elevation'] == out_dir / 'elevation_copernicus.tif'

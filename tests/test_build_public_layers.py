@@ -18,8 +18,8 @@ from src.ml.gridding import (
 )
 
 
-def _make_inputs(tmp_path):
-    """Create tiny local fixtures: elevation JSON, land cover GeoTIFF, weather JSON."""
+def _make_inputs(tmp_path, elevation_source='copernicus_cog'):
+    """Create tiny local fixtures: elevation COG/JSON, land cover GeoTIFF, weather JSON."""
     src = tmp_path / 'supp'
     src.mkdir()
     out = tmp_path / 'public_layers'
@@ -27,12 +27,23 @@ def _make_inputs(tmp_path):
     bounds = box_bounds(lat, lon, box_km)
     west, south, east, north = bounds
 
-    # Elevation samples on a 4x4 grid: rises by 50 m per sample row
+    # Copernicus DEM window fixture (80x80, EPSG:4326): rises 50 m south -> north
+    rows = cols = 80
+    north_to_south = np.linspace(1050.0, 1000.0, rows, dtype=np.float32)[:, None]
+    cog = np.repeat(north_to_south, cols, axis=1)
+    with rasterio.open(
+        src / 'elevation_copernicus.tif', 'w', driver='GTiff',
+        height=rows, width=cols, count=1, dtype='float32', crs='EPSG:4326',
+        transform=from_bounds(west, south, east, north, cols, rows),
+    ) as dst:
+        dst.write(cog, 1)
+
+    # Open-Meteo fallback samples on a 4x4 grid: rises by 50 m south -> north
     lats, lons = sample_lat_lon(west, south, east, north, 4)
     elevation = []
     for la in lats:
         elevation.append(1000.0 + 50.0 * (la - south) / (north - south))
-    (src / 'elevation_openmeteo.json').write_text(json.dumps({
+    (src / 'elevation_openmeteo_4x4.json').write_text(json.dumps({
         'lats': lats.tolist(), 'lons': lons.tolist(), 'elevation': elevation,
     }))
 
@@ -80,6 +91,8 @@ def _make_inputs(tmp_path):
             'layers_dir': str(out),
             'start_date': '2024-03-01',
             'end_date': '2024-03-07',
+            'elevation_source': elevation_source,
+            'elevation_sample_size': 4,
             'weather_step_minutes': 10,
             'vegetation_default': 0.0,
             'vegetation_classes': {10: 1.0, 30: 0.6, 80: 0.0},
@@ -150,7 +163,33 @@ def test_build_public_layers_writes_contract_layers(tmp_path):
     assert meta['cell_size_m'] == pytest.approx(100.0)
     assert 'FROM' in meta['wind_convention']
     assert meta['weather_steps'] == 37
+    assert meta['elevation_source'] == 'copernicus_cog'
+    assert meta['elevation_file'] == 'elevation_copernicus.tif'
     assert meta['bounds']['west'] == pytest.approx(bounds[0])
+
+
+def test_build_public_layers_openmeteo_cubic_spline(tmp_path):
+    config_path, out, _ = _make_inputs(tmp_path, elevation_source='openmeteo')
+    build_public_layers(config_path)
+    elevation = np.load(out / 'elevation.npy')
+    assert elevation.shape == (64, 64)
+    assert np.isfinite(elevation).all()
+    assert elevation.min() >= 1000.0 - 1e-3 and elevation.max() <= 1050.0 + 1e-3
+    # Linear north-south ramp: cubic spline should stay monotonic along y
+    col = elevation[:, 32]
+    assert np.all(np.diff(col) >= -1e-4)
+    meta = json.loads((out / 'layers_meta.json').read_text())
+    assert meta['elevation_source'] == 'openmeteo'
+    assert meta['elevation_file'] == 'elevation_openmeteo_4x4.json'
+
+
+def test_build_public_layers_uses_openmeteo_fallback_when_cog_missing(tmp_path):
+    config_path, out, _ = _make_inputs(tmp_path, elevation_source='copernicus_cog')
+    (tmp_path / 'supp' / 'elevation_copernicus.tif').unlink()
+    build_public_layers(config_path)
+    meta = json.loads((out / 'layers_meta.json').read_text())
+    assert meta['elevation_source'] == 'openmeteo'
+    assert meta['elevation_file'] == 'elevation_openmeteo_4x4.json'
 
 
 def test_build_public_layers_missing_files_raises_clear_error(tmp_path):
