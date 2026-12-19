@@ -191,6 +191,8 @@ Reports: `docs/model_report.md`, `docs/training_results.json`, `docs/calibration
 
 **Datasets:** the provided core simulation datasets (to be listed here with file names once released), plus any supplementary datasets, each with its source and licence in `docs/data_sources.md`.
 
+**Public supplementary data attribution (Nilgiris test box, 6.4 km, 2026-02-01 to 2026-02-07):** elevation from the Open-Meteo Elevation API (Copernicus DEM GLO-90); land cover from ESA WorldCover 2021 v200 (© ESA WorldCover project, contains modified Copernicus Sentinel data); hourly weather from the Open-Meteo Historical Weather API (ERA5/ECMWF and national weather services). All are CC BY 4.0. URLs, licences and download dates are listed in `docs/data_sources.md`.
+
 **Original work:** the main project is developed during the hackathon. Placeholder development before the datasets were released used only synthetic data and generic code.
 
 ---

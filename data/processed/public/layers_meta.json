@@ -1,0 +1,28 @@
+{
+  "source_folder": "data\\supplementary",
+  "output_folder": "data\\processed\\public",
+  "grid_size": 64,
+  "box_km": 6.4,
+  "centre_lat": 11.444215517336811,
+  "centre_lon": 76.659594767669,
+  "bounds": {
+    "west": 76.63026569978689,
+    "south": 11.4154695597371,
+    "east": 76.68892383555112,
+    "north": 11.472961474936524
+  },
+  "cell_size_m": 100.0,
+  "wind_convention": "meteorological FROM converted to toward u/v: u=-speed*sin(dir), v=-speed*cos(dir)",
+  "moisture_formula": "clip(humidity_weight*RH/100 + temperature_weight*(1 - clip(T/45,0,1)) + precipitation_weight*(precip>0), 0, 1), time mean over the 10-minute series; weights: humidity=0.6, temperature=0.25, precipitation=0.15",
+  "weather_step_minutes": 10,
+  "weather_steps": 1003,
+  "files": {
+    "elevation": "data\\processed\\public\\elevation.npy",
+    "slope": "data\\processed\\public\\slope.npy",
+    "vegetation": "data\\processed\\public\\vegetation.npy",
+    "moisture": "data\\processed\\public\\moisture.npy",
+    "wind_u": "data\\processed\\public\\wind_u.npy",
+    "wind_v": "data\\processed\\public\\wind_v.npy",
+    "weather_10min": "data\\processed\\public\\weather_10min.npz"
+  }
+}
