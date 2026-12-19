@@ -449,6 +449,15 @@ def plot_scenarios(weather: dict, selection: dict, plot_path: Path) -> str:
         ax_speed.set_title(f"{label}: wind speed (start {info['start_time']})")
         ax_speed.set_ylabel('Wind speed (m/s)')
         ax_speed.grid(alpha=0.3)
+        ax_speed.text(
+            0.02, 0.98,
+            f"mean {info['mean_wind_speed']:.2f} / max {info['max_wind_speed']:.2f} m/s\n"
+            f"humidity mean {info['mean_humidity']:.1f}%, min {info['min_humidity']:.1f}%, "
+            f"daytime 10-17 {info['daytime_mean_humidity']:.1f}%\n"
+            f"min moisture {info['min_moisture']:.3f}",
+            transform=ax_speed.transAxes, va='top', ha='left', fontsize=8,
+            bbox=dict(boxstyle='round', facecolor='white', alpha=0.85, edgecolor='#cccccc'),
+        )
 
         ax_dir = axes[row, 1]
         ax_dir.plot(hours, direction, color='#f39c12', lw=1.0, alpha=0.7, label='10-min direction')
