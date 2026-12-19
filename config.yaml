@@ -45,6 +45,11 @@ models:
     n_jobs: -1
     eval_metric: "logloss"
 
+# Leakage check settings
+leakage:
+  correlation_threshold: 0.95  # flag |corr(feature, target)| above this
+  auc_threshold: 0.95  # flag single-feature ROC-AUC above this
+
 # Training settings
 training:
   cv_folds: 5
