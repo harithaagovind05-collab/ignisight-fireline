@@ -104,22 +104,40 @@ def daytime_mask(time_strings, timezone_name: str = 'Asia/Calcutta',
 
 
 def _window_stats(weather: dict, start: int, window_steps: int,
-                  direction_change: np.ndarray, moisture_series: np.ndarray,
-                  day_mask: np.ndarray) -> dict:
+                  span_delta: np.ndarray, span_valid: np.ndarray, span_steps: int,
+                  moisture_series: np.ndarray, day_mask: np.ndarray,
+                  shift_override: dict = None) -> dict:
     """Summary statistics for one window starting at `start`."""
     end = start + window_steps
-    speed = np.asarray(weather['wind_speed'][start:end], dtype=float)
+    all_speed = np.asarray(weather['wind_speed'], dtype=float)
+    speed = all_speed[start:end]
     humidity = np.asarray(weather['relative_humidity'][start:end], dtype=float)
     day = day_mask[start:end]
     daytime_mean = float(humidity[day].mean()) if day.any() else float('nan')
-    seg = np.abs(direction_change[start + 1:end])
-    if seg.size:
-        j = int(np.argmax(seg))
-        local_step = j + 1
-        global_step = start + local_step
-        signed = float(direction_change[global_step])
+
+    if shift_override is not None:
+        signed = float(shift_override['wind_shift_degrees'])
+        local_step = int(shift_override['wind_shift_step_index'])
+        global_step = int(shift_override['wind_shift_global_index'])
+        wind_before = float(shift_override['wind_before'])
+        wind_after = float(shift_override['wind_after'])
     else:
-        local_step, global_step, signed = 0, start, 0.0
+        candidates = [
+            i for i in range(start, end - span_steps + 1)
+            if 0 <= i < len(span_delta) and span_valid[i]
+        ]
+        if candidates:
+            scores = np.abs(span_delta[candidates])
+            best_i = int(candidates[int(np.argmax(scores))])
+            signed = float(span_delta[best_i])
+            local_step = best_i - start
+            global_step = best_i
+            wind_before = float(all_speed[best_i])
+            wind_after = float(all_speed[best_i + span_steps])
+        else:
+            signed, local_step, global_step = 0.0, 0, start
+            wind_before = wind_after = float('nan')
+
     return {
         'start_index': int(start),
         'end_index': int(end),
@@ -132,9 +150,15 @@ def _window_stats(weather: dict, start: int, window_steps: int,
         'min_moisture': float(np.asarray(moisture_series[start:end], dtype=float).min()),
         'wind_shift_degrees': signed,
         'wind_shift_abs_degrees': abs(signed),
+        'wind_shift_span_steps': int(span_steps),
         'wind_shift_step_index': int(local_step),
+        'wind_shift_end_step_index': int(local_step + span_steps),
         'wind_shift_global_index': int(global_step),
+        'wind_shift_end_global_index': int(global_step + span_steps),
         'wind_shift_time': str(weather['time'][min(global_step, len(weather['time']) - 1)]),
+        'wind_shift_end_time': str(weather['time'][min(global_step + span_steps, len(weather['time']) - 1)]),
+        'wind_before': wind_before,
+        'wind_after': wind_after,
     }
 
 
@@ -157,6 +181,9 @@ def select_windows(weather: dict, config: dict,
     tz_name = str(scen.get('local_timezone', 'Asia/Calcutta'))
     day_start = int(scen.get('daytime_start_hour', 10))
     day_end = int(scen.get('daytime_end_hour', 17))
+    span_steps = int(scen.get('wind_shift_span_steps', 6))
+    min_speed = float(scen.get('wind_shift_min_speed', 1.5))
+    fallback_min_speed = float(scen.get('wind_shift_fallback_min_speed', 0.5))
 
     n = len(weather['time'])
     if n < window_steps:
@@ -183,13 +210,48 @@ def select_windows(weather: dict, config: dict,
     windy_idx = candidate_idx[int(np.argmax(mean_speed[candidate_idx]))]
     windy_start = starts[int(windy_idx)]
 
-    # 2. wind_shift: largest single-step circular change of smoothed direction.
-    # Find the event step, then centre the window on it (clipped to the series).
+    # 2. wind_shift: circular direction change over a span_steps (1 hour) span of
+    #    the smoothed direction, only where wind speed >= min_speed at both ends.
+    #    Choose the largest absolute change, centre the window on it, and fall
+    #    back to fallback_min_speed (0.5 m/s) if no span passes the limit.
     smoothed = smooth_direction(direction, smooth_steps)
-    delta = np.zeros(n, dtype=float)
-    delta[1:] = circular_difference(smoothed[1:], smoothed[:-1])
-    event_global = int(np.argmax(np.abs(delta[1:])) + 1)
-    shift_start = int(np.clip(event_global - window_steps // 2, 0, n - window_steps))
+    n_spans = max(n - span_steps, 0)
+    if n_spans > 0:
+        span_delta = circular_difference(smoothed[span_steps:], smoothed[:n_spans])
+    else:
+        span_delta = np.zeros(0, dtype=float)
+
+    def _valid_spans(min_spd: float) -> np.ndarray:
+        if n_spans <= 0:
+            return np.zeros(0, dtype=bool)
+        return (speed[:n_spans] >= min_spd) & (speed[span_steps:] >= min_spd)
+
+    span_valid = _valid_spans(min_speed)
+    fallback_used = False
+    threshold_used = min_speed
+    if not span_valid.any():
+        fallback_used = True
+        threshold_used = fallback_min_speed
+        span_valid = _valid_spans(fallback_min_speed)
+    if not span_valid.any() and n_spans > 0:
+        # Last resort for a nearly calm series: allow every span
+        threshold_used = 0.0
+        span_valid = np.ones(n_spans, dtype=bool)
+    if n_spans <= 0:
+        raise ValueError(f"Weather series has {n} steps, too short for a {span_steps}-step wind span")
+
+    valid_idx = np.where(span_valid)[0]
+    best_span = int(valid_idx[int(np.argmax(np.abs(span_delta[valid_idx])))])
+    event_centre = best_span + span_steps / 2.0
+    shift_start = int(np.clip(round(event_centre - window_steps / 2.0),
+                              0, n - window_steps))
+    shift_event = {
+        'wind_shift_degrees': float(span_delta[best_span]),
+        'wind_shift_step_index': int(best_span - shift_start),
+        'wind_shift_global_index': int(best_span),
+        'wind_before': float(speed[best_span]),
+        'wind_after': float(speed[best_span + span_steps]),
+    }
 
     # 3. calm_baseline: lowest mean wind speed
     calm_start = starts[int(np.argmin(mean_speed))]
@@ -203,12 +265,18 @@ def select_windows(weather: dict, config: dict,
         'timezone': tz_name,
         'daytime_start_hour': day_start,
         'daytime_end_hour': day_end,
-        'windy_dry': _window_stats(weather, windy_start, window_steps, delta,
-                                   moisture_series, day_mask),
-        'wind_shift': _window_stats(weather, shift_start, window_steps, delta,
-                                    moisture_series, day_mask),
-        'calm_baseline': _window_stats(weather, calm_start, window_steps, delta,
-                                       moisture_series, day_mask),
+        'wind_shift_span_steps': span_steps,
+        'wind_shift_min_speed': min_speed,
+        'wind_shift_fallback_min_speed': fallback_min_speed,
+        'wind_shift_fallback_used': bool(fallback_used),
+        'wind_shift_speed_threshold_used': float(threshold_used),
+        'windy_dry': _window_stats(weather, windy_start, window_steps, span_delta,
+                                   span_valid, span_steps, moisture_series, day_mask),
+        'wind_shift': _window_stats(weather, shift_start, window_steps, span_delta,
+                                    span_valid, span_steps, moisture_series, day_mask,
+                                    shift_override=shift_event),
+        'calm_baseline': _window_stats(weather, calm_start, window_steps, span_delta,
+                                       span_valid, span_steps, moisture_series, day_mask),
     }
     return result
 
@@ -251,22 +319,43 @@ def write_scenarios_report(selection: dict, saved_paths: dict,
         f"Source: `weather_10min.npz` ({step_minutes}-minute steps). Each scenario is a "
         f"{selection['window_steps']}-step ({selection['window_steps'] * step_minutes // 60} hour) window.",
         "",
-        "| Scenario | Start time | Mean wind (m/s) | Max wind (m/s) | Mean humidity (%) | "
-        "Min humidity (%) | Daytime mean humidity (%) | Min moisture | Wind-shift size (deg) |",
+        f"| Scenario | Start time | Mean wind (m/s) | Max wind (m/s) | Mean humidity (%) | "
+        f"Min humidity (%) | Daytime mean humidity (%) | Min moisture | "
+        f"Wind-shift size ({selection['wind_shift_span_steps']}-step span, deg) |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for name in SCENARIO_NAMES:
         info = selection[name]
+        shift_text = f"{info['wind_shift_degrees']:+.1f} at local steps {info['wind_shift_step_index']}-{info['wind_shift_end_step_index']}"
+        if not np.isfinite(info['wind_before']) or not np.isfinite(info['wind_after']):
+            shift_text = "no span above speed limit"
         lines.append(
             f"| {name} | {info['start_time']} | {info['mean_wind_speed']:.2f} | "
             f"{info['max_wind_speed']:.2f} | {info['mean_humidity']:.1f} | "
             f"{info['min_humidity']:.1f} | {info['daytime_mean_humidity']:.1f} | "
-            f"{info['min_moisture']:.3f} | "
-            f"{info['wind_shift_degrees']:+.1f} at local step {info['wind_shift_step_index']} |"
+            f"{info['min_moisture']:.3f} | {shift_text} |"
         )
     lines.append("")
 
     shift = selection['wind_shift']
+    if selection['wind_shift_fallback_used']:
+        fallback_text = (
+            f"Fallback used: no {selection['wind_shift_span_steps']}-step span met the "
+            f"{selection['wind_shift_min_speed']:g} m/s limit at both ends, so spans with wind "
+            f"speed >= {selection['wind_shift_fallback_min_speed']:g} m/s at both ends were used"
+            if selection['wind_shift_speed_threshold_used'] == selection['wind_shift_fallback_min_speed']
+            else (
+                f"Fallback used: no {selection['wind_shift_span_steps']}-step span met the "
+                f"{selection['wind_shift_min_speed']:g} m/s or "
+                f"{selection['wind_shift_fallback_min_speed']:g} m/s limit at both ends, so all "
+                f"spans were allowed"
+            )
+        ) + "."
+    else:
+        fallback_text = (
+            f"No fallback needed: every selected span endpoint has wind speed >= "
+            f"{selection['wind_shift_min_speed']:g} m/s."
+        )
     lines.extend([
         "## Scenario details",
         "",
@@ -281,11 +370,17 @@ def write_scenarios_report(selection: dict, saved_paths: dict,
         "",
         "1. **windy_dry**: highest mean wind speed among windows whose minimum humidity is in the "
         f"lowest {selection['windy_dry_min_humidity_percentile']:g}% of the box's candidate windows.",
-        "2. **wind_shift**: window centred on the largest single-step wind direction change "
-        f"of the smoothed direction (circular moving average, window {selection['smooth_steps']} steps). "
-        f"Event: {shift['wind_shift_degrees']:+.1f} degrees at local step "
-        f"{shift['wind_shift_step_index']} ({shift['wind_shift_time']}). "
-        "Circular differences are used, so wrap-around at 0/360 degrees is handled correctly.",
+        "2. **wind_shift**: smooth the wind direction (circular moving average, "
+        f"window {selection['smooth_steps']} steps), measure the circular direction change "
+        f"over a {selection['wind_shift_span_steps']}-step span, keep spans with wind speed "
+        f">= {selection['wind_shift_min_speed']:g} m/s at both ends, and choose the largest "
+        f"absolute change. The {selection['window_steps']}-step window is centred on that span. "
+        f"Event: {shift['wind_shift_degrees']:+.1f} degrees from local step "
+        f"{shift['wind_shift_step_index']} to step {shift['wind_shift_end_step_index']} "
+        f"({shift['wind_shift_time']} to {shift['wind_shift_end_time']}), wind speed before "
+        f"{shift['wind_before']:.2f} m/s and after {shift['wind_after']:.2f} m/s. "
+        "Circular differences are used, so wrap-around at 0/360 degrees is handled correctly. "
+        + fallback_text,
         "3. **calm_baseline**: lowest mean wind speed.",
         "",
         "Saved files: " + ", ".join(f"`{Path(p).name}`" for p in saved_paths.values()),
@@ -341,13 +436,17 @@ def plot_scenarios(weather: dict, selection: dict, plot_path: Path) -> str:
 
         if name == 'wind_shift':
             event_hours = info['wind_shift_step_index'] * step_minutes / 60.0
+            end_hours = info['wind_shift_end_step_index'] * step_minutes / 60.0
+            ax_dir.axvspan(event_hours, end_hours, color='#c0392b', alpha=0.15)
             ax_dir.axvline(event_hours, color='#c0392b', ls='--', lw=1.5)
             ax_dir.annotate(
-                f"{info['wind_shift_degrees']:+.1f}° at step {info['wind_shift_step_index']}",
-                xy=(event_hours, 0.5), xycoords=('data', 'axes fraction'),
-                xytext=(6, 0), textcoords='offset points', color='#c0392b', fontsize=9,
+                f"{info['wind_shift_degrees']:+.1f}° over "
+                f"{info['wind_shift_span_steps']} steps\n"
+                f"wind {info['wind_before']:.1f} → {info['wind_after']:.1f} m/s",
+                xy=(end_hours, 0.5), xycoords=('data', 'axes fraction'),
+                xytext=(6, 0), textcoords='offset points', color='#c0392b', fontsize=8,
             )
-            ax_speed.axvline(event_hours, color='#c0392b', ls='--', lw=1.0, alpha=0.6)
+            ax_speed.axvspan(event_hours, end_hours, color='#c0392b', alpha=0.12)
 
     for col in range(2):
         axes[2, col].set_xlabel('Hours from window start')
@@ -400,10 +499,18 @@ def run_scenarios(config_path: str = "config.yaml") -> dict:
             f"min humidity={info['min_humidity']:.1f}%, "
             f"daytime mean humidity={info['daytime_mean_humidity']:.1f}%, "
             f"min moisture={info['min_moisture']:.3f}, "
-            f"wind shift={info['wind_shift_degrees']:+.1f} deg at local step "
-            f"{info['wind_shift_step_index']} ({info['wind_shift_time']})"
+            f"wind shift={info['wind_shift_degrees']:+.1f} deg over "
+            f"{info['wind_shift_span_steps']} steps from local step "
+            f"{info['wind_shift_step_index']} to {info['wind_shift_end_step_index']} "
+            f"({info['wind_shift_time']}), wind before={info['wind_before']:.2f} m/s, "
+            f"after={info['wind_after']:.2f} m/s"
         )
         print(f"    saved {saved[name]}")
+    if selection['wind_shift_fallback_used']:
+        print(f"  wind_shift fallback used: speed threshold {selection['wind_shift_speed_threshold_used']:g} m/s "
+              f"(limit was {selection['wind_shift_min_speed']:g} m/s at both span ends)")
+    else:
+        print(f"  wind_shift: no fallback needed (speed limit {selection['wind_shift_min_speed']:g} m/s met at both ends)")
     print(f"Report saved to {report_path}")
     print(f"Plot saved to {plot_path}")
 

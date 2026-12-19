@@ -10,6 +10,7 @@ from src.data.scenarios import (
     run_scenarios,
     select_windows,
     smooth_direction,
+    write_scenarios_report,
 )
 from src.ml.gridding import wind_from_meteorological
 
@@ -27,7 +28,16 @@ def _config(tmp_path=None):
                 'temperature_weight': 0.25,
                 'precipitation_weight': 0.15,
             },
-        }
+        },
+        'scenarios': {
+            'windy_dry_min_humidity_percentile': 25,
+            'local_timezone': 'Asia/Calcutta',
+            'daytime_start_hour': 10,
+            'daytime_end_hour': 17,
+            'wind_shift_span_steps': 6,
+            'wind_shift_min_speed': 1.5,
+            'wind_shift_fallback_min_speed': 0.5,
+        },
     }
     if tmp_path is not None:
         cfg['public_data'].update({
@@ -42,13 +52,16 @@ def _config(tmp_path=None):
 def _handmade_weather():
     """
     4 blocks of 144 steps (576 steps total):
-      block 0 (0..143):   calm, humid (wind 1 m/s, humidity 80%, direction 90 deg)
+      block 0 (0..143):   calm (wind 1 m/s), humid (80%), direction flips randomly
       block 1 (144..287): windy, dry (wind 10 m/s, humidity 20%, direction 90 deg)
       block 2 (288..431): moderate (wind 2 m/s, humidity 60%, direction 90 deg)
-      block 3 (432..575): calm (wind 1 m/s, humidity 50%, direction 300 deg)
-    The only direction change is at step 432: 90 -> 300 deg, which is -150 deg
-    circularly (a naive difference would say +210 deg).
+      block 3 (432..575): moderate (wind 2 m/s, humidity 50%, direction 300 deg)
+    The real direction change is at step 432: 90 -> 300 deg, which is -150 deg
+    circularly (a naive difference would say +210 deg). The calm block 0 flips
+    direction randomly, but its wind speed (1 m/s) is below the 1.5 m/s limit,
+    so it must NOT be chosen as the wind shift.
     """
+    rng = np.random.default_rng(7)
     n = 4 * WINDOW
     speed = np.empty(n)
     humidity = np.empty(n)
@@ -56,12 +69,13 @@ def _handmade_weather():
     speed[0:144] = 1.0
     speed[144:288] = 10.0
     speed[288:432] = 2.0
-    speed[432:576] = 1.0
+    speed[432:576] = 2.0
     humidity[0:144] = 80.0
     humidity[144:288] = 20.0
     humidity[288:432] = 60.0
     humidity[432:576] = 50.0
-    direction[0:432] = 90.0
+    direction[0:144] = rng.choice([0.0, 90.0, 180.0, 270.0], size=144)
+    direction[144:432] = 90.0
     direction[432:576] = 300.0
     temperature = np.full(n, 30.0)
     precipitation = np.zeros(n)
@@ -124,22 +138,29 @@ def test_known_windows_from_handmade_series():
     assert abs(calm['daytime_mean_humidity'] - 80.0) < 1e-6
     assert abs(calm['min_moisture'] - (0.6 * 0.80 + 0.25 * temp_term)) < 1e-5
 
-    # wind_shift: the 90 -> 300 deg jump at step 432, circularly -150 deg.
-    # Smoothed over 5 steps (circular mean of u,v), the largest single-step
-    # change is negative and below 150 in size (a naive 90 -> 300 difference
-    # would be +210, and wrap-around must not give +210 or +150).
+    # wind_shift: 6-step span around the 90 -> 300 deg jump at step 432.
+    # Circularly the change is negative (a naive 90 -> 300 would be +210).
+    # The random-flip calm block (speed 1 m/s) must NOT be chosen.
     shift = selection['wind_shift']
+    assert selection['wind_shift_fallback_used'] is False
+    assert selection['wind_shift_speed_threshold_used'] == 1.5
     assert shift['wind_shift_degrees'] < 0
-    assert 15.0 < abs(shift['wind_shift_degrees']) < 150.0
-    assert 425 <= shift['wind_shift_global_index'] <= 440
-    # The chosen window is centred on the event step (clipped to the series).
+    assert 60.0 < abs(shift['wind_shift_degrees']) <= 150.0
+    assert 420 <= shift['wind_shift_global_index'] <= 436
+    assert shift['wind_shift_global_index'] > 400  # not in the calm random-flip block
+    assert shift['wind_before'] >= 1.5 and shift['wind_after'] >= 1.5
+    assert abs(shift['wind_before'] - 2.0) < 1e-6
+    assert abs(shift['wind_after'] - 2.0) < 1e-6
+    assert shift['wind_shift_span_steps'] == 6
+    # The chosen window is centred on the 6-step span (clipped to the series).
     n_steps = len(weather['time'])
-    expected_start = shift['wind_shift_global_index'] - WINDOW // 2
+    event_centre = shift['wind_shift_global_index'] + 6 / 2.0
+    expected_start = round(event_centre - WINDOW / 2.0)
     expected_start = max(0, min(expected_start, n_steps - WINDOW))
     assert shift['start_index'] == expected_start
-    assert shift['start_index'] <= shift['wind_shift_global_index'] < shift['start_index'] + WINDOW
     assert shift['wind_shift_step_index'] == shift['wind_shift_global_index'] - shift['start_index']
-    assert 60 <= shift['wind_shift_step_index'] <= 84
+    assert shift['wind_shift_end_step_index'] == shift['wind_shift_step_index'] + 6
+    assert 60 <= shift['wind_shift_step_index'] <= 85
 
 
 def test_moisture_series_matches_proxy_weights_and_varies_over_time():
@@ -191,4 +212,50 @@ def test_run_scenarios_saves_files_report_and_plot(tmp_path):
     assert 'Start time' in report and 'Wind-shift size' in report
     assert 'Min humidity' in report and 'Daytime mean humidity' in report and 'Min moisture' in report
     assert 'Percentile used: 25%' in report
+    assert 'wind speed before' in report and 'No fallback needed' in report
     assert (tmp_path / 'scenarios.png').exists()
+
+
+def _fallback_weather():
+    """All wind speeds are 1.0 m/s (< 1.5, >= 0.5) with one direction shift."""
+    n = 3 * WINDOW
+    speed = np.full(n, 1.0)
+    humidity = np.full(n, 50.0)
+    direction = np.full(n, 90.0)
+    direction[2 * WINDOW:] = 300.0
+    temperature = np.full(n, 30.0)
+    precipitation = np.zeros(n)
+    u, v = wind_from_meteorological(speed, direction)
+    times = pd.date_range('2026-02-01T00:00:00', periods=n, freq='10min')
+    return {
+        'time': np.array([t.strftime('%Y-%m-%dT%H:%M:%S') for t in times]),
+        'wind_speed': speed.astype(np.float32),
+        'wind_direction': direction.astype(np.float32),
+        'wind_u': u.astype(np.float32),
+        'wind_v': v.astype(np.float32),
+        'temperature': temperature.astype(np.float32),
+        'relative_humidity': humidity.astype(np.float32),
+        'precipitation': precipitation.astype(np.float32),
+    }
+
+
+def test_wind_shift_falls_back_to_half_metre_per_second(tmp_path):
+    weather = _fallback_weather()
+    config = _config(tmp_path)
+    selection = select_windows(weather, config)
+    shift = selection['wind_shift']
+
+    assert selection['wind_shift_fallback_used'] is True
+    assert selection['wind_shift_speed_threshold_used'] == 0.5
+    assert shift['wind_shift_degrees'] < 0
+    assert abs(shift['wind_shift_degrees']) > 60.0
+    assert 2 * WINDOW - 8 <= shift['wind_shift_global_index'] <= 2 * WINDOW + 2
+    assert abs(shift['wind_before'] - 1.0) < 1e-6
+    assert abs(shift['wind_after'] - 1.0) < 1e-6
+
+    report_path = tmp_path / 'scenarios.md'
+    write_scenarios_report(selection, {}, report_path, config)
+    report = report_path.read_text()
+    assert 'Fallback used' in report
+    assert '1.5 m/s limit' in report
+    assert '0.5 m/s at both ends were used' in report

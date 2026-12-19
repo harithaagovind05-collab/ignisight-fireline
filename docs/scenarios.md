@@ -2,11 +2,11 @@
 
 Source: `weather_10min.npz` (10-minute steps). Each scenario is a 144-step (24 hour) window.
 
-| Scenario | Start time | Mean wind (m/s) | Max wind (m/s) | Mean humidity (%) | Min humidity (%) | Daytime mean humidity (%) | Min moisture | Wind-shift size (deg) |
+| Scenario | Start time | Mean wind (m/s) | Max wind (m/s) | Mean humidity (%) | Min humidity (%) | Daytime mean humidity (%) | Min moisture | Wind-shift size (6-step span, deg) |
 |---|---|---|---|---|---|---|---|---|
-| windy_dry | 2026-04-14T23:10:00 | 3.13 | 4.75 | 46.5 | 32.0 | 36.9 | 0.313 | +8.6 at local step 110 |
-| wind_shift | 2026-02-03T09:30:00 | 1.54 | 3.18 | 71.9 | 28.0 | 43.3 | 0.316 | -163.3 at local step 72 |
-| calm_baseline | 2026-04-03T20:40:00 | 0.85 | 2.36 | 82.4 | 64.0 | 72.9 | 0.600 | +25.9 at local step 3 |
+| windy_dry | 2026-04-14T23:10:00 | 3.13 | 4.75 | 46.5 | 32.0 | 36.9 | 0.313 | +41.1 at local steps 107-113 |
+| wind_shift | 2026-03-21T23:30:00 | 1.65 | 3.35 | 82.6 | 69.0 | 73.4 | 0.621 | +84.7 at local steps 69-75 |
+| calm_baseline | 2026-04-03T20:40:00 | 0.85 | 2.36 | 82.4 | 64.0 | 72.9 | 0.600 | -17.4 at local steps 83-89 |
 
 ## Scenario details
 
@@ -14,7 +14,7 @@ Source: `weather_10min.npz` (10-minute steps). Each scenario is a 144-step (24 h
 - **windy_dry selection**: highest mean wind speed among windows whose minimum humidity is in the lowest 25% of all windows. Percentile used: 25% (minimum-humidity threshold = 36.0%).
 
 1. **windy_dry**: highest mean wind speed among windows whose minimum humidity is in the lowest 25% of the box's candidate windows.
-2. **wind_shift**: window centred on the largest single-step wind direction change of the smoothed direction (circular moving average, window 5 steps). Event: -163.3 degrees at local step 72 (2026-02-03T21:30:00). Circular differences are used, so wrap-around at 0/360 degrees is handled correctly.
+2. **wind_shift**: smooth the wind direction (circular moving average, window 5 steps), measure the circular direction change over a 6-step span, keep spans with wind speed >= 1.5 m/s at both ends, and choose the largest absolute change. The 144-step window is centred on that span. Event: +84.7 degrees from local step 69 to step 75 (2026-03-22T11:00:00 to 2026-03-22T12:00:00), wind speed before 1.96 m/s and after 2.33 m/s. Circular differences are used, so wrap-around at 0/360 degrees is handled correctly. No fallback needed: every selected span endpoint has wind speed >= 1.5 m/s.
 3. **calm_baseline**: lowest mean wind speed.
 
 Saved files: `windy_dry.npz`, `wind_shift.npz`, `calm_baseline.npz`

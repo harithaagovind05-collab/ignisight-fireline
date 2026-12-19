@@ -138,6 +138,9 @@ scenarios:
   local_timezone: "Asia/Calcutta"  # local time for daytime mean humidity
   daytime_start_hour: 10  # 10:00 local
   daytime_end_hour: 17  # 17:00 local (inclusive)
+  wind_shift_span_steps: 6  # compare smoothed direction 6 steps (1 hour) apart
+  wind_shift_min_speed: 1.5  # m/s at both span ends
+  wind_shift_fallback_min_speed: 0.5  # m/s fallback if no span meets the limit
 
 # Vulnerability map settings
 vulnerability:
