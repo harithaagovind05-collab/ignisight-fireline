@@ -1,0 +1,181 @@
+"""Tests for src.data.scenarios using a hand-made weather series with known windows."""
+import numpy as np
+import pandas as pd
+import yaml
+
+from src.data.scenarios import (
+    SCENARIO_NAMES,
+    circular_difference,
+    compute_moisture_series,
+    run_scenarios,
+    select_windows,
+    smooth_direction,
+)
+from src.ml.gridding import wind_from_meteorological
+
+WINDOW = 144  # 24 hours at 10-minute steps
+
+
+def _config(tmp_path=None):
+    cfg = {
+        'public_data': {
+            'weather_step_minutes': 10,
+            'scenario_window_hours': 24,
+            'scenario_direction_smooth_steps': 5,
+            'moisture_proxy': {
+                'humidity_weight': 0.6,
+                'temperature_weight': 0.25,
+                'precipitation_weight': 0.15,
+            },
+        }
+    }
+    if tmp_path is not None:
+        cfg['public_data'].update({
+            'layers_dir': str(tmp_path / 'public'),
+            'scenarios_dir': str(tmp_path / 'public' / 'scenarios'),
+            'scenarios_report_path': str(tmp_path / 'scenarios.md'),
+            'scenarios_plot_path': str(tmp_path / 'scenarios.png'),
+        })
+    return cfg
+
+
+def _handmade_weather():
+    """
+    4 blocks of 144 steps (576 steps total):
+      block 0 (0..143):   calm, humid (wind 1 m/s, humidity 80%, direction 90 deg)
+      block 1 (144..287): windy, dry (wind 10 m/s, humidity 20%, direction 90 deg)
+      block 2 (288..431): moderate (wind 2 m/s, humidity 60%, direction 90 deg)
+      block 3 (432..575): calm (wind 1 m/s, humidity 50%, direction 300 deg)
+    The only direction change is at step 432: 90 -> 300 deg, which is -150 deg
+    circularly (a naive difference would say +210 deg).
+    """
+    n = 4 * WINDOW
+    speed = np.empty(n)
+    humidity = np.empty(n)
+    direction = np.empty(n)
+    speed[0:144] = 1.0
+    speed[144:288] = 10.0
+    speed[288:432] = 2.0
+    speed[432:576] = 1.0
+    humidity[0:144] = 80.0
+    humidity[144:288] = 20.0
+    humidity[288:432] = 60.0
+    humidity[432:576] = 50.0
+    direction[0:432] = 90.0
+    direction[432:576] = 300.0
+    temperature = np.full(n, 30.0)
+    precipitation = np.zeros(n)
+    u, v = wind_from_meteorological(speed, direction)
+    times = pd.date_range('2026-02-01T00:00:00', periods=n, freq='10min')
+    return {
+        'time': np.array([t.strftime('%Y-%m-%dT%H:%M:%S') for t in times]),
+        'wind_speed': speed.astype(np.float32),
+        'wind_direction': direction.astype(np.float32),
+        'wind_u': u.astype(np.float32),
+        'wind_v': v.astype(np.float32),
+        'temperature': temperature.astype(np.float32),
+        'relative_humidity': humidity.astype(np.float32),
+        'precipitation': precipitation.astype(np.float32),
+    }
+
+
+def test_circular_difference_handles_wrap_around():
+    assert circular_difference(10, 350) == 20
+    assert circular_difference(350, 10) == -20
+    assert circular_difference(60, 300) == 120
+    assert circular_difference(300, 60) == -120
+    assert abs(circular_difference(180, 0)) == 180
+    assert circular_difference(90, 90) == 0
+
+
+def test_smooth_direction_wraps_across_north():
+    direction = np.array([350.0, 355.0, 0.0, 5.0, 10.0])
+    smoothed = smooth_direction(direction, window=3)
+    # Circular mean near north must stay near 0/360, not near 180
+    for value in smoothed:
+        assert value > 330 or value < 30
+    constant = smooth_direction(np.full(20, 123.0), window=5)
+    assert np.allclose(constant, 123.0)
+
+
+def test_known_windows_from_handmade_series():
+    weather = _handmade_weather()
+    selection = select_windows(weather, _config())
+
+    # windy_dry: exact block 1 (mean wind 10, humidity 20 below median)
+    windy = selection['windy_dry']
+    assert windy['start_index'] == 144
+    assert abs(windy['mean_wind_speed'] - 10.0) < 1e-6
+    assert abs(windy['mean_humidity'] - 20.0) < 1e-6
+
+    # calm_baseline: exact block 0 (mean wind 1; tie with block 3 broken by earliest start)
+    calm = selection['calm_baseline']
+    assert calm['start_index'] == 0
+    assert abs(calm['mean_wind_speed'] - 1.0) < 1e-6
+
+    # wind_shift: the 90 -> 300 deg jump at step 432, circularly -150 deg.
+    # Smoothed over 5 steps (circular mean of u,v), the largest single-step
+    # change is negative and below 150 in size (a naive 90 -> 300 difference
+    # would be +210, and wrap-around must not give +210 or +150).
+    shift = selection['wind_shift']
+    assert shift['wind_shift_degrees'] < 0
+    assert 15.0 < abs(shift['wind_shift_degrees']) < 150.0
+    assert 425 <= shift['wind_shift_global_index'] <= 440
+    # The chosen window is centred on the event step (clipped to the series).
+    n_steps = len(weather['time'])
+    expected_start = shift['wind_shift_global_index'] - WINDOW // 2
+    expected_start = max(0, min(expected_start, n_steps - WINDOW))
+    assert shift['start_index'] == expected_start
+    assert shift['start_index'] <= shift['wind_shift_global_index'] < shift['start_index'] + WINDOW
+    assert shift['wind_shift_step_index'] == shift['wind_shift_global_index'] - shift['start_index']
+    assert 60 <= shift['wind_shift_step_index'] <= 84
+
+
+def test_moisture_series_matches_proxy_weights_and_varies_over_time():
+    weather = _handmade_weather()
+    config = _config()
+    moisture = compute_moisture_series(weather, config)
+    assert moisture.shape == weather['time'].shape
+    assert moisture.min() >= 0.0 and moisture.max() <= 1.0
+
+    # T=30 -> temperature term = 1 - 30/45 = 1/3; no precipitation.
+    expected_dry = 0.6 * 0.20 + 0.25 * (1.0 - 30.0 / 45.0)
+    expected_wet = 0.6 * 0.80 + 0.25 * (1.0 - 30.0 / 45.0)
+    assert abs(float(moisture[144]) - expected_dry) < 1e-5
+    assert abs(float(moisture[0]) - expected_wet) < 1e-5
+    assert float(moisture[0]) > float(moisture[144])  # varies over time
+
+
+def test_run_scenarios_saves_files_report_and_plot(tmp_path):
+    weather = _handmade_weather()
+    config = _config(tmp_path)
+    public_dir = tmp_path / 'public'
+    public_dir.mkdir(parents=True)
+    np.savez(public_dir / 'weather_10min.npz', **weather)
+    config_path = tmp_path / 'config.yaml'
+    config_path.write_text(yaml.safe_dump(config))
+
+    result = run_scenarios(str(config_path))
+
+    expected_keys = {
+        'time', 'wind_speed', 'wind_direction', 'wind_u', 'wind_v',
+        'temperature', 'relative_humidity', 'moisture',
+    }
+    for name in SCENARIO_NAMES:
+        path = tmp_path / 'public' / 'scenarios' / f'{name}.npz'
+        assert path.exists()
+        data = np.load(path, allow_pickle=False)
+        assert set(data.files) == expected_keys
+        for key in expected_keys:
+            assert data[key].shape == (WINDOW,)
+        assert data['time'][0] == result['selection'][name]['start_time']
+        # moisture is uniform in space: a single 1-D series per step
+        assert data['moisture'].ndim == 1
+
+    report = (tmp_path / 'scenarios.md').read_text()
+    for name in SCENARIO_NAMES:
+        assert name in report
+    assert 'not in space' in report
+    assert 'modelling assumption' in report
+    assert 'Start time' in report and 'Wind-shift size' in report
+    assert (tmp_path / 'scenarios.png').exists()
