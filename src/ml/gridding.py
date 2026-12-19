@@ -145,7 +145,7 @@ def grid_raster_to_grid(data: np.ndarray, transform, crs, bounds,
         crs: raster CRS (can be None; then assumed to be EPSG:4326)
         bounds: (west, south, east, north) in EPSG:4326 degrees
         grid_size: output grid side
-        resampling: 'bilinear', 'cubic' or 'nearest'
+        resampling: 'bilinear', 'cubic', 'average' or 'nearest'
         nodata: source nodata value (masked out before resampling)
 
     Returns:
@@ -170,6 +170,7 @@ def grid_raster_to_grid(data: np.ndarray, transform, crs, bounds,
         'nearest': Resampling.nearest,
         'bilinear': Resampling.bilinear,
         'cubic': Resampling.cubic,
+        'average': Resampling.average,
     }
     resampling_enum = resampling_map.get(resampling, Resampling.bilinear)
     destination = np.full((grid_size, grid_size), np.nan, dtype=np.float64)

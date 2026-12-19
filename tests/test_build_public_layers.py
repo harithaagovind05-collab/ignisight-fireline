@@ -18,7 +18,7 @@ from src.ml.gridding import (
 )
 
 
-def _make_inputs(tmp_path, elevation_source='copernicus_cog'):
+def _make_inputs(tmp_path, elevation_source='copernicus_cog', elevation_resampling='average'):
     """Create tiny local fixtures: elevation COG/JSON, land cover GeoTIFF, weather JSON."""
     src = tmp_path / 'supp'
     src.mkdir()
@@ -92,6 +92,7 @@ def _make_inputs(tmp_path, elevation_source='copernicus_cog'):
             'start_date': '2024-03-01',
             'end_date': '2024-03-07',
             'elevation_source': elevation_source,
+            'elevation_resampling': elevation_resampling,
             'elevation_sample_size': 4,
             'weather_step_minutes': 10,
             'vegetation_default': 0.0,
@@ -165,6 +166,7 @@ def test_build_public_layers_writes_contract_layers(tmp_path):
     assert meta['weather_steps'] == 37
     assert meta['elevation_source'] == 'copernicus_cog'
     assert meta['elevation_file'] == 'elevation_copernicus.tif'
+    assert meta['elevation_resampling'] == 'average'
     assert meta['bounds']['west'] == pytest.approx(bounds[0])
 
 
@@ -181,6 +183,41 @@ def test_build_public_layers_openmeteo_cubic_spline(tmp_path):
     meta = json.loads((out / 'layers_meta.json').read_text())
     assert meta['elevation_source'] == 'openmeteo'
     assert meta['elevation_file'] == 'elevation_openmeteo_4x4.json'
+
+
+def test_build_public_layers_rejects_unknown_elevation_resampling(tmp_path):
+    config_path, out, _ = _make_inputs(tmp_path, elevation_resampling='bilinear')
+    with pytest.raises(ValueError, match='elevation_resampling'):
+        build_public_layers(config_path)
+
+
+def test_average_resampling_does_not_overshoot_sharp_spike(tmp_path):
+    from rasterio.crs import CRS
+    from rasterio.transform import from_bounds
+    from src.ml.gridding import grid_raster_to_grid
+
+    # 120x120 source at 5x the output resolution (grid_size=24 -> 24x24 output).
+    # Flat 10 m terrain with one 100 m spike: area averaging must stay within
+    # the local source range [10, 100] and must not overshoot above 100.
+    rows = cols = 120
+    raster = np.full((rows, cols), 10.0, dtype=np.float32)
+    raster[60, 60] = 100.0
+    bounds = (76.60, 11.40, 76.70, 11.50)
+    transform = from_bounds(*bounds, cols, rows)
+
+    averaged = grid_raster_to_grid(
+        raster, transform, CRS.from_epsg(4326), bounds, grid_size=24,
+        resampling='average',
+    )
+    cubic = grid_raster_to_grid(
+        raster, transform, CRS.from_epsg(4326), bounds, grid_size=24,
+        resampling='cubic',
+    )
+    assert np.isfinite(averaged).all()
+    assert averaged.min() >= 10.0 - 1e-4
+    assert averaged.max() <= 100.0 + 1e-4  # no overshoot beyond the local max
+    assert averaged.mean() < 10.1  # single spike is mostly averaged away
+    assert not np.allclose(averaged, cubic)  # resampling choice matters
 
 
 def test_build_public_layers_uses_openmeteo_fallback_when_cog_missing(tmp_path):

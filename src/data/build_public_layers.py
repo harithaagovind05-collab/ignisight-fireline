@@ -8,7 +8,7 @@ Reads the cached files written by src/data/fetch_public.py from
 contract layers to `public_data.layers_dir` (default data/processed/public/):
 
     elevation.npy     (64, 64) float32  elevation in metres
-    slope.npy         (64, 64) float32  slope in degrees (from cubic-resampled elevation)
+    slope.npy         (64, 64) float32  slope in degrees (from resampled elevation)
     vegetation.npy    (64, 64) float32  vegetation density in [0, 1]
     moisture.npy      (64, 64) float32  moisture proxy in [0, 1] (1 = wet)
     wind_u.npy        (64, 64) float32  eastward wind component (m/s)
@@ -97,13 +97,19 @@ def _load_elevation(source_dir: Path, bounds, grid_size: int, config: dict):
     if source_name == 'copernicus_cog' and cog_path.exists():
         import rasterio
 
+        resampling = str(cfg.get('elevation_resampling', 'average')).strip().lower()
+        if resampling not in ('average', 'cubic'):
+            raise ValueError(
+                f"Unknown public_data.elevation_resampling {resampling!r}; "
+                "use 'average' or 'cubic'"
+            )
         with rasterio.open(cog_path) as src:
             band = src.read(1)
             transform = src.transform
             crs = src.crs
             nodata = src.nodata
         elevation = grid_raster_to_grid(
-            band, transform, crs, bounds, grid_size, resampling='cubic', nodata=nodata
+            band, transform, crs, bounds, grid_size, resampling=resampling, nodata=nodata
         )
         return elevation, 'copernicus_cog', cog_path.name
 
@@ -327,6 +333,10 @@ def build_public_layers(config_path: str = "config.yaml",
         'cell_size_m': cell_size_m,
         'elevation_source': elevation_source_used,
         'elevation_file': elevation_file_used,
+        'elevation_resampling': (
+            str(cfg.get('elevation_resampling', 'average')).strip().lower()
+            if elevation_source_used == 'copernicus_cog' else None
+        ),
         'wind_convention': 'meteorological FROM converted to toward u/v: u=-speed*sin(dir), v=-speed*cos(dir)',
         'moisture_formula': _moisture_formula_text(config),
         'weather_step_minutes': int(cfg.get('weather_step_minutes', 10)),

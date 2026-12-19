@@ -99,6 +99,7 @@ public_data:
   output_dir: "data/supplementary"  # downloaded raw files (not committed)
   layers_dir: "data/processed/public"  # built 64x64 layers
   elevation_source: "copernicus_cog"  # "copernicus_cog" (30 m COG window) or "openmeteo" (32x32 samples, cubic spline)
+  elevation_resampling: "average"  # COG fine-to-coarse resampling: "average" (area mean) or "cubic"
   elevation_sample_size: 32  # N x N elevation points for the Open-Meteo fallback, interpolated to 64x64
   elevation_request_delay_seconds: 1.0  # pause between Open-Meteo elevation requests (max 100 points each)
   elevation_cog_base_url: "https://copernicus-dem-30m.s3.amazonaws.com"
