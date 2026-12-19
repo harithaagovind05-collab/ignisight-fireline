@@ -56,11 +56,25 @@ training:
   scoring: "roc_auc"
   metrics: ["roc_auc", "pr_auc", "recall", "f1"]
 
+# Calibration settings (threshold and method are chosen on a spatial validation split)
+calibration:
+  methods: ["sigmoid", "isotonic"]  # compared on validation Brier; lower wins
+  val_size: 0.2  # spatial validation fraction taken from the training portion
+  cv: 3  # folds for CalibratedClassifierCV
+  threshold_metric: "f1"  # "f1", "recall", "precision" or "youden"
+  random_state: 43
+  results_path: "docs/calibration_results.json"
+  reliability_plot_path: "docs/reliability_plot.png"
+  threshold_plot_path: "docs/threshold_analysis.png"
+
 # Prediction settings
 prediction:
   grid_size: 64
   output_path: "models/risk_map.npy"
   model_path: "models/"
+  model_name: null  # null = best model by ROC-AUC from training results
+  calibration_method: null  # null = best method from calibration results
+  decision_threshold: null  # null = threshold from calibration results
 
 # Feature importance plot
 visualization:

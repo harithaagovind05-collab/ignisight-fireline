@@ -1,4 +1,11 @@
-"""Probability calibration module for wildfire risk model."""
+"""Probability calibration module for wildfire risk model.
+
+Calibration is done with a spatial validation split carved out of the training
+data. The calibration method (sigmoid vs isotonic) and the decision threshold
+are both chosen on the validation split. The test set is used once, at the end,
+to report final metrics.
+"""
+import json
 import numpy as np
 import pandas as pd
 import yaml
@@ -7,9 +14,12 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from pathlib import Path
+from sklearn.base import clone
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
-from sklearn.metrics import brier_score_loss
-from sklearn.model_selection import train_test_split
+from sklearn.metrics import (brier_score_loss, roc_auc_score, average_precision_score,
+                             recall_score, precision_score, f1_score)
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 import warnings
 warnings.filterwarnings('ignore')
 
@@ -30,13 +40,13 @@ def calibrate_model(model, X_train: pd.DataFrame, y_train: pd.Series,
                     X_val: pd.DataFrame, y_val: pd.Series,
                     method: str = 'isotonic', cv: int = 3) -> tuple:
     """
-    Calibrate a trained model using CalibratedClassifierCV.
+    Calibrate a model using CalibratedClassifierCV.
 
     Args:
-        model: Pre-trained model
-        X_train: Training features
-        y_train: Training targets
-        X_val: Validation features (for evaluation)
+        model: Unfitted estimator (cloned internally)
+        X_train: Calibration-train features
+        y_train: Calibration-train targets
+        X_val: Validation features (used only for evaluation)
         y_val: Validation targets
         method: 'isotonic' or 'sigmoid' (Platt scaling)
         cv: Cross-validation folds for calibration
@@ -46,12 +56,15 @@ def calibrate_model(model, X_train: pd.DataFrame, y_train: pd.Series,
     """
     print(f"Calibrating model with {method} regression...")
 
-    # Calibrate
-    calibrated = CalibratedClassifierCV(model, method=method, cv=cv, ensemble=True)
+    # Uncalibrated reference model, fitted on the calibration-train split only
+    base = clone(model)
+    base.fit(X_train, y_train)
+
+    calibrated = CalibratedClassifierCV(clone(model), method=method, cv=cv, ensemble=True)
     calibrated.fit(X_train, y_train)
 
     # Evaluate on validation set
-    y_prob_uncal = model.predict_proba(X_val)[:, 1]
+    y_prob_uncal = base.predict_proba(X_val)[:, 1]
     y_prob_cal = calibrated.predict_proba(X_val)[:, 1]
 
     # Brier scores
@@ -82,8 +95,8 @@ def calibrate_model(model, X_train: pd.DataFrame, y_train: pd.Series,
         }
     }
 
-    print(f"  Brier score: {brier_uncal:.4f} -> {brier_cal:.4f}")
-    print(f"  ECE:         {ece_uncal:.4f} -> {ece_cal:.4f}")
+    print(f"  Brier score (val): {brier_uncal:.4f} -> {brier_cal:.4f}")
+    print(f"  ECE (val):         {ece_uncal:.4f} -> {ece_cal:.4f}")
 
     return calibrated, results
 
@@ -101,24 +114,21 @@ def find_optimal_threshold(y_true: np.ndarray, y_prob: np.ndarray,
     Returns:
         Tuple of (optimal_threshold, best_metric_value)
     """
-    from sklearn.metrics import precision_recall_curve, f1_score, recall_score, precision_score
     from sklearn.metrics import roc_curve
 
     thresholds = np.linspace(0.01, 0.99, 99)
     best_threshold = 0.5
     best_score = 0
 
-    if metric == 'f1':
+    if metric in ('f1', 'recall', 'precision'):
         for t in thresholds:
             y_pred = (y_prob >= t).astype(int)
-            score = f1_score(y_true, y_pred, zero_division=0)
-            if score > best_score:
-                best_score = score
-                best_threshold = t
-    elif metric == 'recall':
-        for t in thresholds:
-            y_pred = (y_prob >= t).astype(int)
-            score = recall_score(y_true, y_pred, zero_division=0)
+            if metric == 'f1':
+                score = f1_score(y_true, y_pred, zero_division=0)
+            elif metric == 'recall':
+                score = recall_score(y_true, y_pred, zero_division=0)
+            else:
+                score = precision_score(y_true, y_pred, zero_division=0)
             if score > best_score:
                 best_score = score
                 best_threshold = t
@@ -128,14 +138,16 @@ def find_optimal_threshold(y_true: np.ndarray, y_prob: np.ndarray,
         idx = np.argmax(youden)
         best_threshold = roc_thresholds[idx]
         best_score = youden[idx]
+    else:
+        raise ValueError(f"Unknown threshold metric: {metric}")
 
-    return best_threshold, best_score
+    return float(best_threshold), float(best_score)
 
 
 def plot_reliability_diagram(results: dict,
                              output_path: str = "docs/reliability_plot.png") -> None:
     """
-    Plot reliability diagram (calibration curve).
+    Plot reliability diagram (calibration curve) on validation data.
 
     Args:
         results: Calibration results dictionary
@@ -164,14 +176,14 @@ def plot_reliability_diagram(results: dict,
     ax.plot([0, 1], [0, 1], 'k--', label='Perfect calibration', alpha=0.5)
     ax.set_xlabel('Mean Predicted Probability', fontsize=11)
     ax.set_ylabel('Fraction of Positives', fontsize=11)
-    ax.set_title(f"Calibrated (Brier={results['brier_score_calibrated']:.4f}, ECE={results['ece_calibrated']:.4f})",
+    ax.set_title(f"Calibrated ({results['method']}: Brier={results['brier_score_calibrated']:.4f}, ECE={results['ece_calibrated']:.4f})",
                  fontsize=12, fontweight='bold')
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
     ax.set_xlim([0, 1])
     ax.set_ylim([0, 1])
 
-    plt.suptitle('Reliability Diagram (Calibration Curve)', fontsize=14, fontweight='bold')
+    plt.suptitle('Reliability Diagram on Validation Split', fontsize=14, fontweight='bold')
     plt.tight_layout()
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(output_path, dpi=300, bbox_inches='tight', facecolor='white')
@@ -186,15 +198,14 @@ def plot_threshold_analysis(y_true: np.ndarray, y_prob: np.ndarray,
     Plot metrics vs threshold to help choose decision threshold.
 
     Args:
-        y_true: True labels
-        y_prob: Predicted probabilities
+        y_true: True labels (validation split)
+        y_prob: Predicted probabilities (validation split)
         output_path: Path to save plot
 
     Returns:
         Dictionary with optimal thresholds for different metrics
     """
-    from sklearn.metrics import (precision_recall_curve, f1_score, recall_score,
-                                 precision_score, roc_curve, auc)
+    from sklearn.metrics import roc_curve, auc
 
     thresholds = np.linspace(0.01, 0.99, 99)
 
@@ -235,7 +246,7 @@ def plot_threshold_analysis(y_true: np.ndarray, y_prob: np.ndarray,
     ax.axvline(opt_thresholds['recall']['threshold'], color='#A23B72', linestyle='--', alpha=0.5)
     ax.set_xlabel('Decision Threshold', fontsize=11)
     ax.set_ylabel('Score', fontsize=11)
-    ax.set_title('Metrics vs Decision Threshold', fontsize=12, fontweight='bold')
+    ax.set_title('Metrics vs Decision Threshold (Validation)', fontsize=12, fontweight='bold')
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
     ax.set_xlim([0, 1])
@@ -249,7 +260,7 @@ def plot_threshold_analysis(y_true: np.ndarray, y_prob: np.ndarray,
                label=f"Youden's J (t={opt_thresholds['youden']['threshold']:.2f})")
     ax.set_xlabel('False Positive Rate', fontsize=11)
     ax.set_ylabel('True Positive Rate', fontsize=11)
-    ax.set_title('ROC Curve with Optimal Threshold', fontsize=12, fontweight='bold')
+    ax.set_title('ROC Curve with Optimal Threshold (Validation)', fontsize=12, fontweight='bold')
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
 
@@ -259,85 +270,202 @@ def plot_threshold_analysis(y_true: np.ndarray, y_prob: np.ndarray,
     plt.close()
 
     print(f"Threshold analysis plot saved to {output_path}")
-    print(f"Optimal thresholds: {opt_thresholds}")
+    print(f"Optimal thresholds (validation): {opt_thresholds}")
 
     return opt_thresholds
 
 
-def run_calibration(config_path: str = "config.yaml") -> dict:
+def _evaluate_with_threshold(y_true: np.ndarray, y_prob: np.ndarray,
+                             threshold: float) -> dict:
+    """Compute classification metrics using a fixed decision threshold."""
+    y_pred = (y_prob >= threshold).astype(int)
+    return {
+        'threshold': float(threshold),
+        'roc_auc': float(roc_auc_score(y_true, y_prob)),
+        'pr_auc': float(average_precision_score(y_true, y_prob)),
+        'brier': float(brier_score_loss(y_true, y_prob)),
+        'precision': float(precision_score(y_true, y_pred, zero_division=0)),
+        'recall': float(recall_score(y_true, y_pred, zero_division=0)),
+        'f1': float(f1_score(y_true, y_pred, zero_division=0)),
+    }
+
+
+def _build_base_estimator(model_name: str, config: dict):
+    """Get an unfitted estimator, wrapping logistic regression with a scaler."""
+    from src.ml.train import get_models
+    models = get_models(config)
+    if model_name not in models:
+        raise ValueError(f"Unknown model: {model_name}")
+    if model_name == 'logistic_regression':
+        return Pipeline([
+            ('scaler', StandardScaler()),
+            ('clf', models[model_name]),
+        ])
+    return models[model_name]
+
+
+def _resolve_model_name(config: dict, model_path: str, model_name: str = None) -> str:
+    """Pick the model to calibrate: explicit arg, config, or best from training results."""
+    if model_name:
+        return model_name
+    configured = config.get('prediction', {}).get('model_name')
+    if configured:
+        return configured
+    results_file = Path("docs/training_results.json")
+    if results_file.exists():
+        with open(results_file) as f:
+            test_results = json.load(f).get('test_results', {})
+        if test_results:
+            return max(test_results, key=lambda k: test_results[k]['roc_auc'])
+    return 'random_forest'
+
+
+def run_calibration(config_path: str = "config.yaml",
+                    df: pd.DataFrame = None,
+                    model_name: str = None) -> dict:
     """
-    Run full calibration pipeline and update config with threshold.
+    Run calibration with a spatial validation split.
+
+    Steps:
+      1. Spatial train/test split (test set is not touched until the end).
+      2. Spatial calibration-train/validation split of the training data.
+      3. Calibrate with each method in config, keep the one with the lowest
+         Brier score on validation.
+      4. Choose the decision threshold on validation.
+      5. Evaluate once on the test set with that model and threshold.
+
+    Args:
+        config_path: Path to config.yaml
+        df: Already built feature dataframe. If None, load and build features.
+        model_name: Model to calibrate. If None, use config or training results.
 
     Returns:
         Calibration results dictionary
     """
     from src.ml.clean_data import load_and_clean
     from src.ml.features import build_features, prepare_features_for_training
-    from src.ml.train import get_models, spatial_train_test_split
+    from src.ml.train import spatial_train_test_split
 
     config = load_config(config_path)
+    data_config = config.get('data', {})
+    cal_config = config.get('calibration', {})
+    pred_config = config.get('prediction', {})
+
+    methods = cal_config.get('methods', ['sigmoid', 'isotonic'])
+    val_size = cal_config.get('val_size', 0.2)
+    cv_folds = cal_config.get('cv', 3)
+    threshold_metric = cal_config.get('threshold_metric', 'f1')
+    cal_seed = cal_config.get('random_state', data_config.get('random_seed', 42))
+    results_path = cal_config.get('results_path', 'docs/calibration_results.json')
+    reliability_plot_path = cal_config.get('reliability_plot_path', 'docs/reliability_plot.png')
+    threshold_plot_path = cal_config.get('threshold_plot_path', 'docs/threshold_analysis.png')
+    model_path = pred_config.get('model_path', 'models/')
 
     # Load and prepare data
-    print("Loading data...")
-    df = load_and_clean(config_path)
-    df = build_features(df, config_path)
+    if df is None:
+        print("Loading data...")
+        df = load_and_clean(config_path)
+        df = build_features(df, config_path)
     X, y = prepare_features_for_training(df)
-
-    # Split with spatial split
-    data_config = config.get('data', {})
     coords = df[['x', 'y']].copy()
-    X_train, X_test, y_train, y_test, _, _ = spatial_train_test_split(
+
+    model_name = _resolve_model_name(config, model_path, model_name)
+    print(f"Model to calibrate: {model_name}")
+
+    # 1. Spatial train/test split (test held out)
+    X_train_all, X_test, y_train_all, y_test, train_mask, _ = spatial_train_test_split(
         X, y, coords,
         test_size=data_config.get('test_size', 0.2),
-        random_state=data_config.get('random_seed', 42)
+        random_state=data_config.get('random_seed', 42),
     )
 
-    # Further split train into train/val for calibration
-    X_train, X_val, y_train, y_val = train_test_split(
-        X_train, y_train, test_size=0.2, random_state=42, stratify=y_train
+    # 2. Spatial calibration-train / validation split of the training data
+    coords_train = coords.loc[train_mask]
+    X_cal, X_val, y_cal, y_val, _, _ = spatial_train_test_split(
+        X_train_all, y_train_all, coords_train,
+        test_size=val_size,
+        random_state=cal_seed + 1,
     )
+    print(f"Calibration split: train={X_cal.shape}, val={X_val.shape}, test={X_test.shape}")
+    print(f"Val target dist: {y_val.value_counts().to_dict()}")
 
-    # Get best model (Random Forest)
-    models = get_models(config)
-    best_model = models['random_forest']
+    # 3. Compare calibration methods on validation Brier score
+    estimator = _build_base_estimator(model_name, config)
+    method_results = {}
+    calibrated_models = {}
+    for method in methods:
+        calibrated, res = calibrate_model(
+            estimator, X_cal, y_cal, X_val, y_val, method=method, cv=cv_folds
+        )
+        method_results[method] = res
+        calibrated_models[method] = calibrated
 
-    # Train on train set
-    print("Training best model...")
-    best_model.fit(X_train, y_train)
-
-    # Calibrate
-    print("Calibrating...")
-    calibrated_model, cal_results = calibrate_model(
-        best_model, X_train, y_train, X_val, y_val, method='isotonic'
+    best_method = min(
+        method_results,
+        key=lambda m: method_results[m]['brier_score_calibrated']
     )
+    calibrated_model = calibrated_models[best_method]
+    cal_results = method_results[best_method]
+    print(f"\nSelected calibration method (lowest validation Brier): {best_method}")
 
-    # Evaluate on test set
+    # 4. Choose the decision threshold on validation only
+    y_prob_val = calibrated_model.predict_proba(X_val)[:, 1]
+    print("\nFinding decision threshold on validation...")
+    opt_thresholds = plot_threshold_analysis(
+        y_val.values, y_prob_val, output_path=threshold_plot_path
+    )
+    chosen_threshold, threshold_score = find_optimal_threshold(
+        y_val.values, y_prob_val, metric=threshold_metric
+    )
+    print(f"Chosen threshold ({threshold_metric} on validation): {chosen_threshold:.4f} "
+          f"(score={threshold_score:.4f})")
+
+    plot_reliability_diagram(cal_results, output_path=reliability_plot_path)
+
+    val_metrics = _evaluate_with_threshold(y_val.values, y_prob_val, chosen_threshold)
+
+    # 5. Final evaluation on the test set, once
+    print("\nEvaluating final model on test set (once)...")
     y_prob_test = calibrated_model.predict_proba(X_test)[:, 1]
-
-    # Find optimal threshold
-    print("\nFinding optimal threshold...")
-    opt_thresholds = plot_threshold_analysis(y_test.values, y_prob_test)
-
-    # Save reliability plot
-    plot_reliability_diagram(cal_results)
-
-    # Update config with chosen threshold (use F1-optimal by default)
-    chosen_threshold = opt_thresholds['f1']['threshold']
-    config.setdefault('prediction', {})['decision_threshold'] = chosen_threshold
-    config['prediction']['calibration_method'] = 'isotonic'
-    save_config(config)
-    print(f"\nSaved decision_threshold={chosen_threshold:.4f} to config.yaml")
+    test_metrics = _evaluate_with_threshold(y_test.values, y_prob_test, chosen_threshold)
+    print(f"  Test ROC-AUC: {test_metrics['roc_auc']:.4f}")
+    print(f"  Test PR-AUC:  {test_metrics['pr_auc']:.4f}")
+    print(f"  Test Brier:   {test_metrics['brier']:.4f}")
+    print(f"  Test Recall:  {test_metrics['recall']:.4f}")
+    print(f"  Test F1:      {test_metrics['f1']:.4f}")
+    print(f"  Test Precision: {test_metrics['precision']:.4f}")
 
     # Save calibrated model
-    model_path = config.get('prediction', {}).get('model_path', 'models/')
     Path(model_path).mkdir(parents=True, exist_ok=True)
-    joblib.dump(calibrated_model, Path(model_path) / "random_forest_calibrated.joblib")
-    print(f"Saved calibrated model to {model_path}/random_forest_calibrated.joblib")
+    calibrated_path = Path(model_path) / f"{model_name}_calibrated.joblib"
+    joblib.dump(calibrated_model, calibrated_path)
+    print(f"Saved calibrated model to {calibrated_path}")
+
+    # Save calibration results
+    all_results = {
+        'model_name': model_name,
+        'methods_compared': method_results,
+        'chosen_method': best_method,
+        'decision_threshold': chosen_threshold,
+        'threshold_metric': threshold_metric,
+        'validation_metrics': val_metrics,
+        'test_metrics': test_metrics,
+    }
+    Path(results_path).parent.mkdir(parents=True, exist_ok=True)
+    with open(results_path, 'w') as f:
+        json.dump(all_results, f, indent=2)
+    print(f"Calibration results saved to {results_path}")
 
     return {
+        'model_name': model_name,
         'calibration_results': cal_results,
+        'methods_compared': method_results,
+        'chosen_method': best_method,
         'optimal_thresholds': opt_thresholds,
-        'chosen_threshold': chosen_threshold
+        'chosen_threshold': chosen_threshold,
+        'validation_metrics': val_metrics,
+        'test_metrics': test_metrics,
+        'model_path': str(calibrated_path),
     }
 
 
