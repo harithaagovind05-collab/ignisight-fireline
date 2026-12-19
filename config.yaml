@@ -91,11 +91,11 @@ prediction:
 
 # Public supplementary data settings (only used by src/data/fetch_public.py and build_public_layers.py)
 public_data:
-  centre_lat: 11.41  # placeholder point in the Nilgiris — fill in the real test-area centre
-  centre_lon: 76.70  # placeholder point in the Nilgiris — fill in the real test-area centre
+  centre_lat: 11.444215517336811  # test-area centre, Nilgiris
+  centre_lon: 76.659594767669  # test-area centre, Nilgiris
   box_km: 6.4  # box side length in km (64 cells x 100 m)
-  start_date: "2024-03-01"  # Open-Meteo weather date range (YYYY-MM-DD)
-  end_date: "2024-03-05"
+  start_date: "2026-02-01"  # Open-Meteo weather date range (YYYY-MM-DD), dry-season week
+  end_date: "2026-02-07"
   output_dir: "data/supplementary"  # downloaded raw files (not committed)
   layers_dir: "data/processed/public"  # built 64x64 layers
   elevation_sample_size: 16  # N x N elevation points requested, interpolated to 64x64
