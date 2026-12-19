@@ -348,6 +348,17 @@ def run_pipeline(config_path: str = "config.yaml", steps: list = None) -> dict:
             'max': float(vuln_map.max()),
         }
 
+        # Spread prior for one 10-minute step
+        from src.ml.spread_prior import run_spread_prior
+        spread = run_spread_prior(config_path)
+        results['spread_prior'] = {
+            'shape': list(spread.shape),
+            'dtype': str(spread.dtype),
+            'min': float(spread.min()),
+            'max': float(spread.max()),
+            'mean': float(spread.mean()),
+        }
+
     # Step 7: Generate plots
     if 'plot' in steps:
         print(f"\n[{step_no['plot']}/7] Generating plots...")

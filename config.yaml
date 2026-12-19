@@ -94,6 +94,18 @@ vulnerability:
   output_path: "models/vulnerability_map.npy"
   plot_path: "docs/vulnerability_map.png"
 
+# Spread prior settings (PLACEHOLDER coefficients: calibrate on real historical fires)
+spread_prior:
+  base_rate: 0.15  # spread probability for average fuel, dry-moderate, no wind, flat ground
+  fuel_min: 0.1  # fuel factor at zero vegetation (floor)
+  moisture_decay: 2.0  # moisture factor = exp(-moisture_decay * moisture)
+  wind_weight: 1.0  # wind factor = 1 + wind_weight * alignment, alignment in [-1, 1]
+  slope_weight: 0.01  # slope factor = exp(slope_weight * elevation_diff_m), uphill faster
+  min_slope_factor: 0.25  # lower clip for steep downhill
+  max_slope_factor: 2.0  # upper clip for steep uphill
+  time_step_minutes: 10  # prior is for one 10-minute step
+  output_path: "models/spread_prior.npy"
+
 # Feature importance plot
 visualization:
   importance_plot_path: "docs/feature_importance.png"
