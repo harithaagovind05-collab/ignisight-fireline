@@ -159,26 +159,41 @@ def plot_public_layers(config_path: str = "config.yaml",
     from_dir = float(np.degrees(np.arctan2(-mean_u, -mean_v)) % 360.0)
     to_dir = float((from_dir + 180.0) % 360.0)
 
-    qx, qy = np.meshgrid(np.linspace(box_km * 0.12, box_km * 0.88, 7),
-                         np.linspace(box_km * 0.12, box_km * 0.88, 7))
+    # 6 x 6 arrows at cell centres (about every 10th cell of the 64x64 grid).
+    cell_km = box_km / grid_size
+    every = max(grid_size // 6, 1)
+    cells = np.arange(every // 2 if every > 1 else 0, grid_size, every)[:6]
+    centres = (cells + 0.5) * cell_km
+    qx, qy = np.meshgrid(centres, centres)
+    arrow_km_per_ms = 0.8  # arrow length scale: 1 m/s -> 0.8 km
     ax.quiver(qx, qy, np.full_like(qx, mean_u), np.full_like(qy, mean_v),
-              angles='xy', scale_units='xy', scale=1.0 / 10.0,
-              color='#1f4e79', width=0.004)
-    # Labelled reference arrow in the lower-left corner
-    arrow_scale = 6.0  # cells per m/s for the reference arrow
+              angles='xy', scale_units='xy', scale=1.0 / arrow_km_per_ms,
+              color='#1f4e79', width=0.006, headwidth=4.5, headlength=5.5,
+              headaxislength=4.5, pivot='middle', zorder=2)
+    # Reference arrow: 1 m/s in the mean-wind direction, same scale as arrows.
+    if speed > 0:
+        ref_dir = np.array([mean_u, mean_v]) / speed
+    else:
+        ref_dir = np.array([1.0, 0.0])
+    ref_x, ref_y = box_km * 0.22, box_km * 0.16
     ax.annotate(
-        '', xy=(box_km * 0.20 + mean_u * arrow_scale, box_km * 0.18 + mean_v * arrow_scale),
-        xytext=(box_km * 0.20, box_km * 0.18),
-        arrowprops=dict(arrowstyle='-|>', color='#c0392b', lw=2.5),
+        '', xy=(ref_x + ref_dir[0] * arrow_km_per_ms,
+               ref_y + ref_dir[1] * arrow_km_per_ms),
+        xytext=(ref_x, ref_y), zorder=6,
+        arrowprops=dict(arrowstyle='-|>', color='#c0392b', lw=2.2, mutation_scale=16),
     )
-    ax.text(box_km * 0.20, box_km * 0.08,
+    ax.text(ref_x, ref_y - 0.30, 'ref: 1 m/s', fontsize=9, color='#c0392b',
+            ha='left', va='top', zorder=6,
+            bbox=dict(facecolor='white', alpha=0.9, edgecolor='none', pad=1.5))
+    ax.text(box_km * 0.03, box_km * 0.97,
             f"Mean wind {speed:.2f} m/s\nfrom {from_dir:.0f}° (0=N, 90=E)\n"
             f"blowing toward {to_dir:.0f}°",
-            fontsize=9, color='#c0392b', zorder=5,
-            bbox=dict(facecolor='white', alpha=0.85, edgecolor='none', pad=2.0))
-    ax.annotate('N', xy=(box_km * 0.92, box_km * 0.93), xytext=(box_km * 0.92, box_km * 0.80),
-                ha='center', fontsize=11, fontweight='bold',
-                arrowprops=dict(arrowstyle='-|>', color='black', lw=1.5))
+            fontsize=9, color='#c0392b', zorder=6, ha='left', va='top',
+            bbox=dict(facecolor='white', alpha=0.9, edgecolor='none', pad=2.0))
+    ax.annotate('N', xy=(box_km * 0.94, box_km * 0.96), xytext=(box_km * 0.94, box_km * 0.84),
+                ha='center', va='center', fontsize=11, fontweight='bold', zorder=6,
+                bbox=dict(facecolor='white', alpha=0.7, edgecolor='none', pad=1.0),
+                arrowprops=dict(arrowstyle='-|>', color='black', lw=1.5, mutation_scale=14))
     ax.set_xlim(0, box_km)
     ax.set_ylim(0, box_km)
     ax.set_aspect('equal')
