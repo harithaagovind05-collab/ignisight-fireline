@@ -1,0 +1,625 @@
+{
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
+  ],
+  "strategies": {
+    "NoOp": {
+      "per_seed": [
+        {
+          "seed": 0,
+          "burned_area_cells": 677,
+          "containment_step": 54,
+          "containment_step_effective": 54,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 1,
+          "burned_area_cells": 1437,
+          "containment_step": 63,
+          "containment_step_effective": 63,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 2,
+          "burned_area_cells": 1017,
+          "containment_step": 58,
+          "containment_step_effective": 58,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 3,
+          "burned_area_cells": 725,
+          "containment_step": 61,
+          "containment_step_effective": 61,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 4,
+          "burned_area_cells": 943,
+          "containment_step": 50,
+          "containment_step_effective": 50,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 5,
+          "burned_area_cells": 897,
+          "containment_step": 51,
+          "containment_step_effective": 51,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 6,
+          "burned_area_cells": 956,
+          "containment_step": 48,
+          "containment_step_effective": 48,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 7,
+          "burned_area_cells": 886,
+          "containment_step": 52,
+          "containment_step_effective": 52,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 8,
+          "burned_area_cells": 1229,
+          "containment_step": 61,
+          "containment_step_effective": 61,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 9,
+          "burned_area_cells": 1003,
+          "containment_step": 70,
+          "containment_step_effective": 70,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 10,
+          "burned_area_cells": 1146,
+          "containment_step": 65,
+          "containment_step_effective": 65,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 11,
+          "burned_area_cells": 1074,
+          "containment_step": 58,
+          "containment_step_effective": 58,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 12,
+          "burned_area_cells": 831,
+          "containment_step": 48,
+          "containment_step_effective": 48,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 13,
+          "burned_area_cells": 717,
+          "containment_step": 44,
+          "containment_step_effective": 44,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 14,
+          "burned_area_cells": 543,
+          "containment_step": 44,
+          "containment_step_effective": 44,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 15,
+          "burned_area_cells": 664,
+          "containment_step": 48,
+          "containment_step_effective": 48,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 16,
+          "burned_area_cells": 742,
+          "containment_step": 61,
+          "containment_step_effective": 61,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 17,
+          "burned_area_cells": 1209,
+          "containment_step": 55,
+          "containment_step_effective": 55,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 18,
+          "burned_area_cells": 624,
+          "containment_step": 49,
+          "containment_step_effective": 49,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 19,
+          "burned_area_cells": 835,
+          "containment_step": 65,
+          "containment_step_effective": 65,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 20,
+          "burned_area_cells": 564,
+          "containment_step": 40,
+          "containment_step_effective": 40,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 21,
+          "burned_area_cells": 427,
+          "containment_step": 40,
+          "containment_step_effective": 40,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 22,
+          "burned_area_cells": 837,
+          "containment_step": 50,
+          "containment_step_effective": 50,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 23,
+          "burned_area_cells": 1250,
+          "containment_step": 56,
+          "containment_step_effective": 56,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 24,
+          "burned_area_cells": 424,
+          "containment_step": 35,
+          "containment_step_effective": 35,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 25,
+          "burned_area_cells": 607,
+          "containment_step": 39,
+          "containment_step_effective": 39,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 26,
+          "burned_area_cells": 1226,
+          "containment_step": 52,
+          "containment_step_effective": 52,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 27,
+          "burned_area_cells": 898,
+          "containment_step": 53,
+          "containment_step_effective": 53,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 28,
+          "burned_area_cells": 348,
+          "containment_step": 33,
+          "containment_step_effective": 33,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 29,
+          "burned_area_cells": 744,
+          "containment_step": 49,
+          "containment_step_effective": 49,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        }
+      ],
+      "summary": {
+        "burned_area_cells": {
+          "mean": 849.3333333333334,
+          "std": 267.9123405560524
+        },
+        "containment_step": {
+          "mean": 51.733333333333334,
+          "std": 9.010857648168434
+        },
+        "resources_used_total": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "distance_travelled_total": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "pct_not_contained": 0.0,
+        "n": 30
+      }
+    },
+    "NearestBurning": {
+      "per_seed": [
+        {
+          "seed": 0,
+          "burned_area_cells": 313,
+          "containment_step": 65,
+          "containment_step_effective": 65,
+          "contained": true,
+          "resources_used_total": 364,
+          "distance_travelled_total": 327.53405460951757
+        },
+        {
+          "seed": 1,
+          "burned_area_cells": 1040,
+          "containment_step": 63,
+          "containment_step_effective": 63,
+          "contained": true,
+          "resources_used_total": 397,
+          "distance_travelled_total": 260.1076477383247
+        },
+        {
+          "seed": 2,
+          "burned_area_cells": 634,
+          "containment_step": 57,
+          "containment_step_effective": 57,
+          "contained": true,
+          "resources_used_total": 382,
+          "distance_travelled_total": 198.40916292848974
+        },
+        {
+          "seed": 3,
+          "burned_area_cells": 357,
+          "containment_step": 60,
+          "containment_step_effective": 60,
+          "contained": true,
+          "resources_used_total": 368,
+          "distance_travelled_total": 249.3086578651014
+        },
+        {
+          "seed": 4,
+          "burned_area_cells": 624,
+          "containment_step": 49,
+          "containment_step_effective": 49,
+          "contained": true,
+          "resources_used_total": 318,
+          "distance_travelled_total": 178.48023074035524
+        },
+        {
+          "seed": 5,
+          "burned_area_cells": 589,
+          "containment_step": 52,
+          "containment_step_effective": 52,
+          "contained": true,
+          "resources_used_total": 308,
+          "distance_travelled_total": 215.13708498984758
+        },
+        {
+          "seed": 6,
+          "burned_area_cells": 597,
+          "containment_step": 53,
+          "containment_step_effective": 53,
+          "contained": true,
+          "resources_used_total": 359,
+          "distance_travelled_total": 208.45079348883235
+        },
+        {
+          "seed": 7,
+          "burned_area_cells": 568,
+          "containment_step": 58,
+          "containment_step_effective": 58,
+          "contained": true,
+          "resources_used_total": 314,
+          "distance_travelled_total": 295.32085117392114
+        },
+        {
+          "seed": 8,
+          "burned_area_cells": 889,
+          "containment_step": 79,
+          "containment_step_effective": 79,
+          "contained": true,
+          "resources_used_total": 340,
+          "distance_travelled_total": 479.97265478953005
+        },
+        {
+          "seed": 9,
+          "burned_area_cells": 0,
+          "containment_step": 10,
+          "containment_step_effective": 10,
+          "contained": true,
+          "resources_used_total": 48,
+          "distance_travelled_total": 88.05382386916239
+        },
+        {
+          "seed": 10,
+          "burned_area_cells": 711,
+          "containment_step": 64,
+          "containment_step_effective": 64,
+          "contained": true,
+          "resources_used_total": 432,
+          "distance_travelled_total": 238.13708498984758
+        },
+        {
+          "seed": 11,
+          "burned_area_cells": 764,
+          "containment_step": 62,
+          "containment_step_effective": 62,
+          "contained": true,
+          "resources_used_total": 310,
+          "distance_travelled_total": 277.1076477383247
+        },
+        {
+          "seed": 12,
+          "burned_area_cells": 537,
+          "containment_step": 53,
+          "containment_step_effective": 53,
+          "contained": true,
+          "resources_used_total": 294,
+          "distance_travelled_total": 252.27922061357856
+        },
+        {
+          "seed": 13,
+          "burned_area_cells": 426,
+          "containment_step": 44,
+          "containment_step_effective": 44,
+          "contained": true,
+          "resources_used_total": 291,
+          "distance_travelled_total": 145.95331880577405
+        },
+        {
+          "seed": 14,
+          "burned_area_cells": 240,
+          "containment_step": 52,
+          "containment_step_effective": 52,
+          "contained": true,
+          "resources_used_total": 303,
+          "distance_travelled_total": 219.10764773832477
+        },
+        {
+          "seed": 15,
+          "burned_area_cells": 385,
+          "containment_step": 53,
+          "containment_step_effective": 53,
+          "contained": true,
+          "resources_used_total": 278,
+          "distance_travelled_total": 252.76450198781714
+        },
+        {
+          "seed": 16,
+          "burned_area_cells": 358,
+          "containment_step": 63,
+          "containment_step_effective": 63,
+          "contained": true,
+          "resources_used_total": 383,
+          "distance_travelled_total": 259.0071426749364
+        },
+        {
+          "seed": 17,
+          "burned_area_cells": 796,
+          "containment_step": 63,
+          "containment_step_effective": 63,
+          "contained": true,
+          "resources_used_total": 412,
+          "distance_travelled_total": 228.76450198781708
+        },
+        {
+          "seed": 18,
+          "burned_area_cells": 289,
+          "containment_step": 54,
+          "containment_step_effective": 54,
+          "contained": true,
+          "resources_used_total": 335,
+          "distance_travelled_total": 224.58073580374355
+        },
+        {
+          "seed": 19,
+          "burned_area_cells": 476,
+          "containment_step": 65,
+          "containment_step_effective": 65,
+          "contained": true,
+          "resources_used_total": 358,
+          "distance_travelled_total": 292.3919189857866
+        },
+        {
+          "seed": 20,
+          "burned_area_cells": 291,
+          "containment_step": 58,
+          "containment_step_effective": 58,
+          "contained": true,
+          "resources_used_total": 273,
+          "distance_travelled_total": 263.00714267493635
+        },
+        {
+          "seed": 21,
+          "burned_area_cells": 126,
+          "containment_step": 42,
+          "containment_step_effective": 42,
+          "contained": true,
+          "resources_used_total": 301,
+          "distance_travelled_total": 139.8528137423857
+        },
+        {
+          "seed": 22,
+          "burned_area_cells": 539,
+          "containment_step": 49,
+          "containment_step_effective": 49,
+          "contained": true,
+          "resources_used_total": 298,
+          "distance_travelled_total": 217.79393923934
+        },
+        {
+          "seed": 23,
+          "burned_area_cells": 913,
+          "containment_step": 56,
+          "containment_step_effective": 56,
+          "contained": true,
+          "resources_used_total": 336,
+          "distance_travelled_total": 222.9655121145938
+        },
+        {
+          "seed": 24,
+          "burned_area_cells": 162,
+          "containment_step": 38,
+          "containment_step_effective": 38,
+          "contained": true,
+          "resources_used_total": 262,
+          "distance_travelled_total": 150.43860018001263
+        },
+        {
+          "seed": 25,
+          "burned_area_cells": 337,
+          "containment_step": 44,
+          "containment_step_effective": 44,
+          "contained": true,
+          "resources_used_total": 266,
+          "distance_travelled_total": 186.16652224137044
+        },
+        {
+          "seed": 26,
+          "burned_area_cells": 904,
+          "containment_step": 57,
+          "containment_step_effective": 57,
+          "contained": true,
+          "resources_used_total": 319,
+          "distance_travelled_total": 265.35028842544403
+        },
+        {
+          "seed": 27,
+          "burned_area_cells": 475,
+          "containment_step": 64,
+          "containment_step_effective": 64,
+          "contained": true,
+          "resources_used_total": 423,
+          "distance_travelled_total": 246.45079348883235
+        },
+        {
+          "seed": 28,
+          "burned_area_cells": 122,
+          "containment_step": 37,
+          "containment_step_effective": 37,
+          "contained": true,
+          "resources_used_total": 226,
+          "distance_travelled_total": 143.6812408671319
+        },
+        {
+          "seed": 29,
+          "burned_area_cells": 444,
+          "containment_step": 53,
+          "containment_step_effective": 53,
+          "contained": true,
+          "resources_used_total": 286,
+          "distance_travelled_total": 259.492424049175
+        }
+      ],
+      "summary": {
+        "burned_area_cells": {
+          "mean": 496.8666666666667,
+          "std": 255.89160899794186
+        },
+        "containment_step": {
+          "mean": 53.9,
+          "std": 12.042563403749774
+        },
+        "resources_used_total": {
+          "mean": 319.46666666666664,
+          "std": 70.85230334215599
+        },
+        "distance_travelled_total": {
+          "mean": 232.86893201807518,
+          "std": 69.41157282153388
+        },
+        "pct_not_contained": 0.0,
+        "n": 30
+      }
+    }
+  },
+  "scenario": "windy_shift"
+}

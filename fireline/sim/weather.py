@@ -1,0 +1,53 @@
+"""Time-varying weather (offline, config driven)."""
+
+from __future__ import annotations
+
+import math
+
+
+def weather_at(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
+    """Return weather at simulation step ``t``.
+
+    Wind direction is the direction the wind blows FROM (meteorological,
+    0 = north, 90 = east). It is ``wind_dir_base_deg``, overridden by the
+    last entry in ``wind_shifts`` whose ``t_step <= t``. A shift can also
+    set ``new_speed``. Optional gust noise (``weather.gust_std``) is drawn
+    from ``rng`` when given.
+
+    ``moisture_scale`` follows a daily cycle: 1.0 at the daily mean, lower
+    (drier) in the afternoon near 15:00, amplitude
+    ``weather.moisture_daily_amplitude``. One day is 1440 / time_step_minutes
+    steps.
+
+    Args:
+        t: Simulation step number.
+        cfg: Config dict.
+        rng: Optional numpy Generator for gust noise.
+
+    Returns:
+        (wind_speed_m_per_s, wind_dir_deg, moisture_scale)
+    """
+    w = cfg.get("weather", {}) or {}
+    speed = float(w.get("wind_speed_base", 0.0))
+    direction = float(w.get("wind_dir_base_deg", 0.0))
+
+    if w.get("wind_shifts_enabled", True):
+        for shift in w.get("wind_shifts", []) or []:
+            if t >= int(shift["t_step"]):
+                direction = float(shift["new_dir_deg"])
+                if shift.get("new_speed") is not None:
+                    speed = float(shift["new_speed"])
+
+    gust_std = float(w.get("gust_std", 0.0))
+    if gust_std > 0.0 and rng is not None:
+        speed = max(0.0, speed + float(rng.normal(0.0, gust_std)))
+
+    step_min = float(cfg.get("time_step_minutes", 10) or 10)
+    steps_per_day = max(1.0, 1440.0 / step_min)
+    amplitude = float(w.get("moisture_daily_amplitude", 0.0))
+    afternoon_step = steps_per_day * (15.0 / 24.0)
+    moisture_scale = 1.0 - amplitude * math.cos(
+        2.0 * math.pi * (t - afternoon_step) / steps_per_day
+    )
+
+    return speed, direction, float(moisture_scale)

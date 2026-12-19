@@ -1,0 +1,97 @@
+"""Load the simulation config from a YAML file."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+import yaml
+
+
+def load_config(path: str | Path = "config.yaml") -> dict:
+    """Read ``path`` and return the config as a dict.
+
+    Fuel table keys are converted to ``int`` so code can index by fuel class.
+    Missing optional sections get empty defaults, so a minimal config still
+    runs. ``risk_alpha`` and the old name ``risk_weight_alpha`` are kept as
+    aliases.
+    """
+    with open(path, "r", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f) or {}
+
+    if not isinstance(cfg, dict):
+        raise ValueError(f"Config at {path} must be a mapping.")
+
+    cfg.setdefault("grid_size", 64)
+    cfg.setdefault("cell_size_m", 100)
+    cfg.setdefault("time_step_minutes", 10)
+    cfg.setdefault("max_steps", 144)
+    cfg.setdefault("ignition", [])
+    cfg.setdefault("layers", {}) or {}
+    cfg.setdefault("rng_default_seed", 0)
+    cfg.setdefault("moisture_base", 0.35)
+    cfg.setdefault("scenarios", {})
+    cfg.setdefault("weather", {})
+    cfg.setdefault("spread", {})
+    cfg.setdefault("units", [])
+    cfg.setdefault("actions", {})
+    cfg.setdefault("layers_refresh", {})
+
+    fuel = cfg.get("fuel_table", {})
+    cfg["fuel_table"] = {int(k): dict(v) for k, v in fuel.items()}
+
+    spread = cfg["spread"]
+    if "risk_alpha" not in spread and "risk_weight_alpha" in spread:
+        spread["risk_alpha"] = spread["risk_weight_alpha"]
+    spread.setdefault("risk_alpha", 0.0)
+    spread.setdefault("risk_weight_alpha", spread["risk_alpha"])
+    spread.setdefault("prior_beta", 0.0)
+
+    actions = cfg["actions"]
+    actions.setdefault("suppress_radius", 1.5)
+    actions.setdefault("firebreak_length", 9)
+    actions.setdefault("firebreak_cooldown_extra", 0)
+
+    refresh = cfg["layers_refresh"]
+    refresh.setdefault("enabled", False)
+    refresh.setdefault("moisture_change_threshold", 0.05)
+    refresh.setdefault("wind_change_threshold_deg", 20)
+
+    cfg["weather"].setdefault("wind_shifts_enabled", True)
+
+    return cfg
+
+
+def apply_scenario(cfg: dict, name: str | None = None) -> dict:
+    """Return a deep copy of ``cfg`` with scenario ``name`` overrides applied.
+
+    ``name=None`` returns a plain deep copy of ``cfg``. Scenario overrides:
+    ``ignition``, ``wind_dir_base_deg``, ``wind_speed_base``,
+    ``wind_shifts``, optional ``wind_shifts_enabled``, ``moisture`` and
+    ``num_units`` (use only the first N units from ``cfg["units"]``).
+    """
+    out = copy.deepcopy(cfg)
+    if name is None:
+        return out
+    scenarios = cfg.get("scenarios", {}) or {}
+    if name not in scenarios:
+        raise KeyError(f"Unknown scenario {name!r}; known: {sorted(scenarios)}")
+    sc = scenarios[name] or {}
+
+    if "ignition" in sc:
+        out["ignition"] = [[int(r), int(c)] for r, c in sc["ignition"]]
+    weather = out.setdefault("weather", {})
+    for key in (
+        "wind_dir_base_deg",
+        "wind_speed_base",
+        "wind_shifts",
+        "wind_shifts_enabled",
+    ):
+        if key in sc:
+            weather[key] = copy.deepcopy(sc[key])
+    if "moisture" in sc:
+        out["moisture_base"] = float(sc["moisture"])
+    if "num_units" in sc:
+        count = max(0, int(sc["num_units"]))
+        out["units"] = copy.deepcopy((out.get("units") or [])[:count])
+    return out

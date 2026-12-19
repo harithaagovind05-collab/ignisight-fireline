@@ -1,0 +1,625 @@
+{
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
+  ],
+  "strategies": {
+    "NoOp": {
+      "per_seed": [
+        {
+          "seed": 0,
+          "burned_area_cells": 832,
+          "containment_step": 38,
+          "containment_step_effective": 38,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 1,
+          "burned_area_cells": 1679,
+          "containment_step": 50,
+          "containment_step_effective": 50,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 2,
+          "burned_area_cells": 1107,
+          "containment_step": 47,
+          "containment_step_effective": 47,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 3,
+          "burned_area_cells": 927,
+          "containment_step": 43,
+          "containment_step_effective": 43,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 4,
+          "burned_area_cells": 1147,
+          "containment_step": 44,
+          "containment_step_effective": 44,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 5,
+          "burned_area_cells": 1634,
+          "containment_step": 47,
+          "containment_step_effective": 47,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 6,
+          "burned_area_cells": 1697,
+          "containment_step": 65,
+          "containment_step_effective": 65,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 7,
+          "burned_area_cells": 1186,
+          "containment_step": 45,
+          "containment_step_effective": 45,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 8,
+          "burned_area_cells": 1326,
+          "containment_step": 45,
+          "containment_step_effective": 45,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 9,
+          "burned_area_cells": 1582,
+          "containment_step": 56,
+          "containment_step_effective": 56,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 10,
+          "burned_area_cells": 1312,
+          "containment_step": 45,
+          "containment_step_effective": 45,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 11,
+          "burned_area_cells": 1362,
+          "containment_step": 51,
+          "containment_step_effective": 51,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 12,
+          "burned_area_cells": 1139,
+          "containment_step": 46,
+          "containment_step_effective": 46,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 13,
+          "burned_area_cells": 1283,
+          "containment_step": 58,
+          "containment_step_effective": 58,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 14,
+          "burned_area_cells": 1238,
+          "containment_step": 60,
+          "containment_step_effective": 60,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 15,
+          "burned_area_cells": 967,
+          "containment_step": 42,
+          "containment_step_effective": 42,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 16,
+          "burned_area_cells": 1146,
+          "containment_step": 54,
+          "containment_step_effective": 54,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 17,
+          "burned_area_cells": 1433,
+          "containment_step": 49,
+          "containment_step_effective": 49,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 18,
+          "burned_area_cells": 883,
+          "containment_step": 46,
+          "containment_step_effective": 46,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 19,
+          "burned_area_cells": 1343,
+          "containment_step": 57,
+          "containment_step_effective": 57,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 20,
+          "burned_area_cells": 824,
+          "containment_step": 37,
+          "containment_step_effective": 37,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 21,
+          "burned_area_cells": 1253,
+          "containment_step": 53,
+          "containment_step_effective": 53,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 22,
+          "burned_area_cells": 1096,
+          "containment_step": 47,
+          "containment_step_effective": 47,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 23,
+          "burned_area_cells": 1515,
+          "containment_step": 53,
+          "containment_step_effective": 53,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 24,
+          "burned_area_cells": 772,
+          "containment_step": 34,
+          "containment_step_effective": 34,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 25,
+          "burned_area_cells": 1397,
+          "containment_step": 54,
+          "containment_step_effective": 54,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 26,
+          "burned_area_cells": 1367,
+          "containment_step": 44,
+          "containment_step_effective": 44,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 27,
+          "burned_area_cells": 1555,
+          "containment_step": 57,
+          "containment_step_effective": 57,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 28,
+          "burned_area_cells": 1377,
+          "containment_step": 61,
+          "containment_step_effective": 61,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        },
+        {
+          "seed": 29,
+          "burned_area_cells": 1600,
+          "containment_step": 52,
+          "containment_step_effective": 52,
+          "contained": true,
+          "resources_used_total": 0,
+          "distance_travelled_total": 0.0
+        }
+      ],
+      "summary": {
+        "burned_area_cells": {
+          "mean": 1265.9666666666667,
+          "std": 259.640839537149
+        },
+        "containment_step": {
+          "mean": 49.333333333333336,
+          "std": 7.244921593011818
+        },
+        "resources_used_total": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "distance_travelled_total": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "pct_not_contained": 0.0,
+        "n": 30
+      }
+    },
+    "NearestBurning": {
+      "per_seed": [
+        {
+          "seed": 0,
+          "burned_area_cells": 599,
+          "containment_step": 39,
+          "containment_step_effective": 39,
+          "contained": true,
+          "resources_used_total": 233,
+          "distance_travelled_total": 165.71067811865476
+        },
+        {
+          "seed": 1,
+          "burned_area_cells": 1335,
+          "containment_step": 50,
+          "containment_step_effective": 50,
+          "contained": true,
+          "resources_used_total": 344,
+          "distance_travelled_total": 191.68124086713192
+        },
+        {
+          "seed": 2,
+          "burned_area_cells": 752,
+          "containment_step": 48,
+          "containment_step_effective": 48,
+          "contained": true,
+          "resources_used_total": 355,
+          "distance_travelled_total": 160.5685424949238
+        },
+        {
+          "seed": 3,
+          "burned_area_cells": 666,
+          "containment_step": 43,
+          "containment_step_effective": 43,
+          "contained": true,
+          "resources_used_total": 261,
+          "distance_travelled_total": 206.12489168102786
+        },
+        {
+          "seed": 4,
+          "burned_area_cells": 866,
+          "containment_step": 46,
+          "containment_step_effective": 46,
+          "contained": true,
+          "resources_used_total": 281,
+          "distance_travelled_total": 198.3380951166243
+        },
+        {
+          "seed": 5,
+          "burned_area_cells": 1322,
+          "containment_step": 47,
+          "containment_step_effective": 47,
+          "contained": true,
+          "resources_used_total": 311,
+          "distance_travelled_total": 175.36753236814715
+        },
+        {
+          "seed": 6,
+          "burned_area_cells": 1328,
+          "containment_step": 64,
+          "containment_step_effective": 64,
+          "contained": true,
+          "resources_used_total": 369,
+          "distance_travelled_total": 341.1787155501902
+        },
+        {
+          "seed": 7,
+          "burned_area_cells": 909,
+          "containment_step": 45,
+          "containment_step_effective": 45,
+          "contained": true,
+          "resources_used_total": 276,
+          "distance_travelled_total": 191.4680374315355
+        },
+        {
+          "seed": 8,
+          "burned_area_cells": 1022,
+          "containment_step": 48,
+          "containment_step_effective": 48,
+          "contained": true,
+          "resources_used_total": 302,
+          "distance_travelled_total": 191.99494936611666
+        },
+        {
+          "seed": 9,
+          "burned_area_cells": 1215,
+          "containment_step": 56,
+          "containment_step_effective": 56,
+          "contained": true,
+          "resources_used_total": 366,
+          "distance_travelled_total": 239.06601717798213
+        },
+        {
+          "seed": 10,
+          "burned_area_cells": 1029,
+          "containment_step": 45,
+          "containment_step_effective": 45,
+          "contained": true,
+          "resources_used_total": 283,
+          "distance_travelled_total": 156.8111831820431
+        },
+        {
+          "seed": 11,
+          "burned_area_cells": 1025,
+          "containment_step": 51,
+          "containment_step_effective": 51,
+          "contained": true,
+          "resources_used_total": 336,
+          "distance_travelled_total": 202.2670273047588
+        },
+        {
+          "seed": 12,
+          "burned_area_cells": 852,
+          "containment_step": 49,
+          "containment_step_effective": 49,
+          "contained": true,
+          "resources_used_total": 287,
+          "distance_travelled_total": 269.37972567696687
+        },
+        {
+          "seed": 13,
+          "burned_area_cells": 935,
+          "containment_step": 58,
+          "containment_step_effective": 58,
+          "contained": true,
+          "resources_used_total": 348,
+          "distance_travelled_total": 293.4213562373095
+        },
+        {
+          "seed": 14,
+          "burned_area_cells": 920,
+          "containment_step": 60,
+          "containment_step_effective": 60,
+          "contained": true,
+          "resources_used_total": 314,
+          "distance_travelled_total": 322.6345596729059
+        },
+        {
+          "seed": 15,
+          "burned_area_cells": 702,
+          "containment_step": 42,
+          "containment_step_effective": 42,
+          "contained": true,
+          "resources_used_total": 262,
+          "distance_travelled_total": 195.99494936611666
+        },
+        {
+          "seed": 16,
+          "burned_area_cells": 834,
+          "containment_step": 53,
+          "containment_step_effective": 53,
+          "contained": true,
+          "resources_used_total": 312,
+          "distance_travelled_total": 281.17871555019025
+        },
+        {
+          "seed": 17,
+          "burned_area_cells": 1095,
+          "containment_step": 49,
+          "containment_step_effective": 49,
+          "contained": true,
+          "resources_used_total": 336,
+          "distance_travelled_total": 172.95331880577405
+        },
+        {
+          "seed": 18,
+          "burned_area_cells": 602,
+          "containment_step": 44,
+          "containment_step_effective": 44,
+          "contained": true,
+          "resources_used_total": 281,
+          "distance_travelled_total": 179.0538238691624
+        },
+        {
+          "seed": 19,
+          "burned_area_cells": 995,
+          "containment_step": 57,
+          "containment_step_effective": 57,
+          "contained": true,
+          "resources_used_total": 348,
+          "distance_travelled_total": 255.89444430272832
+        },
+        {
+          "seed": 20,
+          "burned_area_cells": 570,
+          "containment_step": 38,
+          "containment_step_effective": 38,
+          "contained": true,
+          "resources_used_total": 254,
+          "distance_travelled_total": 147.29646455628168
+        },
+        {
+          "seed": 21,
+          "burned_area_cells": 912,
+          "containment_step": 57,
+          "containment_step_effective": 57,
+          "contained": true,
+          "resources_used_total": 341,
+          "distance_travelled_total": 291.1198410471445
+        },
+        {
+          "seed": 22,
+          "burned_area_cells": 790,
+          "containment_step": 47,
+          "containment_step_effective": 47,
+          "contained": true,
+          "resources_used_total": 306,
+          "distance_travelled_total": 193.19595949289334
+        },
+        {
+          "seed": 23,
+          "burned_area_cells": 1178,
+          "containment_step": 53,
+          "containment_step_effective": 53,
+          "contained": true,
+          "resources_used_total": 337,
+          "distance_travelled_total": 225.58073580374355
+        },
+        {
+          "seed": 24,
+          "burned_area_cells": 531,
+          "containment_step": 34,
+          "containment_step_effective": 34,
+          "contained": true,
+          "resources_used_total": 240,
+          "distance_travelled_total": 142.12489168102786
+        },
+        {
+          "seed": 25,
+          "burned_area_cells": 1030,
+          "containment_step": 55,
+          "containment_step_effective": 55,
+          "contained": true,
+          "resources_used_total": 364,
+          "distance_travelled_total": 240.71067811865476
+        },
+        {
+          "seed": 26,
+          "burned_area_cells": 1076,
+          "containment_step": 44,
+          "containment_step_effective": 44,
+          "contained": true,
+          "resources_used_total": 291,
+          "distance_travelled_total": 160.15432893255073
+        },
+        {
+          "seed": 27,
+          "burned_area_cells": 1182,
+          "containment_step": 56,
+          "containment_step_effective": 56,
+          "contained": true,
+          "resources_used_total": 372,
+          "distance_travelled_total": 191.95331880577402
+        },
+        {
+          "seed": 28,
+          "burned_area_cells": 993,
+          "containment_step": 61,
+          "containment_step_effective": 61,
+          "contained": true,
+          "resources_used_total": 384,
+          "distance_travelled_total": 258.79393923934
+        },
+        {
+          "seed": 29,
+          "burned_area_cells": 1195,
+          "containment_step": 60,
+          "containment_step_effective": 60,
+          "contained": true,
+          "resources_used_total": 405,
+          "distance_travelled_total": 248.30865786510142
+        }
+      ],
+      "summary": {
+        "burned_area_cells": {
+          "mean": 948.6666666666666,
+          "std": 226.2239794736378
+        },
+        "containment_step": {
+          "mean": 49.96666666666667,
+          "std": 7.291471425957559
+        },
+        "resources_used_total": {
+          "mean": 316.6333333333333,
+          "std": 44.30837643405841
+        },
+        "distance_travelled_total": {
+          "mean": 216.34422065609343,
+          "std": 52.47521130476144
+        },
+        "pct_not_contained": 0.0,
+        "n": 30
+      }
+    }
+  },
+  "scenario": "dry_multi_ignition"
+}
