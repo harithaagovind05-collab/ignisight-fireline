@@ -51,6 +51,16 @@ def _make_inputs(tmp_path):
     times = [f'2024-03-01T{h:02d}:00' for h in range(7)]
     n = len(times)
     (src / 'weather_openmeteo_2024-03-01_2024-03-07.json').write_text(json.dumps({
+        'timezone': 'GMT',
+        'utc_offset_seconds': 0,
+        'hourly_units': {
+            'time': 'iso8601',
+            'temperature_2m': '°C',
+            'relative_humidity_2m': '%',
+            'precipitation': 'mm',
+            'wind_speed_10m': 'm/s',
+            'wind_direction_10m': '°',
+        },
         'hourly': {
             'time': times,
             'temperature_2m': [30.0] * n,
@@ -177,6 +187,26 @@ def test_validate_grid_checks_shape_finiteness_and_range():
         validate_grid(np.ones((64, 64)) * 2.0, 'veg', max_value=1.0)
     with pytest.raises(ValueError, match='minimum'):
         validate_grid(np.ones((64, 64)) * -1.0, 'veg', min_value=0.0)
+
+
+def test_build_public_layers_rejects_non_ms_stored_wind_units(tmp_path):
+    config_path, out, bounds = _make_inputs(tmp_path)
+    path = tmp_path / 'supp' / 'weather_openmeteo_2024-03-01_2024-03-07.json'
+    payload = json.loads(path.read_text())
+    payload['hourly_units']['wind_speed_10m'] = 'km/h'
+    path.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match='m/s'):
+        build_public_layers(config_path)
+
+
+def test_build_public_layers_rejects_non_degree_stored_direction_units(tmp_path):
+    config_path, out, bounds = _make_inputs(tmp_path)
+    path = tmp_path / 'supp' / 'weather_openmeteo_2024-03-01_2024-03-07.json'
+    payload = json.loads(path.read_text())
+    payload['hourly_units']['wind_direction_10m'] = 'rad'
+    path.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match='degrees'):
+        build_public_layers(config_path)
 
 
 def test_wind_from_meteorological_convention():

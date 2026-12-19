@@ -298,6 +298,32 @@ def fetch_weather(config: dict, out_dir: Path, docs_path: Path) -> Path:
     if missing:
         raise FetchError(f"Weather API response is missing variables: {missing}")
 
+    # Unit and time checks: the model expects wind speed in m/s, wind direction
+    # in degrees and UTC timestamps. We request wind_speed_unit=ms above; this
+    # check makes sure a wrong unit can never be cached silently.
+    hourly_units = payload.get('hourly_units')
+    if not isinstance(hourly_units, dict):
+        raise FetchError("Weather API response has no 'hourly_units' block; cannot verify wind units")
+    wind_unit = hourly_units.get('wind_speed_10m')
+    if wind_unit != 'm/s':
+        raise FetchError(
+            f"Weather API returned wind speed in {wind_unit!r}; expected 'm/s' "
+            "(request must set wind_speed_unit=ms)"
+        )
+    wind_dir_unit = hourly_units.get('wind_direction_10m')
+    if wind_dir_unit not in ('°', 'deg', 'degrees'):
+        raise FetchError(
+            f"Weather API returned wind direction in {wind_dir_unit!r}; expected degrees"
+        )
+    tz = payload.get('timezone')
+    utc_offset = payload.get('utc_offset_seconds')
+    if (tz is not None and str(tz).upper() not in ('UTC', 'GMT')) or (
+            utc_offset is not None and int(utc_offset) != 0):
+        raise FetchError(
+            f"Weather API response is not in UTC (timezone={tz!r}, "
+            f"utc_offset_seconds={utc_offset!r}); request must set timezone=UTC"
+        )
+
     payload['_meta'] = {
         'source': 'Open-Meteo Historical Weather API',
         'url': url,

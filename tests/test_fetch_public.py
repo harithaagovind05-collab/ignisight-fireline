@@ -42,9 +42,22 @@ def _public_cfg(tmp_path, **overrides):
     return {'public_data': cfg}
 
 
-def _weather_payload():
+def _weather_payload(units=None, timezone='GMT', utc_offset_seconds=0):
     times = ['2024-03-01T00:00', '2024-03-01T01:00', '2024-03-01T02:00']
+    hourly_units = {
+        'time': 'iso8601',
+        'temperature_2m': '°C',
+        'relative_humidity_2m': '%',
+        'precipitation': 'mm',
+        'wind_speed_10m': 'm/s',
+        'wind_direction_10m': '°',
+    }
+    if units:
+        hourly_units.update(units)
     return {
+        'timezone': timezone,
+        'utc_offset_seconds': utc_offset_seconds,
+        'hourly_units': hourly_units,
         'hourly': {
             'time': times,
             'temperature_2m': [25.0, 26.0, 27.0],
@@ -52,7 +65,7 @@ def _weather_payload():
             'precipitation': [0.0, 1.0, 0.0],
             'wind_speed_10m': [5.0, 6.0, 7.0],
             'wind_direction_10m': [90.0, 100.0, 110.0],
-        }
+        },
     }
 
 
@@ -153,6 +166,40 @@ def test_fetch_weather_saves_file_logs_row_and_caches(tmp_path, monkeypatch):
     assert path3.exists()
     assert len(calls) == 2
     assert calls[1]['params']['end_date'] == '2024-03-03'
+
+
+def test_fetch_weather_rejects_wrong_wind_speed_or_direction_units(tmp_path, monkeypatch):
+    out_dir = tmp_path / 'supp'
+    docs = tmp_path / 'data_sources.md'
+
+    cases = [
+        ({'wind_speed_10m': 'km/h'}, {}, 'm/s'),
+        ({'wind_direction_10m': 'rad'}, {}, 'degrees'),
+        ({}, {'timezone': 'Asia/Kolkata', 'utc_offset_seconds': 19800}, 'UTC'),
+    ]
+    for units, kwargs, expected in cases:
+        cfg = _public_cfg(tmp_path)
+        payload = _weather_payload(units=units, **kwargs)
+        monkeypatch.setattr(fp.requests, 'get',
+                            lambda *a, **k: FakeResponse(payload))
+        with pytest.raises(fp.FetchError, match=expected):
+            fp.fetch_weather(cfg, out_dir, docs)
+        # A bad response must not be cached
+        assert list(out_dir.glob('weather_openmeteo_*.json')) == []
+
+
+def test_fetch_weather_stores_valid_units_and_utc(tmp_path, monkeypatch):
+    cfg = _public_cfg(tmp_path)
+    out_dir = Path(cfg['public_data']['output_dir'])
+    docs = Path(cfg['public_data']['docs_path'])
+    monkeypatch.setattr(fp.requests, 'get',
+                        lambda *a, **k: FakeResponse(_weather_payload()))
+    path = fp.fetch_weather(cfg, out_dir, docs)
+    saved = json.loads(path.read_text())
+    assert saved['hourly_units']['wind_speed_10m'] == 'm/s'
+    assert saved['hourly_units']['wind_direction_10m'] == '°'
+    assert saved['utc_offset_seconds'] == 0
+    assert saved['timezone'] in ('UTC', 'GMT')
 
 
 def test_weather_cache_filename_includes_date_range():

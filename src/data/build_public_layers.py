@@ -131,6 +131,21 @@ def _load_weather_series(source_dir: Path, config: dict) -> dict:
     if missing:
         raise ValueError(f"Weather file is missing hourly variables {missing}: {path}")
 
+    # Stored units check: wind speed must be m/s and wind direction degrees.
+    units = payload.get('hourly_units')
+    if not isinstance(units, dict):
+        raise ValueError(f"Weather file has no 'hourly_units' block: {path}")
+    if units.get('wind_speed_10m') != 'm/s':
+        raise ValueError(
+            f"Weather file wind_speed_10m unit is {units.get('wind_speed_10m')!r}; "
+            f"expected 'm/s': {path}"
+        )
+    if units.get('wind_direction_10m') not in ('°', 'deg', 'degrees'):
+        raise ValueError(
+            f"Weather file wind_direction_10m unit is {units.get('wind_direction_10m')!r}; "
+            f"expected degrees: {path}"
+        )
+
     step = int(cfg.get('weather_step_minutes', 10))
     times = hourly['time']
     temperature = np.asarray(hourly['temperature_2m'], dtype=float)
