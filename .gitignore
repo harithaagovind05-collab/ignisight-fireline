@@ -21,6 +21,9 @@ data/*
 !data/*/
 !data/*/*.json
 !data/*/*/*.json
+# Public supplementary downloads and built public layers stay local
+data/supplementary/
+data/processed/public/
 *.csv
 *.parquet
 *.feather
