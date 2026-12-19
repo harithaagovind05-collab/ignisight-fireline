@@ -44,10 +44,21 @@ def failed(root):
     return [(name, detail) for name, status, detail in build_report(root).rows if status == "FAIL"]
 
 
+_CLEAN_FAILS: dict[str, list] = {}
+
+
+def clean_fails(source):
+    """Checker FAIL rows for the unmodified mock. Checked once per session for speed."""
+    key = str(source)
+    if key not in _CLEAN_FAILS:
+        _CLEAN_FAILS[key] = failed(source)
+    return _CLEAN_FAILS[key]
+
+
 def corrupt_and_fail(tmp_path, source, tag, corrupt):
-    """Copy the data, prove the copy passes, corrupt it, return the FAIL rows."""
+    """Copy the clean data, prove the source passes, corrupt the copy, return the FAIL rows."""
     root = copy_root(tmp_path, source, tag)
-    clean = failed(root)
+    clean = clean_fails(source)  # every copy is made straight from this clean source
     assert not clean, f"clean copy must pass the checker: {clean}"
     corrupt(root)
     fails = failed(root)

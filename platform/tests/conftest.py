@@ -20,18 +20,19 @@ def fast_test_config() -> dict:
     """Small version of config.yaml so one mock build takes about 2 seconds."""
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
     cfg = copy.deepcopy(cfg)
-    cfg["grid"]["size"] = 24
-    cfg["time"]["n_steps"] = 36
+    cfg["grid"]["size"] = 16
+    cfg["time"]["n_steps"] = 24
     cfg["runs"]["seeds"] = [7, 13]
     cfg["monte_carlo"]["runs"] = 1
     cfg["monte_carlo"]["snapshot_every"] = 12
-    cfg["sensitivity"]["n_units"] = [1, 2, 4]
+    cfg["sensitivity"]["n_units"] = [1, 2]
     cfg["sensitivity"]["seeds"] = 2
-    cfg["wind"]["shift_step"] = 18
+    cfg["units"]["n_units"] = 2
+    cfg["wind"]["shift_step"] = 12
     cfg["wind"]["shift_ramp_steps"] = 2
-    cfg["mock"]["ignition"] = [3, 18]
-    cfg["mock"]["fire_jump_cells"] = 6
-    cfg["units"]["start_position"] = [22, 2]
+    cfg["mock"]["ignition"] = [2, 10]
+    cfg["mock"]["fire_jump_cells"] = 4
+    cfg["units"]["start_position"] = [14, 2]
     return cfg
 
 

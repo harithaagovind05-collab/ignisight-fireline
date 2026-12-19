@@ -60,6 +60,20 @@ owners:
   - match: "results/"
     owner: "Simulation engineer"
 
+# File locations used by the dashboard (relative to the project root).
+paths:
+  processed: "data/processed"
+  results: "results"
+
+# Simulation player settings (Phase 2 dashboard).
+player:
+  trail_steps: 8              # past steps drawn in a unit path
+  wind_arrow_frac: 0.16       # wind arrow length as a share of the grid side
+  risk_opacity_default: 0.35  # default opacity of the risk overlay
+  speed_delays_ms: {slow: 900, normal: 500, fast: 200}  # play delay per step
+  grid_height_px: 600         # height of one grid chart
+  timeline_height_px: 70      # height of the replan mini timeline
+
 # Numbers below are used by the mock generator only (Phase 1).
 mock:
   base_spread_rate: 0.10         # base chance per step that fire spreads to one neighbour
