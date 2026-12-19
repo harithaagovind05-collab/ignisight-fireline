@@ -52,6 +52,9 @@ data/*
 
 # Model weights / checkpoints
 models/*
+!models/risk_map.npy
+!models/vulnerability_map.npy
+!models/spread_prior.npy
 !models/.gitkeep
 *.pt
 *.pth
