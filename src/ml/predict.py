@@ -1,4 +1,5 @@
 """Prediction module for wildfire risk model."""
+import json
 import numpy as np
 import pandas as pd
 import joblib
@@ -15,9 +16,28 @@ def load_config(config_path: str = "config.yaml") -> dict:
         return yaml.safe_load(f)
 
 
+def resolve_model_name(config: dict, model_name: Optional[str] = None) -> str:
+    """Pick the model to use: explicit arg, config, or best from training results."""
+    if model_name:
+        return model_name
+    configured = config.get('prediction', {}).get('model_name')
+    if configured:
+        return configured
+    results_file = Path("docs/training_results.json")
+    if results_file.exists():
+        with open(results_file) as f:
+            test_results = json.load(f).get('test_results', {})
+        if test_results:
+            return max(test_results, key=lambda k: test_results[k]['roc_auc'])
+    return 'random_forest'
+
+
 def load_model(model_name: str, model_path: str = "models/") -> Any:
-    """Load a trained model from disk."""
+    """Load a trained model from disk. Prefer the calibrated version if it exists."""
+    calibrated_path = Path(model_path) / f"{model_name}_calibrated.joblib"
     filepath = Path(model_path) / f"{model_name}.joblib"
+    if calibrated_path.exists():
+        return joblib.load(calibrated_path)
     if not filepath.exists():
         raise FileNotFoundError(f"Model not found: {filepath}")
     return joblib.load(filepath)
@@ -143,16 +163,33 @@ def engineer_grid_features(grid_df: pd.DataFrame, config_path: str = "config.yam
     return df
 
 
+def _get_expected_features(model: Any) -> Optional[list]:
+    """Get the feature names a model was trained with, if available."""
+    if hasattr(model, 'feature_names_in_'):
+        return list(model.feature_names_in_)
+    if hasattr(model, 'calibrated_classifiers_') and model.calibrated_classifiers_:
+        inner = model.calibrated_classifiers_[0].estimator
+        return _get_expected_features(inner)
+    if hasattr(model, 'get_booster'):
+        names = model.get_booster().feature_names
+        if names:
+            return list(names)
+    return None
+
+
 def predict_risk(grid_features: pd.DataFrame,
-                 model_name: str = "xgboost",
+                 model_name: Optional[str] = None,
                  model_path: str = "models/",
                  config_path: str = "config.yaml") -> np.ndarray:
     """
     Predict fire risk for a grid of features.
 
+    Uses the calibrated model if one was saved, otherwise the plain model.
+
     Args:
         grid_features: DataFrame with engineered features for prediction grid
-        model_name: Name of model to use ('logistic_regression', 'random_forest', 'xgboost')
+        model_name: Name of model to use ('logistic_regression', 'random_forest', 'xgboost').
+            If None, resolve from config or training results.
         model_path: Path to saved models
         config_path: Path to config file
 
@@ -161,29 +198,25 @@ def predict_risk(grid_features: pd.DataFrame,
     """
     config = load_config(config_path)
     grid_size = config.get('prediction', {}).get('grid_size', 64)
+    model_name = resolve_model_name(config, model_name)
 
-    # Load model and scaler
+    # Load model (calibrated variant preferred)
     model = load_model(model_name, model_path)
-    scaler = load_scaler(model_path)
+    is_calibrated = hasattr(model, 'calibrated_classifiers_')
 
     # Prepare features (same as training)
     from src.ml.features import prepare_features_for_training
     X, _ = prepare_features_for_training(grid_features)
 
     # Ensure feature order matches training (critical for XGBoost)
-    # Get expected feature names from model
-    if hasattr(model, 'feature_names_in_'):
-        expected_features = list(model.feature_names_in_)
-        # Reorder columns to match
+    expected_features = _get_expected_features(model)
+    if expected_features is not None:
         X = X[expected_features]
-    elif hasattr(model, 'get_booster'):
-        # XGBoost specific
-        expected_features = model.get_booster().feature_names
-        if expected_features:
-            X = X[expected_features]
 
-    # Scale features for logistic regression
-    if model_name == 'logistic_regression':
+    # Scale features for the plain logistic regression model.
+    # The calibrated logistic model already contains its own scaler.
+    if model_name == 'logistic_regression' and not is_calibrated:
+        scaler = load_scaler(model_path)
         X_scaled = scaler.transform(X)
         probs = model.predict_proba(X_scaled)[:, 1]
     else:
@@ -209,7 +242,7 @@ def load_risk_map(input_path: str = "models/risk_map.npy") -> np.ndarray:
     return np.load(input_path)
 
 
-def predict_from_model(model_name: str = "xgboost",
+def predict_from_model(model_name: Optional[str] = None,
                        grid_size: int = 64,
                        bounds: Tuple[float, float, float, float] = (0, 100, 0, 100),
                        model_path: str = "models/",
@@ -269,12 +302,15 @@ def main(config_path: str = "config.yaml") -> np.ndarray:
     output_path = pred_config.get('output_path', 'models/risk_map.npy')
     model_path = pred_config.get('model_path', 'models/')
 
-    # Use the best model (XGBoost by default)
-    model_name = 'xgboost'
+    # Use best model from training results (or config override)
+    model_name = resolve_model_name(config)
+    calibrated_file = Path(model_path) / f"{model_name}_calibrated.joblib"
+    model_label = f"{model_name} (calibrated)" if calibrated_file.exists() else model_name
 
     print("="*50)
     print("WILDFIRE RISK PREDICTION")
     print("="*50)
+    print(f"Model: {model_label}")
 
     risk_map = predict_from_model(
         model_name=model_name,

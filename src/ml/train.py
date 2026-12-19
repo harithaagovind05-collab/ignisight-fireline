@@ -263,24 +263,28 @@ def save_results(results: Dict, cv_results: Dict, output_path: str = "docs/train
     print(f"\nResults saved to {output_path}")
 
 
-def main(config_path: str = "config.yaml") -> Tuple[Dict, Dict, Any]:
+def main(config_path: str = "config.yaml", df: pd.DataFrame = None) -> Tuple[Dict, Dict, Any]:
     """
     Main training pipeline.
+
+    Args:
+        config_path: Path to config.yaml
+        df: Already built feature dataframe. If None, load and build features.
 
     Returns:
         Tuple of (test_results, cv_results, best_model)
     """
     config = load_config(config_path)
 
-    # Load and prepare data
-    from src.ml.clean_data import load_and_clean
     from src.ml.features import build_features, prepare_features_for_training
 
-    print("Loading and cleaning data...")
-    df = load_and_clean(config_path)
+    if df is None:
+        from src.ml.clean_data import load_and_clean
+        print("Loading and cleaning data...")
+        df = load_and_clean(config_path)
 
-    print("Building features...")
-    df = build_features(df, config_path)
+        print("Building features...")
+        df = build_features(df, config_path)
 
     print("Preparing features for training...")
     X, y = prepare_features_for_training(df)

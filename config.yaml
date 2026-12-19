@@ -49,6 +49,7 @@ models:
 leakage:
   correlation_threshold: 0.95  # flag |corr(feature, target)| above this
   auc_threshold: 0.95  # flag single-feature ROC-AUC above this
+  results_path: "docs/leakage_results.json"
 
 # Training settings
 training:
@@ -66,6 +67,10 @@ calibration:
   results_path: "docs/calibration_results.json"
   reliability_plot_path: "docs/reliability_plot.png"
   threshold_plot_path: "docs/threshold_analysis.png"
+
+# Pipeline settings
+pipeline:
+  intermediate_dir: "data/processed"  # saved cleaned/feature data for skipped steps
 
 # Prediction settings
 prediction:
