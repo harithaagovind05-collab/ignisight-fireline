@@ -122,7 +122,7 @@ def plot_public_layers(config_path: str = "config.yaml",
     else:
         print("  none")
 
-    fig, axes = plt.subplots(2, 3, figsize=(18, 11))
+    fig, axes = plt.subplots(2, 3, figsize=(18, 10), constrained_layout=True)
 
     # 1. Elevation
     ax = axes[0, 0]
@@ -133,21 +133,21 @@ def plot_public_layers(config_path: str = "config.yaml",
     # 2. Slope
     ax = axes[0, 1]
     im = ax.imshow(layers['slope'], origin='lower', extent=extent, cmap='magma')
-    ax.set_title('Slope (degrees)')
+    ax.set_title('Slope (deg)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
     # 3. Vegetation
     ax = axes[0, 2]
     im = ax.imshow(layers['vegetation'], origin='lower', extent=extent,
                    cmap='Greens', vmin=0, vmax=1)
-    ax.set_title('Vegetation density (0-1)')
+    ax.set_title('Vegetation (0-1)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
     # 4. Moisture proxy
     ax = axes[1, 0]
     im = ax.imshow(layers['moisture'], origin='lower', extent=extent,
                    cmap='Blues', vmin=0, vmax=1)
-    ax.set_title('Moisture proxy (0-1, 1 = wet)')
+    ax.set_title('Moisture (0-1)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
     # 5. Mean wind quiver plot (north up)
@@ -174,22 +174,23 @@ def plot_public_layers(config_path: str = "config.yaml",
     ax.text(box_km * 0.20, box_km * 0.08,
             f"Mean wind {speed:.2f} m/s\nfrom {from_dir:.0f}° (0=N, 90=E)\n"
             f"blowing toward {to_dir:.0f}°",
-            fontsize=9, color='#c0392b')
+            fontsize=9, color='#c0392b', zorder=5,
+            bbox=dict(facecolor='white', alpha=0.85, edgecolor='none', pad=2.0))
     ax.annotate('N', xy=(box_km * 0.92, box_km * 0.93), xytext=(box_km * 0.92, box_km * 0.80),
                 ha='center', fontsize=11, fontweight='bold',
                 arrowprops=dict(arrowstyle='-|>', color='black', lw=1.5))
     ax.set_xlim(0, box_km)
     ax.set_ylim(0, box_km)
     ax.set_aspect('equal')
-    ax.set_title('Mean wind (north up)')
+    ax.set_title('Mean wind')
     ax.set_xlabel('x / east (km)')
     ax.set_ylabel('y / north (km)')
 
     # 6. 10-minute wind speed time series
     ax = axes[1, 2]
     times = pd.to_datetime(pd.Series(weather['time']))
-    ax.plot(times, weather['wind_speed'], color='#2E86AB', lw=1.5)
-    ax.set_title('10-minute wind speed (2026-02-01 to 2026-02-07, UTC)')
+    ax.plot(times, weather['wind_speed'], color='#2E86AB', lw=1.0)
+    ax.set_title('Wind speed (UTC)')
     ax.set_xlabel('Time (UTC)')
     ax.set_ylabel('Wind speed (m/s)')
     ax.grid(alpha=0.3)
@@ -203,10 +204,9 @@ def plot_public_layers(config_path: str = "config.yaml",
         ax.set_ylabel('y / north (km)')
 
     fig.suptitle(
-        'Public data layers — Nilgiris test box (64x64 cells, 100 m each) — north up',
+        'Public layers — Nilgiris box (64x64, 100 m cells) — north up',
         fontsize=14, fontweight='bold',
     )
-    plt.tight_layout(rect=(0, 0, 1, 0.97))
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
