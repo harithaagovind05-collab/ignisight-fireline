@@ -147,5 +147,115 @@
         "WorldCover codes 50, 60, 70, 80 and 90 map to fuel class 0 (non-burnable)."
       ]
     }
+  },
+  "scenarios": {
+    "calm_baseline": {
+      "risk_map": {
+        "file": "calm_baseline/risk_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4522303342819214,
+        "source": "data/processed/public/outputs/calm_baseline/risk_map.npy",
+        "masked_non_burnable_cells": 100
+      },
+      "vulnerability_map": {
+        "file": "calm_baseline/vulnerability_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4200817942619324,
+        "source": "data/processed/public/outputs/calm_baseline/vulnerability_map.npy",
+        "masked_non_burnable_cells": 100
+      }
+    },
+    "wind_shift": {
+      "risk_map": {
+        "file": "wind_shift/risk_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4522303342819214,
+        "source": "data/processed/public/outputs/wind_shift/risk_map.npy",
+        "masked_non_burnable_cells": 100
+      },
+      "vulnerability_map": {
+        "file": "wind_shift/vulnerability_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4205816984176636,
+        "source": "data/processed/public/outputs/wind_shift/vulnerability_map.npy",
+        "masked_non_burnable_cells": 100
+      }
+    },
+    "windy_dry": {
+      "risk_map": {
+        "file": "windy_dry/risk_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4522303342819214,
+        "source": "data/processed/public/outputs/windy_dry/risk_map.npy",
+        "masked_non_burnable_cells": 100
+      },
+      "vulnerability_map": {
+        "file": "windy_dry/vulnerability_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.42118576169013977,
+        "source": "data/processed/public/outputs/windy_dry/vulnerability_map.npy",
+        "masked_non_burnable_cells": 100
+      }
+    }
   }
 }
