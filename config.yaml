@@ -170,6 +170,17 @@ spread_prior:
   time_step_minutes: 10  # prior is for one 10-minute step
   output_path: "models/spread_prior.npy"
 
+# Public outputs settings (used by src/ml/public_outputs.py)
+risk:
+  source: "heuristic"  # "heuristic" (default; not trained, no fire labels for this area) or "model"
+  heuristic:
+    slope_weight: 1.0  # slope factor = slope_weight * slope_deg / slope_reference_deg
+    slope_reference_deg: 30.0  # slope (deg) at which the fuel term doubles
+
+outputs:
+  dir: "data/processed/public/outputs"  # per-scenario static outputs
+  example_step: 0  # step saved as spread_prior_example_step.npy
+
 # Feature importance plot
 visualization:
   importance_plot_path: "docs/feature_importance.png"
