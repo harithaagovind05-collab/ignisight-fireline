@@ -56,6 +56,70 @@
       "source": "data/processed/public/moisture.npy",
       "min": 0.5919129848480225,
       "max": 0.5919129848480225
+    },
+    "fuel_class": {
+      "file": "fuel_class.npy",
+      "fireline_key": "vegetation",
+      "dtype": "int8",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "fireline fuel class id 0-4 (0 = non-burnable); mapped from ESA WorldCover 2021",
+      "source": "data/supplementary/landcover_worldcover.tif (nearest resampling to 64x64)",
+      "min": 0,
+      "max": 2,
+      "classes": {
+        "0": {
+          "name": "bare_rock",
+          "spread_factor": 0.0,
+          "burn_steps": 0,
+          "count": 318,
+          "fraction": 0.07763671875
+        },
+        "1": {
+          "name": "grass",
+          "spread_factor": 1.2,
+          "burn_steps": 18,
+          "count": 1602,
+          "fraction": 0.39111328125
+        },
+        "2": {
+          "name": "shola_forest",
+          "spread_factor": 0.8,
+          "burn_steps": 22,
+          "count": 2176,
+          "fraction": 0.53125
+        },
+        "3": {
+          "name": "eucalyptus_pine_plantation",
+          "spread_factor": 1.0,
+          "burn_steps": 20,
+          "count": 0,
+          "fraction": 0.0
+        },
+        "4": {
+          "name": "scrub",
+          "spread_factor": 0.6,
+          "burn_steps": 20,
+          "count": 0,
+          "fraction": 0.0
+        }
+      },
+      "unused_class": 3,
+      "unused_class_reason": "WorldCover has no species split, so class 3 (eucalyptus_pine_plantation) is not assigned",
+      "source_worldcover_codes": [
+        10,
+        30,
+        40,
+        50,
+        60,
+        80
+      ],
+      "notes": [
+        "Tea estates are WorldCover cropland (40) and map to fuel class 1 (grass); change public_data.fuel_class_map[40] to 3 if a plantation class is wanted.",
+        "WorldCover codes 50, 60, 70, 80 and 90 map to fuel class 0 (non-burnable)."
+      ]
     }
   }
 }

@@ -146,14 +146,104 @@ def export_static_layers(config: dict, out_dir: Path, source_row0: str = 'north'
     return arrays, meta_entries
 
 
+def load_worldcover_codes(config: dict) -> np.ndarray:
+    """Resample the cached WorldCover window to the 64x64 grid with NEAREST."""
+    from src.ml.gridding import grid_raster_to_grid
+
+    source_dir = Path(config.get('public_data', {}).get('output_dir', 'data/supplementary'))
+    path = source_dir / 'landcover_worldcover.tif'
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Missing land cover file: {path}. Run python -m src.data.fetch_public first."
+        )
+    import rasterio
+    with rasterio.open(path) as src:
+        band = src.read(1)
+        transform = src.transform
+        crs = src.crs
+    grid_size = int(config.get('prediction', {}).get('grid_size', 64))
+    bounds = get_bounds(config)
+    codes = grid_raster_to_grid(
+        band, transform, crs, bounds, grid_size, resampling='nearest', nodata=None
+    )
+    return np.rint(codes).astype(int)
+
+
+def worldcover_to_fuel_class(codes: np.ndarray,
+                             mapping: dict,
+                             default: int = 0) -> np.ndarray:
+    """Map WorldCover class codes to fireline fuel classes (int8, 0-4)."""
+    clean_map = {int(k): int(v) for k, v in mapping.items()}
+    for code, cls in clean_map.items():
+        if cls < 0 or cls > 4:
+            raise ValueError(
+                f"fuel_class_map[{code}] = {cls} is invalid; fireline fuel classes are 0-4"
+            )
+    default = int(default)
+    if default < 0 or default > 4:
+        raise ValueError(f"fuel_class_default = {default} is invalid; use 0-4")
+    codes_int = np.rint(np.asarray(codes)).astype(int)
+    out = np.full(codes_int.shape, default, dtype=np.int8)
+    for code, cls in clean_map.items():
+        out[codes_int == code] = cls
+    return out
+
+
+def compute_fuel_classes(config: dict) -> tuple:
+    """Return (fuel_class int8, fractions dict, counts dict, codes)."""
+    cfg = config.get('public_data', {})
+    mapping = cfg.get('fuel_class_map', {}) or {}
+    default = int(cfg.get('fuel_class_default', 0))
+    codes = load_worldcover_codes(config)
+    fuel = worldcover_to_fuel_class(codes, mapping, default)
+    total = fuel.size
+    counts = {int(cls): int((fuel == cls).sum()) for cls in range(5)}
+    fractions = {cls: count / total for cls, count in counts.items()}
+    return fuel, fractions, counts, codes
+
+
 def export_all(config_path: str = "config.yaml") -> dict:
-    """Export the static layers (Step 2) and write meta.json."""
+    """Export the static, fuel-class and aspect layers; write meta.json."""
     config = load_config(config_path)
     out_dir = _fireline_inputs_dir(config)
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = load_layers_meta(config)
     bounds = get_bounds(config)
     _, layer_meta = export_static_layers(config, out_dir)
+
+    # Fuel classes from the cached WorldCover window (nearest resampling)
+    fuel, fractions, counts, source_codes = compute_fuel_classes(config)
+    np.save(out_dir / 'fuel_class.npy', fuel)
+    fuel_table = load_fireline_fuel_table(config_path)
+    classes_meta = {}
+    for cls in range(5):
+        row = fuel_table.get(cls, {})
+        classes_meta[str(cls)] = {
+            'name': row.get('name', ''),
+            'spread_factor': row.get('spread_factor'),
+            'burn_steps': row.get('burn_steps'),
+            'count': counts[cls],
+            'fraction': fractions[cls],
+        }
+    layer_meta['fuel_class'] = _layer_info(
+        'fuel_class.npy', fuel,
+        'fireline fuel class id 0-4 (0 = non-burnable); mapped from ESA WorldCover 2021',
+        source='data/supplementary/landcover_worldcover.tif (nearest resampling to 64x64)',
+        fireline_key='vegetation',
+        min=int(fuel.min()), max=int(fuel.max()),
+        classes=classes_meta,
+        unused_class=3,
+        unused_class_reason=(
+            'WorldCover has no species split, so class 3 '
+            '(eucalyptus_pine_plantation) is not assigned'
+        ),
+        source_worldcover_codes=sorted(int(c) for c in np.unique(source_codes)),
+        notes=[
+            'Tea estates are WorldCover cropland (40) and map to fuel class 1 (grass); '
+            'change public_data.fuel_class_map[40] to 3 if a plantation class is wanted.',
+            'WorldCover codes 50, 60, 70, 80 and 90 map to fuel class 0 (non-burnable).',
+        ],
+    )
 
     meta_out = {
         'grid_size': int(config.get('prediction', {}).get('grid_size', 64)),
@@ -180,8 +270,15 @@ def export_all(config_path: str = "config.yaml") -> dict:
     (out_dir / 'meta.json').write_text(json.dumps(meta_out, indent=2) + '\n', encoding='utf-8')
     print(f"Exported fireline inputs to {out_dir} (row 0 = north, no flip applied)")
     for key, info in layer_meta.items():
-        print(f"  {info['file']}: {info['dtype']} {info['shape']} "
-              f"min={info['min']:.3f} max={info['max']:.3f}")
+        if key == 'fuel_class':
+            print(f"  fuel_class.npy: int8 {list(fuel.shape)}")
+            for cls in range(5):
+                entry = classes_meta[str(cls)]
+                print(f"    class {cls} ({entry['name']}): {entry['fraction'] * 100:5.1f}% "
+                      f"({entry['count']} cells)")
+        else:
+            print(f"  {info['file']}: {info['dtype']} {info['shape']} "
+                  f"min={info['min']:.3f} max={info['max']:.3f}")
     print(f"Meta saved to {out_dir / 'meta.json'}")
     return meta_out
 
