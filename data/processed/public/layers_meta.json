@@ -12,10 +12,13 @@
     "north": 11.472961474936524
   },
   "cell_size_m": 100.0,
+  "elevation_source": "copernicus_cog",
+  "elevation_file": "elevation_copernicus.tif",
+  "elevation_resampling": "average",
   "wind_convention": "meteorological FROM converted to toward u/v: u=-speed*sin(dir), v=-speed*cos(dir)",
   "moisture_formula": "clip(humidity_weight*RH/100 + temperature_weight*(1 - clip(T/45,0,1)) + precipitation_weight*(precip>0), 0, 1), time mean over the 10-minute series; weights: humidity=0.6, temperature=0.25, precipitation=0.15",
   "weather_step_minutes": 10,
-  "weather_steps": 1003,
+  "weather_steps": 10651,
   "files": {
     "elevation": "data\\processed\\public\\elevation.npy",
     "slope": "data\\processed\\public\\slope.npy",

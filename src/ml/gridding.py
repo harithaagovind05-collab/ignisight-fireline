@@ -80,12 +80,15 @@ def grid_centres(west: float, south: float, east: float, north: float,
 
 
 def grid_points_to_grid(lats, lons, values, bounds,
-                        grid_size: int = DEFAULT_GRID_SIZE) -> np.ndarray:
+                        grid_size: int = DEFAULT_GRID_SIZE,
+                        method: str = 'linear') -> np.ndarray:
     """
-    Interpolate irregular sample points onto the 64x64 grid.
+    Interpolate sample points onto the 64x64 grid.
 
-    Uses linear interpolation inside the point cloud and nearest-neighbour
-    fill outside it. Returns float32 (grid_size, grid_size).
+    method='linear' uses linear griddata interpolation inside the point cloud
+    and nearest-neighbour fill outside it. method='cubic' uses a cubic spline
+    (RectBivariateSpline) when the samples form a full regular grid, and falls
+    back to cubic griddata otherwise. Returns float32 (grid_size, grid_size).
     """
     from scipy.interpolate import griddata
 
@@ -93,8 +96,34 @@ def grid_points_to_grid(lats, lons, values, bounds,
     lons_grid, lats_grid = grid_centres(west, south, east, north, grid_size)
     lon_mesh, lat_mesh = np.meshgrid(lons_grid, lats_grid)
 
-    points = np.column_stack([np.asarray(lons, dtype=float), np.asarray(lats, dtype=float)])
+    lats_arr = np.asarray(lats, dtype=float)
+    lons_arr = np.asarray(lons, dtype=float)
     vals = np.asarray(values, dtype=float)
+    points = np.column_stack([lons_arr, lats_arr])
+
+    if method == 'cubic':
+        from scipy.interpolate import RectBivariateSpline
+        lat_u = np.unique(lats_arr)
+        lon_u = np.unique(lons_arr)
+        if (len(lat_u) >= 4 and len(lon_u) >= 4
+                and len(lat_u) * len(lon_u) == len(vals)):
+            z = np.full((len(lat_u), len(lon_u)), np.nan, dtype=float)
+            z[np.searchsorted(lat_u, lats_arr), np.searchsorted(lon_u, lons_arr)] = vals
+            if np.isfinite(z).all():
+                spline = RectBivariateSpline(lat_u, lon_u, z, kx=3, ky=3, s=0)
+                out = spline.ev(lat_mesh.ravel(), lon_mesh.ravel()).reshape(lat_mesh.shape)
+                return out.astype(np.float32)
+        out = griddata(points, vals, (lon_mesh, lat_mesh), method='cubic')
+        missing = ~np.isfinite(out)
+        if missing.any():
+            linear = griddata(points, vals, (lon_mesh, lat_mesh), method='linear')
+            out[missing] = linear[missing]
+            still_missing = ~np.isfinite(out)
+            if still_missing.any():
+                nearest = griddata(points, vals, (lon_mesh, lat_mesh), method='nearest')
+                out[still_missing] = nearest[still_missing]
+        return out.astype(np.float32)
+
     out = griddata(points, vals, (lon_mesh, lat_mesh), method='linear')
     missing = ~np.isfinite(out)
     if missing.any():
@@ -116,7 +145,7 @@ def grid_raster_to_grid(data: np.ndarray, transform, crs, bounds,
         crs: raster CRS (can be None; then assumed to be EPSG:4326)
         bounds: (west, south, east, north) in EPSG:4326 degrees
         grid_size: output grid side
-        resampling: 'bilinear' or 'nearest'
+        resampling: 'bilinear', 'cubic', 'average' or 'nearest'
         nodata: source nodata value (masked out before resampling)
 
     Returns:
@@ -137,7 +166,13 @@ def grid_raster_to_grid(data: np.ndarray, transform, crs, bounds,
     elif not np.isfinite(arr).all():
         pass
 
-    resampling_enum = Resampling.nearest if resampling == 'nearest' else Resampling.bilinear
+    resampling_map = {
+        'nearest': Resampling.nearest,
+        'bilinear': Resampling.bilinear,
+        'cubic': Resampling.cubic,
+        'average': Resampling.average,
+    }
+    resampling_enum = resampling_map.get(resampling, Resampling.bilinear)
     destination = np.full((grid_size, grid_size), np.nan, dtype=np.float64)
     reproject(
         source=arr,

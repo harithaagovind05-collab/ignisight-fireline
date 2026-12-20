@@ -5,8 +5,8 @@ Usage:
 
 Saves docs/public_layers.png: a 2x3 panel figure with
 
-  1. elevation            4. moisture
-  2. slope                5. wind quiver plot (mean wind, north up, labelled arrow)
+  1. elevation            4. humidity and moisture proxy time series (first week, UTC)
+  2. slope                5. wind quiver plot (mean wind, north up, 6x6 arrows, reference arrow)
   3. vegetation           6. 10-minute wind speed time series
 
 It also prints the burnable / non-burnable share of the box and warns when
@@ -45,6 +45,24 @@ def compute_burnable_fraction(vegetation: np.ndarray) -> tuple:
     veg = np.asarray(vegetation)
     burnable = float((veg > 0).mean())
     return burnable, 1.0 - burnable
+
+
+def compute_moisture_proxy_series(weather: dict, config: dict) -> np.ndarray:
+    """Time-step moisture proxy in [0, 1] from the weather series (same weights as layer build)."""
+    cfg = config.get('public_data', {}).get('moisture_proxy', {})
+    w_hum = float(cfg.get('humidity_weight', 0.6))
+    w_temp = float(cfg.get('temperature_weight', 0.25))
+    w_precip = float(cfg.get('precipitation_weight', 0.15))
+    humidity = np.asarray(weather['relative_humidity'], dtype=float)
+    temperature = np.asarray(weather['temperature'], dtype=float)
+    precipitation = np.asarray(weather['precipitation'], dtype=float)
+    humidity_term = np.clip(humidity / 100.0, 0.0, 1.0)
+    temperature_term = 1.0 - np.clip(temperature / 45.0, 0.0, 1.0)
+    precipitation_term = (precipitation > 0).astype(float)
+    moisture = (w_hum * humidity_term
+                + w_temp * temperature_term
+                + w_precip * precipitation_term)
+    return np.clip(moisture, 0.0, 1.0)
 
 
 def check_public_layer_warnings(layers: dict, wind_speed: np.ndarray = None) -> list:
@@ -122,7 +140,7 @@ def plot_public_layers(config_path: str = "config.yaml",
     else:
         print("  none")
 
-    fig, axes = plt.subplots(2, 3, figsize=(18, 11))
+    fig, axes = plt.subplots(2, 3, figsize=(18, 10), constrained_layout=True)
 
     # 1. Elevation
     ax = axes[0, 0]
@@ -133,22 +151,45 @@ def plot_public_layers(config_path: str = "config.yaml",
     # 2. Slope
     ax = axes[0, 1]
     im = ax.imshow(layers['slope'], origin='lower', extent=extent, cmap='magma')
-    ax.set_title('Slope (degrees)')
+    ax.set_title('Slope (deg)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
     # 3. Vegetation
     ax = axes[0, 2]
     im = ax.imshow(layers['vegetation'], origin='lower', extent=extent,
                    cmap='Greens', vmin=0, vmax=1)
-    ax.set_title('Vegetation density (0-1)')
+    ax.set_title('Vegetation (0-1)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
-    # 4. Moisture proxy
+    # 4. Relative humidity and moisture proxy over the first week (UTC)
     ax = axes[1, 0]
-    im = ax.imshow(layers['moisture'], origin='lower', extent=extent,
-                   cmap='Blues', vmin=0, vmax=1)
-    ax.set_title('Moisture proxy (0-1, 1 = wet)')
-    fig.colorbar(im, ax=ax, shrink=0.85)
+    times = pd.to_datetime(pd.Series(weather['time']))
+    week = (times < times.min() + pd.Timedelta(days=7)).to_numpy()
+    moisture_series = compute_moisture_proxy_series(weather, config)
+    humidity = np.asarray(weather['relative_humidity'], dtype=float)
+
+    ax.plot(times[week], humidity[week], color='#2E86AB', lw=1.1,
+            label='Relative humidity (%)')
+    ax.set_ylabel('Relative humidity (%)', color='#2E86AB')
+    ax.tick_params(axis='y', labelcolor='#2E86AB')
+    ax.set_ylim(0, 100)
+    ax.set_xlabel('Time (UTC)')
+    ax.set_title('Humidity and moisture (UTC)')
+    ax.grid(alpha=0.3)
+
+    ax_m = ax.twinx()
+    ax_m.plot(times[week], moisture_series[week], color='#7a4b12', lw=1.4,
+              label='Moisture proxy (0-1)')
+    ax_m.set_ylim(0, 1)
+    ax_m.set_ylabel('Moisture proxy (0-1)', color='#7a4b12')
+    ax_m.tick_params(axis='y', labelcolor='#7a4b12')
+
+    lines = ax.get_lines() + ax_m.get_lines()
+    ax.legend(lines, [line.get_label() for line in lines], loc='lower right',
+              fontsize=8, framealpha=0.9)
+    ax.text(0.02, 0.97, 'Moisture proxy is uniform in space.', transform=ax.transAxes,
+            fontsize=8, va='top', ha='left',
+            bbox=dict(facecolor='white', alpha=0.85, edgecolor='none', pad=1.5))
 
     # 5. Mean wind quiver plot (north up)
     ax = axes[1, 1]
@@ -159,54 +200,70 @@ def plot_public_layers(config_path: str = "config.yaml",
     from_dir = float(np.degrees(np.arctan2(-mean_u, -mean_v)) % 360.0)
     to_dir = float((from_dir + 180.0) % 360.0)
 
-    qx, qy = np.meshgrid(np.linspace(box_km * 0.12, box_km * 0.88, 7),
-                         np.linspace(box_km * 0.12, box_km * 0.88, 7))
+    # 6 x 6 arrows at cell centres (about every 10th cell of the 64x64 grid).
+    cell_km = box_km / grid_size
+    every = max(grid_size // 6, 1)
+    cells = np.arange(every // 2 if every > 1 else 0, grid_size, every)[:6]
+    centres = (cells + 0.5) * cell_km
+    qx, qy = np.meshgrid(centres, centres)
+    arrow_km_per_ms = 0.8  # arrow length scale: 1 m/s -> 0.8 km
     ax.quiver(qx, qy, np.full_like(qx, mean_u), np.full_like(qy, mean_v),
-              angles='xy', scale_units='xy', scale=1.0 / 10.0,
-              color='#1f4e79', width=0.004)
-    # Labelled reference arrow in the lower-left corner
-    arrow_scale = 6.0  # cells per m/s for the reference arrow
+              angles='xy', scale_units='xy', scale=1.0 / arrow_km_per_ms,
+              color='#1f4e79', width=0.006, headwidth=4.5, headlength=5.5,
+              headaxislength=4.5, pivot='middle', zorder=2)
+    # Reference arrow: 1 m/s in the mean-wind direction, same scale as arrows.
+    if speed > 0:
+        ref_dir = np.array([mean_u, mean_v]) / speed
+    else:
+        ref_dir = np.array([1.0, 0.0])
+    ref_x, ref_y = box_km * 0.22, box_km * 0.16
     ax.annotate(
-        '', xy=(box_km * 0.20 + mean_u * arrow_scale, box_km * 0.18 + mean_v * arrow_scale),
-        xytext=(box_km * 0.20, box_km * 0.18),
-        arrowprops=dict(arrowstyle='-|>', color='#c0392b', lw=2.5),
+        '', xy=(ref_x + ref_dir[0] * arrow_km_per_ms,
+               ref_y + ref_dir[1] * arrow_km_per_ms),
+        xytext=(ref_x, ref_y), zorder=6,
+        arrowprops=dict(arrowstyle='-|>', color='#c0392b', lw=2.2, mutation_scale=16),
     )
-    ax.text(box_km * 0.20, box_km * 0.08,
+    ax.text(ref_x, ref_y - 0.30, 'ref: 1 m/s', fontsize=9, color='#c0392b',
+            ha='left', va='top', zorder=6,
+            bbox=dict(facecolor='white', alpha=0.9, edgecolor='none', pad=1.5))
+    ax.text(box_km * 0.03, box_km * 0.97,
             f"Mean wind {speed:.2f} m/s\nfrom {from_dir:.0f}° (0=N, 90=E)\n"
             f"blowing toward {to_dir:.0f}°",
-            fontsize=9, color='#c0392b')
-    ax.annotate('N', xy=(box_km * 0.92, box_km * 0.93), xytext=(box_km * 0.92, box_km * 0.80),
-                ha='center', fontsize=11, fontweight='bold',
-                arrowprops=dict(arrowstyle='-|>', color='black', lw=1.5))
+            fontsize=9, color='#c0392b', zorder=6, ha='left', va='top',
+            bbox=dict(facecolor='white', alpha=0.9, edgecolor='none', pad=2.0))
+    ax.annotate('N', xy=(box_km * 0.94, box_km * 0.96), xytext=(box_km * 0.94, box_km * 0.84),
+                ha='center', va='center', fontsize=11, fontweight='bold', zorder=6,
+                bbox=dict(facecolor='white', alpha=0.7, edgecolor='none', pad=1.0),
+                arrowprops=dict(arrowstyle='-|>', color='black', lw=1.5, mutation_scale=14))
     ax.set_xlim(0, box_km)
     ax.set_ylim(0, box_km)
     ax.set_aspect('equal')
-    ax.set_title('Mean wind (north up)')
+    ax.set_title('Mean wind')
     ax.set_xlabel('x / east (km)')
     ax.set_ylabel('y / north (km)')
 
     # 6. 10-minute wind speed time series
     ax = axes[1, 2]
-    times = pd.to_datetime(pd.Series(weather['time']))
-    ax.plot(times, weather['wind_speed'], color='#2E86AB', lw=1.5)
-    ax.set_title('10-minute wind speed (2026-02-01 to 2026-02-07, UTC)')
+    ax.plot(times, weather['wind_speed'], color='#2E86AB', lw=1.0)
+    ax.set_title('Wind speed (UTC)')
     ax.set_xlabel('Time (UTC)')
     ax.set_ylabel('Wind speed (m/s)')
     ax.grid(alpha=0.3)
-    for label in ax.get_xticklabels():
-        label.set_rotation(30)
-        label.set_horizontalalignment('right')
+
+    for time_ax in (axes[1, 0], axes[1, 2]):
+        time_ax.tick_params(axis='x', labelrotation=30)
+        for label in time_ax.get_xticklabels():
+            label.set_horizontalalignment('right')
 
     # Common labels for the map panels (north-up explanation lives in the docstring)
-    for ax in axes.flat[:4]:
+    for ax in axes.flat[:3]:
         ax.set_xlabel('x / east (km)')
         ax.set_ylabel('y / north (km)')
 
     fig.suptitle(
-        'Public data layers — Nilgiris test box (64x64 cells, 100 m each) — north up',
+        'Public layers — Nilgiris box (64x64, 100 m cells) — north up',
         fontsize=14, fontweight='bold',
     )
-    plt.tight_layout(rect=(0, 0, 1, 0.97))
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)

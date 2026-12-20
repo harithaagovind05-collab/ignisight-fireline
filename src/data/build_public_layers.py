@@ -8,7 +8,7 @@ Reads the cached files written by src/data/fetch_public.py from
 contract layers to `public_data.layers_dir` (default data/processed/public/):
 
     elevation.npy     (64, 64) float32  elevation in metres
-    slope.npy         (64, 64) float32  slope in degrees
+    slope.npy         (64, 64) float32  slope in degrees (from resampled elevation)
     vegetation.npy    (64, 64) float32  vegetation density in [0, 1]
     moisture.npy      (64, 64) float32  moisture proxy in [0, 1] (1 = wet)
     wind_u.npy        (64, 64) float32  eastward wind component (m/s)
@@ -33,6 +33,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from src.data.fetch_public import weather_cache_filename
 from src.ml.gridding import (
     box_bounds,
     compute_slope_grid,
@@ -64,19 +65,71 @@ def load_config(config_path: str = "config.yaml") -> dict:
         return yaml.safe_load(f)
 
 
-def _load_elevation(source_dir: Path, bounds, grid_size: int) -> np.ndarray:
-    path = source_dir / 'elevation_openmeteo.json'
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Missing elevation file: {path}. Run: python -m src.data.fetch_public"
-        )
+def _load_openmeteo_elevation(path: Path, bounds, grid_size: int, n: int) -> np.ndarray:
     data = json.loads(path.read_text())
     lats = np.asarray(data['lats'], dtype=float)
     lons = np.asarray(data['lons'], dtype=float)
     values = np.asarray(data['elevation'], dtype=float)
     if len(values) != len(lats) or len(lats) == 0:
         raise ValueError(f"Elevation file has mismatched or empty samples: {path}")
-    return grid_points_to_grid(lats, lons, values, bounds, grid_size)
+    if len(lats) != n * n:
+        raise ValueError(
+            f"Elevation file has {len(lats)} samples; expected {n}x{n} = {n * n}: {path}"
+        )
+    return grid_points_to_grid(lats, lons, values, bounds, grid_size, method='cubic')
+
+
+def _load_elevation(source_dir: Path, bounds, grid_size: int, config: dict):
+    """Load elevation (native Copernicus COG window or Open-Meteo fallback) as 64x64.
+
+    Returns (elevation_array, used_source, used_filename).
+    """
+    cfg = config.get('public_data', {})
+    source_name = str(cfg.get('elevation_source', 'copernicus_cog')).strip().lower()
+    if source_name not in ('copernicus_cog', 'openmeteo'):
+        raise ValueError(
+            f"Unknown public_data.elevation_source {source_name!r}; use 'copernicus_cog' or 'openmeteo'"
+        )
+    n = int(cfg.get('elevation_sample_size', 32))
+    cog_path = source_dir / 'elevation_copernicus.tif'
+    json_path = source_dir / f'elevation_openmeteo_{n}x{n}.json'
+
+    if source_name == 'copernicus_cog' and cog_path.exists():
+        import rasterio
+
+        resampling = str(cfg.get('elevation_resampling', 'average')).strip().lower()
+        if resampling not in ('average', 'cubic'):
+            raise ValueError(
+                f"Unknown public_data.elevation_resampling {resampling!r}; "
+                "use 'average' or 'cubic'"
+            )
+        with rasterio.open(cog_path) as src:
+            band = src.read(1)
+            transform = src.transform
+            crs = src.crs
+            nodata = src.nodata
+        elevation = grid_raster_to_grid(
+            band, transform, crs, bounds, grid_size, resampling=resampling, nodata=nodata
+        )
+        return elevation, 'copernicus_cog', cog_path.name
+
+    if source_name == 'copernicus_cog':
+        # fetch_public falls back to Open-Meteo when the AWS COG is unreachable.
+        if json_path.exists():
+            print(f"  [info] {cog_path.name} not found; using Open-Meteo fallback {json_path.name}")
+            elevation = _load_openmeteo_elevation(json_path, bounds, grid_size, n)
+            return elevation, 'openmeteo', json_path.name
+        raise FileNotFoundError(
+            f"Missing elevation files: {cog_path} and {json_path}. "
+            "Run: python -m src.data.fetch_public"
+        )
+
+    if not json_path.exists():
+        raise FileNotFoundError(
+            f"Missing elevation file: {json_path}. Run: python -m src.data.fetch_public"
+        )
+    elevation = _load_openmeteo_elevation(json_path, bounds, grid_size, n)
+    return elevation, 'openmeteo', json_path.name
 
 
 def _load_vegetation(source_dir: Path, bounds, grid_size: int, config: dict) -> np.ndarray:
@@ -109,10 +162,16 @@ def _load_vegetation(source_dir: Path, bounds, grid_size: int, config: dict) -> 
 
 
 def _load_weather_series(source_dir: Path, config: dict) -> dict:
-    path = source_dir / 'weather_openmeteo.json'
+    cfg = config.get('public_data', {})
+    if 'start_date' not in cfg or 'end_date' not in cfg:
+        raise ValueError(
+            "public_data.start_date and public_data.end_date are needed to find the weather cache file"
+        )
+    path = source_dir / weather_cache_filename(str(cfg['start_date']), str(cfg['end_date']))
     if not path.exists():
         raise FileNotFoundError(
-            f"Missing weather file: {path}. Run: python -m src.data.fetch_public"
+            f"Missing weather file for {cfg['start_date']} to {cfg['end_date']}: {path}. "
+            "Run: python -m src.data.fetch_public"
         )
     payload = json.loads(path.read_text())
     hourly = payload.get('hourly')
@@ -124,7 +183,21 @@ def _load_weather_series(source_dir: Path, config: dict) -> dict:
     if missing:
         raise ValueError(f"Weather file is missing hourly variables {missing}: {path}")
 
-    cfg = config.get('public_data', {})
+    # Stored units check: wind speed must be m/s and wind direction degrees.
+    units = payload.get('hourly_units')
+    if not isinstance(units, dict):
+        raise ValueError(f"Weather file has no 'hourly_units' block: {path}")
+    if units.get('wind_speed_10m') != 'm/s':
+        raise ValueError(
+            f"Weather file wind_speed_10m unit is {units.get('wind_speed_10m')!r}; "
+            f"expected 'm/s': {path}"
+        )
+    if units.get('wind_direction_10m') not in ('°', 'deg', 'degrees'):
+        raise ValueError(
+            f"Weather file wind_direction_10m unit is {units.get('wind_direction_10m')!r}; "
+            f"expected degrees: {path}"
+        )
+
     step = int(cfg.get('weather_step_minutes', 10))
     times = hourly['time']
     temperature = np.asarray(hourly['temperature_2m'], dtype=float)
@@ -198,7 +271,9 @@ def build_public_layers(config_path: str = "config.yaml",
 
     print(f"Building public layers from {source} -> {output} ({grid_size}x{grid_size})")
 
-    elevation = _load_elevation(source, bounds, grid_size)
+    elevation, elevation_source_used, elevation_file_used = _load_elevation(
+        source, bounds, grid_size, config
+    )
     elevation = validate_grid(elevation, 'elevation', expected_shape=(grid_size, grid_size))
     slope = validate_grid(
         compute_slope_grid(elevation, cell_size_m=cell_size_m), 'slope',
@@ -256,6 +331,12 @@ def build_public_layers(config_path: str = "config.yaml",
         'centre_lon': lon,
         'bounds': {'west': west, 'south': south, 'east': east, 'north': north},
         'cell_size_m': cell_size_m,
+        'elevation_source': elevation_source_used,
+        'elevation_file': elevation_file_used,
+        'elevation_resampling': (
+            str(cfg.get('elevation_resampling', 'average')).strip().lower()
+            if elevation_source_used == 'copernicus_cog' else None
+        ),
         'wind_convention': 'meteorological FROM converted to toward u/v: u=-speed*sin(dir), v=-speed*cos(dir)',
         'moisture_formula': _moisture_formula_text(config),
         'weather_step_minutes': int(cfg.get('weather_step_minutes', 10)),

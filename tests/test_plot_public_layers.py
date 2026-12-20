@@ -1,7 +1,12 @@
 """Tests for src.data.plot_public_layers sanity checks (no files needed)."""
 import numpy as np
+import pytest
 
-from src.data.plot_public_layers import compute_burnable_fraction, check_public_layer_warnings
+from src.data.plot_public_layers import (
+    check_public_layer_warnings,
+    compute_burnable_fraction,
+    compute_moisture_proxy_series,
+)
 
 
 def _layers(shape=(64, 64)):
@@ -14,6 +19,23 @@ def _layers(shape=(64, 64)):
         'wind_u': rng.uniform(-2, -1, shape).astype(np.float32),
         'wind_v': rng.uniform(-1, 1, shape).astype(np.float32),
     }
+
+
+def test_moisture_proxy_series_matches_weights():
+    weather = {
+        'relative_humidity': np.array([100.0, 0.0, 50.0, 50.0]),
+        'temperature': np.array([0.0, 45.0, 45.0, 0.0]),
+        'precipitation': np.array([0.0, 0.0, 1.0, 2.0]),
+    }
+    config = {'public_data': {'moisture_proxy': {
+        'humidity_weight': 0.6, 'temperature_weight': 0.25, 'precipitation_weight': 0.15,
+    }}}
+    values = compute_moisture_proxy_series(weather, config)
+    assert values[0] == pytest.approx(0.85)  # 0.6*1 + 0.25*1
+    assert values[1] == pytest.approx(0.0)  # 0.6*0 + 0.25*0
+    assert values[2] == pytest.approx(0.6 * 0.5 + 0.15)
+    assert values[3] == pytest.approx(0.6 * 0.5 + 0.25 + 0.15)
+    assert np.all((values >= 0.0) & (values <= 1.0))
 
 
 def test_burnable_fraction():
