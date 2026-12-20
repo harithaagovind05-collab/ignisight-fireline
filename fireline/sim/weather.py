@@ -31,6 +31,18 @@ def weather_at(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
     speed = float(w.get("wind_speed_base", 0.0))
     direction = float(w.get("wind_dir_base_deg", 0.0))
 
+    # Real 10-minute weather series from the repo (off when the wind settings
+    # differ from the defaults, e.g. a scenario or test override).
+    snap = cfg.get("_weather_snapshot")
+    if snap is not None and not cfg.get("_wind_override", False):
+        unchanged = all(w.get(k) == v for k, v in snap.items())
+        if unchanged:
+            from .realdata import series_weather_at, weather_series_path
+
+            series = weather_series_path(cfg)
+            if series is not None:
+                return series_weather_at(t, series)
+
     if w.get("wind_shifts_enabled", True):
         for shift in w.get("wind_shifts", []) or []:
             if t >= int(shift["t_step"]):

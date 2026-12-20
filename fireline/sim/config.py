@@ -22,6 +22,9 @@ def load_config(path: str | Path = "config.yaml") -> dict:
     if not isinstance(cfg, dict):
         raise ValueError(f"Config at {path} must be a mapping.")
 
+    # Base directory for relative layer / repo_data paths.
+    cfg["_config_dir"] = str(Path(path).resolve().parent)
+    cfg.setdefault("repo_data", {"enabled": False})
     cfg.setdefault("grid_size", 64)
     cfg.setdefault("cell_size_m", 100)
     cfg.setdefault("time_step_minutes", 10)
@@ -58,6 +61,20 @@ def load_config(path: str | Path = "config.yaml") -> dict:
     refresh.setdefault("wind_change_threshold_deg", 20)
 
     cfg["weather"].setdefault("wind_shifts_enabled", True)
+    # Snapshot of the default wind settings. weather_at uses the real repo
+    # weather series only while these settings are unchanged (a scenario or
+    # test that overrides the wind gets the config-driven weather instead).
+    cfg["_weather_snapshot"] = {
+        k: copy.deepcopy(cfg["weather"].get(k))
+        for k in (
+            "wind_speed_base",
+            "wind_dir_base_deg",
+            "wind_shifts",
+            "wind_shifts_enabled",
+            "moisture_daily_amplitude",
+            "gust_std",
+        )
+    }
 
     return cfg
 
@@ -91,6 +108,10 @@ def apply_scenario(cfg: dict, name: str | None = None) -> dict:
             weather[key] = copy.deepcopy(sc[key])
     if "moisture" in sc:
         out["moisture_base"] = float(sc["moisture"])
+        out["_moisture_override"] = float(sc["moisture"])
+    if any(k in sc for k in ("wind_dir_base_deg", "wind_speed_base", "wind_shifts")):
+        # Scenario wind settings replace the repo weather series.
+        out["_wind_override"] = True
     if "num_units" in sc:
         count = max(0, int(sc["num_units"]))
         out["units"] = copy.deepcopy((out.get("units") or [])[:count])
