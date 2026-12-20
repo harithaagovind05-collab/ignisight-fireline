@@ -116,6 +116,7 @@ public_data:
   scenario_window_hours: 24  # candidate scenario window length (144 steps at 10 min)
   scenario_direction_smooth_steps: 5  # circular moving-average window for wind direction shifts
   scenarios_dir: "data/processed/public/scenarios"  # saved scenario .npz files
+  fireline_inputs_dir: "data/processed/public/fireline_inputs"  # fireline-ready exports
   scenarios_report_path: "docs/scenarios.md"
   scenarios_plot_path: "docs/scenarios.png"
   moisture_proxy:  # time-mean moisture proxy weights

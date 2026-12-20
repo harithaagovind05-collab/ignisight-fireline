@@ -1,0 +1,61 @@
+{
+  "grid_size": 64,
+  "cell_size_m": 100.0,
+  "bounds": {
+    "west": 76.63026569978689,
+    "south": 11.4154695597371,
+    "east": 76.68892383555112,
+    "north": 11.472961474936524
+  },
+  "orientation": {
+    "row0": "north",
+    "row63": "south",
+    "col0": "west",
+    "col63": "east",
+    "east": "+col",
+    "public_layers_row0": "north",
+    "vertical_flip_applied": false,
+    "note": "Public layers in data/processed/public/ were checked against the source rasters and are already row 0 = north, the same as fireline. No vertical flip was needed. orient_to_row0_north() supports source_row0=\"south\" for other inputs."
+  },
+  "layers": {
+    "elevation": {
+      "file": "elevation.npy",
+      "fireline_key": "elevation",
+      "dtype": "float32",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "metres above sea level",
+      "source": "data/processed/public/elevation.npy",
+      "min": 1669.9105224609375,
+      "max": 2409.612060546875
+    },
+    "slope": {
+      "file": "slope.npy",
+      "fireline_key": "slope",
+      "dtype": "float32",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "degrees",
+      "source": "data/processed/public/slope.npy",
+      "min": 0.0,
+      "max": 45.51765060424805
+    },
+    "moisture": {
+      "file": "moisture.npy",
+      "fireline_key": "moisture",
+      "dtype": "float32",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "0..1 (1 = very wet), time-mean moisture proxy, uniform in space (placeholder)",
+      "source": "data/processed/public/moisture.npy",
+      "min": 0.5919129848480225,
+      "max": 0.5919129848480225
+    }
+  }
+}

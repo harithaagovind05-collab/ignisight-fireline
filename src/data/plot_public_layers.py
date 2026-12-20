@@ -14,10 +14,14 @@ something looks wrong (elevation outside the Nilgiris range, too many
 non-burnable cells, constant layers, wind speed outside 0-25 m/s).
 
 Orientation note (north-up):
-    Row 0 of every layer is the SOUTHERNMOST row (smallest latitude); row 63
-    is the northernmost. All map panels use imshow(..., origin='lower'), which
-    puts row 0 at the bottom, so north is at the top of the figure (north-up).
-    Quiver arrows use east = +x (columns) and north = +y (rows).
+    Data files in data/processed/public/ (elevation, slope, vegetation, moisture,
+    wind_u, wind_v) use row 0 = NORTH (northernmost row), row 63 = south, and
+    column 0 = west, east = +col. This was checked against the source rasters
+    (public elevation matches a north-up reprojection with correlation 0.9995;
+    mapped WorldCover vegetation matches north-up exactly). The fireline exports
+    in data/processed/public/fireline_inputs/ use the same orientation. All map
+    panels use imshow(..., origin='upper'), so row 0 is at the top of the figure
+    (north-up). Quiver arrows use east = +x (columns) and north = +y (up).
 """
 import argparse
 from pathlib import Path
@@ -144,19 +148,19 @@ def plot_public_layers(config_path: str = "config.yaml",
 
     # 1. Elevation
     ax = axes[0, 0]
-    im = ax.imshow(layers['elevation'], origin='lower', extent=extent, cmap='terrain')
+    im = ax.imshow(layers['elevation'], origin='upper', extent=extent, cmap='terrain')
     ax.set_title('Elevation (m)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
     # 2. Slope
     ax = axes[0, 1]
-    im = ax.imshow(layers['slope'], origin='lower', extent=extent, cmap='magma')
+    im = ax.imshow(layers['slope'], origin='upper', extent=extent, cmap='magma')
     ax.set_title('Slope (deg)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
     # 3. Vegetation
     ax = axes[0, 2]
-    im = ax.imshow(layers['vegetation'], origin='lower', extent=extent,
+    im = ax.imshow(layers['vegetation'], origin='upper', extent=extent,
                    cmap='Greens', vmin=0, vmax=1)
     ax.set_title('Vegetation (0-1)')
     fig.colorbar(im, ax=ax, shrink=0.85)

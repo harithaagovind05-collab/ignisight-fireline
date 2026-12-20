@@ -93,3 +93,6 @@ Desktop.ini
 !data/processed/public/outputs/
 !data/processed/public/outputs/*
 !data/processed/public/outputs/*/*
+!data/processed/public/fireline_inputs/
+!data/processed/public/fireline_inputs/*
+!data/processed/public/fireline_inputs/*/*
