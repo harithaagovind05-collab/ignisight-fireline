@@ -65,3 +65,5 @@ The risk map is a calibrated probability *on the training distribution*. The pre
 - `model` option: the calibrated `random_forest` model (trained on synthetic data) expects 21 features. All 21 can be built from the public layers, scenario weather and scenario timestamps (temperature, humidity, wind speed and wind direction are one value per step for the whole grid; `dryness_index` is normalised over the full weather series; `elev_band` uses bins relative to the public elevation range). No fire labels exist for this area, so the model output is a synthetic-trained reference only (trained on synthetic data; no fire labels for this area).
 - Output files per scenario: `data/processed/public/outputs/<scenario>/risk_map_<source>.npy`, `vulnerability_map_<source>.npy`, `spread_prior_example_step.npy`, plus `outputs_meta.json`. The source-stamped file names record which source was used.
 <!-- public_outputs:end -->
+
+

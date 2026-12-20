@@ -90,3 +90,6 @@ Desktop.ini
 !data/processed/public/*
 !data/processed/public/scenarios/
 !data/processed/public/scenarios/*
+!data/processed/public/outputs/
+!data/processed/public/outputs/*
+!data/processed/public/outputs/*/*

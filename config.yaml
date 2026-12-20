@@ -180,6 +180,7 @@ risk:
 outputs:
   dir: "data/processed/public/outputs"  # per-scenario static outputs
   example_step: 0  # step saved as spread_prior_example_step.npy
+  wind_change_threshold_mps: 0.5  # simulator may recompute the spread prior when wind changes by more than this
 
 # Feature importance plot
 visualization:

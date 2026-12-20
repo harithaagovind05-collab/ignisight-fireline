@@ -37,6 +37,7 @@ import pandas as pd
 import yaml
 
 from src.ml.spread_prior import (
+    DEFAULT_PARAMS,
     DIRECTIONS,
     DIRECTION_NAMES,
     compute_spread_prior as _core_spread_prior,
@@ -193,9 +194,13 @@ def compute_spread_prior(layers: dict,
     """
     elevation = np.asarray(layers['elevation'], dtype=np.float64)
     vegetation = np.asarray(layers['vegetation'], dtype=np.float64)
+    if params is None:
+        # Load the coefficients once here, then call the vectorised core
+        config = load_config(config_path)
+        params = {**DEFAULT_PARAMS, **config.get('spread_prior', {})}
     prior = _core_spread_prior(
         elevation, vegetation, moisture, wind_u, wind_v,
-        config_path=config_path, params=params,
+        config_path=None, params=params,
     )
 
     burnable = _burnable_mask(vegetation)
@@ -444,6 +449,8 @@ def build_public_outputs(scenario_name_or_weather,
     )
 
     # Time the spread-prior call alone (fully vectorised; no model loading)
+    if params is None:
+        params = {**DEFAULT_PARAMS, **config.get('spread_prior', {})}
     t0 = time.perf_counter()
     spread = compute_spread_prior(
         layers, moisture, wind_u, wind_v, config_path=config_path, params=params
@@ -525,6 +532,141 @@ def update_model_report(config_path: str = "config.yaml",
     return str(path)
 
 
+def _mean_scenario_weather(name: str, weather: dict) -> dict:
+    """Collapse a scenario time series into a single mean-weather dict."""
+    mean_weather = {}
+    for key, value in weather.items():
+        if key == 'time':
+            times = _to_series(value).astype(str)
+            mean_weather['time'] = np.array([times[len(times) // 2]])
+        elif key == 'stress_wind_factor':
+            mean_weather[key] = np.asarray(value)
+        else:
+            arr = _to_series(value).astype(float)
+            mean_weather[key] = np.array([float(arr.mean())])
+    mean_weather['name'] = name
+    return mean_weather
+
+
+def save_scenario_outputs(config_path: str = "config.yaml",
+                          scenarios: list = None) -> dict:
+    """Save static outputs for each scenario to data/processed/public/outputs/<scenario>/.
+
+    Files per scenario (all float32):
+      risk_map_<source>.npy, vulnerability_map_<source>.npy  (64, 64), built at the
+          scenario mean wind (and scenario mean moisture for the risk map)
+      risk_map.npy, vulnerability_map.npy  copies of the source-stamped files
+      spread_prior_example_step.npy         (8, 64, 64), step = outputs.example_step
+      outputs_meta.json                     risk source, label, mean wind, files
+
+    Spread priors for every step are NOT saved (they would be tens of MB).
+    The simulator should call compute_spread_prior each step, or only when the
+    wind changes by more than outputs.wind_change_threshold_mps.
+    """
+    config = load_config(config_path)
+    layers = load_public_layers(config_path)
+    out_cfg = config.get('outputs', {})
+    outputs_root = Path(out_cfg.get('dir', 'data/processed/public/outputs'))
+    example_step = int(out_cfg.get('example_step', 0))
+
+    if scenarios is None:
+        scenarios = sorted(p.stem for p in _scenarios_dir(config).glob('*.npz'))
+    if not scenarios:
+        raise FileNotFoundError(
+            f"No scenario .npz files in {_scenarios_dir(config)}. Run python -m src.data.scenarios first."
+        )
+
+    spread_params = {**DEFAULT_PARAMS, **config.get('spread_prior', {})}
+    results = {}
+    for scenario in scenarios:
+        _, weather = load_scenario(scenario, config_path)
+        mean_weather = _mean_scenario_weather(scenario, weather)
+        mean_u = float(mean_weather['wind_u'][0])
+        mean_v = float(mean_weather['wind_v'][0])
+        mean_moisture = float(mean_weather['moisture'][0])
+        mean_speed = float(np.hypot(mean_u, mean_v))
+
+        risk, source, label = compute_risk_map(
+            layers, mean_moisture, weather=mean_weather, step=0,
+            config_path=config_path, config=config,
+        )
+        vuln = compute_vulnerability_map(
+            risk, layers, mean_u, mean_v, config_path=config_path, config=config
+        )
+
+        # One example spread-prior step, timed on its own
+        ex_moisture = float(np.asarray(_at_step(weather, 'moisture', example_step)).mean())
+        ex_u = float(np.asarray(_at_step(weather, 'wind_u', example_step)).mean())
+        ex_v = float(np.asarray(_at_step(weather, 'wind_v', example_step)).mean())
+        t0 = time.perf_counter()
+        spread = compute_spread_prior(
+            layers, ex_moisture, ex_u, ex_v, config_path=config_path,
+            params=spread_params,
+        )
+        spread_ms = (time.perf_counter() - t0) * 1000.0
+
+        risk = np.asarray(risk, dtype=np.float32)
+        vuln = np.asarray(vuln, dtype=np.float32)
+        spread = np.asarray(spread, dtype=np.float32)
+
+        folder = outputs_root / scenario
+        folder.mkdir(parents=True, exist_ok=True)
+        risk_name = f"risk_map_{source}.npy"
+        vuln_name = f"vulnerability_map_{source}.npy"
+        spread_name = "spread_prior_example_step.npy"
+        np.save(folder / risk_name, risk)
+        np.save(folder / vuln_name, vuln)
+        np.save(folder / spread_name, spread)
+        np.save(folder / "risk_map.npy", risk)
+        np.save(folder / "vulnerability_map.npy", vuln)
+
+        meta = {
+            'scenario': scenario,
+            'risk_source': source,
+            'risk_label': label,
+            'risk_file': risk_name,
+            'vulnerability_file': vuln_name,
+            'spread_prior_file': spread_name,
+            'mean_wind_u': mean_u,
+            'mean_wind_v': mean_v,
+            'mean_wind_speed': mean_speed,
+            'mean_moisture': mean_moisture,
+            'example_step': example_step,
+            'example_moisture': ex_moisture,
+            'example_wind_u': ex_u,
+            'example_wind_v': ex_v,
+            'spread_prior_ms': spread_ms,
+            'shapes': {
+                'risk_map': list(risk.shape),
+                'vulnerability_map': list(vuln.shape),
+                'spread_prior': list(spread.shape),
+            },
+            'dtype': 'float32',
+        }
+        (folder / 'outputs_meta.json').write_text(
+            json.dumps(meta, indent=2) + "\n", encoding='utf-8'
+        )
+
+        print(f"Scenario {scenario}: source={source} ({label})")
+        print(f"  mean wind u={mean_u:.3f}, v={mean_v:.3f} (speed {mean_speed:.3f} m/s), "
+              f"mean moisture={mean_moisture:.3f}")
+        print(f"  risk_map: shape={risk.shape}, dtype={risk.dtype}, "
+              f"min={float(risk.min()):.4f}, max={float(risk.max()):.4f}, "
+              f"mean={float(risk.mean()):.4f}")
+        print(f"  vulnerability_map: shape={vuln.shape}, dtype={vuln.dtype}, "
+              f"min={float(vuln.min()):.4f}, max={float(vuln.max()):.4f}, "
+              f"mean={float(vuln.mean()):.4f}")
+        print(f"  spread_prior step {example_step}: shape={spread.shape}, dtype={spread.dtype}, "
+              f"min={float(spread.min()):.4f}, max={float(spread.max()):.4f}, "
+              f"mean={float(spread.mean()):.4f}, call time={spread_ms:.2f} ms")
+        print(f"  saved to {folder}")
+        results[scenario] = meta
+
+    report = update_model_report(config_path)
+    print(f"Report updated: {report}")
+    return results
+
+
 def _print_outputs(name: str, out: dict) -> None:
     print(f"Scenario: {name}  step: {out['step']}  risk source: {out['risk_source']} "
           f"({out['risk_label']})")
@@ -546,10 +688,14 @@ def main(argv=None):
     parser.add_argument('--scenario', default=None,
                         help='Scenario name in data/processed/public/scenarios (e.g. windy_dry)')
     parser.add_argument('--step', type=int, default=0, help='Step index inside the scenario')
+    parser.add_argument('--save', action='store_true',
+                        help='Save per-scenario static outputs (default when --scenario is omitted)')
     args = parser.parse_args(argv)
 
-    if args.scenario is None:
-        parser.error("--scenario is required (e.g. --scenario windy_dry)")
+    if args.scenario is None or args.save:
+        scenarios = [args.scenario] if args.scenario else None
+        save_scenario_outputs(args.config, scenarios=scenarios)
+        return
 
     config = load_config(args.config)
     layers = load_public_layers(args.config)
