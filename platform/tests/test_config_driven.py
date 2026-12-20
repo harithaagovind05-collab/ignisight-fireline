@@ -216,7 +216,7 @@ def run_project(proj, in_test=True):
     )
 
 
-def test_run_all_exit_codes(tmp_path, mock_project):
+def test_run_all_exit_codes(tmp_path, mock_project, monkeypatch):
     # Not wired yet -> exit code 2.
     assert run_all.main([]) == 2
 
@@ -224,7 +224,7 @@ def test_run_all_exit_codes(tmp_path, mock_project):
     (proj / "tests" / "test_smoke.py").write_text("def test_smoke():\n    assert True\n", encoding="utf-8")
 
     # Success: mock build and contract check pass; the pytest step is skipped by the
-    # recursion guard -> exit 0.
+    # recursion guard -> exit 0 (real subprocess, so the CLI exit code is tested).
     ok = run_project(proj)
     assert ok.returncode == 0, f"run_all --mock failed:\n{ok.stdout}\n{ok.stderr}"
     assert "passed" in (ok.stdout + ok.stderr).lower(), (
@@ -232,20 +232,31 @@ def test_run_all_exit_codes(tmp_path, mock_project):
     assert "pytest step skipped" in (ok.stdout + ok.stderr).lower(), (
         f"FIRELINE_IN_TEST=1 did not skip the pytest step:\n{ok.stdout}\n{ok.stderr}")
 
-    # Contract check fails -> non-zero exit.
-    good_checker = (proj / "check_contract.py").read_text(encoding="utf-8")
-    (proj / "check_contract.py").write_text(
-        "def main(argv=None):\n"
-        "    print('TOTAL: 1 checks, 0 passed, 1 failed')\n"
-        "    return 1\n",
-        encoding="utf-8",
-    )
-    bad_check = run_project(proj)
-    assert bad_check.returncode != 0, f"run_all --mock passed with a failing checker:\n{bad_check.stdout}"
-    (proj / "check_contract.py").write_text(good_checker, encoding="utf-8")
+    # Contract check fails -> non-zero exit. Call run_all.main in-process with a
+    # stubbed checker and mock build (same gate code, no extra Python start-up;
+    # the real build + checker run is already tested by the subprocess above).
+    import check_contract as check_module
+    import mock.make_mock as mock_module
+    original_check_main = check_module.main
+    original_build = mock_module.build_all
+
+    def fake_check(argv=None):
+        print("TOTAL: 1 checks, 0 passed, 1 failed")
+        return 1
+
+    monkeypatch.setattr(run_all, "ROOT", proj)
+    monkeypatch.setattr(check_module, "main", fake_check)
+    monkeypatch.setattr(mock_module, "build_all", lambda root=None: None)
+    monkeypatch.setenv("FIRELINE_IN_TEST", "1")
+    bad_check_code = run_all.main(["--mock"])
+    assert bad_check_code != 0, "run_all --mock passed with a failing checker"
 
     # Tests fail -> non-zero exit. Run without FIRELINE_IN_TEST so run_all runs pytest.
     # The temp project has only a tiny smoke test, so there is no recursion.
+    monkeypatch.setattr(check_module, "main", lambda argv=None: 0)
+    monkeypatch.delenv("FIRELINE_IN_TEST", raising=False)
     (proj / "tests" / "test_smoke.py").write_text("def test_smoke():\n    assert False\n", encoding="utf-8")
-    bad_tests = run_project(proj, in_test=False)
-    assert bad_tests.returncode != 0, f"run_all --mock passed with failing tests:\n{bad_tests.stdout}"
+    bad_tests_code = run_all.main(["--mock"])
+    assert bad_tests_code != 0, "run_all --mock passed with failing tests"
+    monkeypatch.setattr(check_module, "main", original_check_main)
+    monkeypatch.setattr(mock_module, "build_all", original_build)
