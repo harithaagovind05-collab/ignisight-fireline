@@ -181,10 +181,11 @@ agents:
   use_stub: true  # true: stub layers + stub fire simulator; false: real layers/simulator
   layers:
     risk_map: "models/risk_map.npy"
-    elevation: "data/processed/elevation.npy"
-    slope: "data/processed/slope.npy"
-    vegetation: "data/processed/vegetation_density.npy"
-    moisture: "data/processed/moisture.npy"
+    elevation: "data/processed/public/elevation.npy"
+    slope: "data/processed/public/slope.npy"
+    vegetation: "data/processed/public/vegetation.npy"
+    moisture: "data/processed/public/moisture.npy"
+    spread_prior: "models/spread_prior.npy"
   results_dir: "agents/results"
 
   # Unit tunables
