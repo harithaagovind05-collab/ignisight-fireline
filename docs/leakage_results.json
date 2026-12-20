@@ -1,14 +1,12 @@
 {
-  "target_derived_features": [
-    "burning_neighbors_frac"
-  ],
+  "target_derived_features": [],
   "high_correlation_features": [],
   "high_auc_features": [],
   "constant_features": [],
-  "suspected_leakage": true,
+  "suspected_leakage": false,
   "details": {
-    "n_features_checked": 22,
-    "n_target_derived": 1,
+    "n_features_checked": 21,
+    "n_target_derived": 0,
     "n_high_corr": 0,
     "n_high_auc": 0,
     "n_constant": 0,

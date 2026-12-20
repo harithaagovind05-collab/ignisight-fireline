@@ -1,0 +1,172 @@
+# THE FIRELINE — Simulation Engine Interface
+
+Offline 64x64 grid wildfire simulator. Needs only Python 3.10+, numpy, pyyaml
+(pytest and matplotlib are optional). All tunables live in `config.yaml`.
+
+```python
+from sim.config import load_config
+from sim.state import make_state
+from sim.strategy import NoOpStrategy
+from sim.engine import simulate
+
+cfg = load_config("config.yaml")
+state = make_state(cfg, seed=42)
+result = simulate(state, NoOpStrategy(), seed=42, cfg=cfg)
+# Resume / Monte Carlo: simulate(..., start_t=10, max_steps=20)
+# Layer refresh hook: simulate(..., refresh_layers=callable(state, weather, t))
+```
+
+## State — dict of arrays shape (N, N) plus non-array keys
+
+| Key | Type | Meaning |
+|---|---|---|
+| `elevation` | float | metres above sea level |
+| `slope` | float | slope in degrees |
+| `aspect` | float | downslope direction in degrees, 0 = north |
+| `vegetation` | int | fuel class: 0 bare rock, 1 grass, 2 shola, 3 plantation, 4 scrub |
+| `moisture` | float | 0..1, 1 = very wet |
+| `risk_map` | float | 0..1, ML fire risk |
+| `vulnerability_map` | float | 0..1, ML exposure |
+| `spread_prior` | float | 0..1, prior spread likelihood |
+| `fire_state` | int8 | 0 unburnt, 1 burning, 2 burnt, 3 suppressed/firebreak |
+| `burn_timer` | int | remaining steps a burning cell stays burning |
+| `units` | list[dict] | `{id, pos, speed, capacity, cooldown, cooldown_remaining, distance_travelled, resources_used}` |
+| `weather` | dict | `{t, wind_speed, wind_dir_deg, moisture_scale}`, refreshed each step |
+
+`make_state(cfg, seed)` builds synthetic terrain (hill, four fuel patches,
+uniform moisture 0.35, smooth `risk_map`, `vulnerability_map`,
+`spread_prior`). Put `.npy` paths in `cfg["layers"]` for real layers.
+`make_controlled_state(cfg, elevation, fuel, moisture, risk_map, spread_prior, units)`
+builds uniform terrain for tests. `simulate()` never changes its input state.
+
+## `simulate(state, strategy, seed, cfg, refresh_layers=None, start_t=0, max_steps=None)`
+
+| Output key | Type | Meaning |
+|---|---|---|
+| `fire_history` | int8 array (T, N, N) | `fire_state` snapshot per step |
+| `burning_cells_per_step` | list[int] | burning cells after each step |
+| `burned_area_cells` | int | cells with final `fire_state == 2` |
+| `burned_fraction` | float | `burned_area_cells / (N * N)` |
+| `containment_step` | int or None | first step with no burning cells |
+| `weather_history` | list[dict] | weather dict per step |
+| `unit_positions` | int array (T, U, 2) | unit `(row, col)` per step |
+| `distance_travelled_total` / `_per_unit` | float / dict | path distance moved |
+| `resources_used_total` / `_per_unit` | int / dict | cells treated |
+| `actions_log` | list[dict] | raw strategy dict per step plus `rejected_orders` |
+| `runtime_seconds` | float | wall time |
+
+Deterministic: one `np.random.default_rng(seed)` is passed down.
+`max_steps` is the number of steps to run (default `cfg["max_steps"]`).
+`start_t` resumes at step `start_t` (no new ignition when `start_t > 0`).
+`refresh_layers(state, weather, t)` runs only when
+`layers_refresh.enabled` and weather change passed the thresholds.
+
+Step order: (1) weather, (2) optional layer refresh, (3) `strategy.act`,
+(4) units move/act/cooldown, (5) spread, (6) age burning cells, (7) record,
+(8) stop when no cell burns or max steps reached. Ignition is applied at
+t = 0 before step 1.
+
+## Strategy contract
+
+```python
+class MyStrategy(BaseStrategy):
+    def act(self, state, t):          # state is a copy; t is 0-based step
+        return {
+            "orders": [
+                {"unit_id": "u1", "target": (r, c), "action": "suppress"},
+                {"unit_id": "u2", "target": (r, c), "action": "firebreak"},
+                {"unit_id": "u3", "target": (r, c), "action": "hold"},
+            ],
+            "debug": None,            # optional, kept in actions_log
+        }
+```
+
+The engine executes all movement, cooldown and actions per unit:
+- Cooldown > 0: decrement, stay, no action.
+- Else move along a shortest 8-connected path (diagonal cost sqrt(2)) at
+  most `speed` cells, never into a burning cell (fire_state == 1). No path
+  means stay and no distance.
+- If within 1 cell of target and action is not hold: execute, then cooldown.
+  - `suppress`: burning cells within `actions.suppress_radius` of target,
+    nearest first, up to `capacity_cells` -> fire_state 3.
+  - `firebreak`: up to `capacity_cells` unburnt cells in a line of
+    `actions.firebreak_length` cells through target, perpendicular to the
+    downwind direction -> fire_state 3. Cooldown adds `firebreak_cooldown_extra`.
+- Unknown unit, bad/out-of-bounds target or unknown action: ignored and put
+  in `actions_log[t]["rejected_orders"]`.
+
+`NoOpStrategy` and `NearestBurningStrategy` live in `sim/strategy.py`
+(the latter is a test fixture only). Legacy `suppress` / `firebreaks`
+lists are still accepted.
+
+## Spread rule
+
+For each unburnt target cell and each burning 8-neighbour, per offset:
+
+```
+p = base_prob * fuel_spread_factor[target] * wind_factor * slope_factor
+    * (1 - moisture_weight * moisture_effective)
+    * (1 + risk_alpha * risk_map) * (1 + prior_beta * spread_prior)
+```
+
+`moisture_effective = clip(moisture * moisture_scale, 0, 1)`. `p` is
+clipped to 0..1; neighbours combine as `1 - prod(1 - p_i)`. Fuel class 0,
+burnt (2) and suppressed (3) cells never ignite. Vectorised over the 8
+offsets, no per-cell loops.
+
+**Wind convention.** `wind_dir_deg` (config keys `weather.wind_dir_base_deg`
+and `weather.wind_shifts[*].new_dir_deg`) is the direction the wind blows
+**FROM**: 0 = north, 90 = east, 180 = south, 270 = west (north = up = -row,
+east = +col). Fire is pushed **TOWARD** `(wind_dir_deg + 180) % 360`.
+Wind from the west (270) pushes fire east. For spread bearing `b` and
+downwind bearing `d`: `wind_factor = exp(wind_strength * (wind_speed /
+wind_speed_ref) * cos(b - d))`. Downwind > 1, upwind < 1, crosswind = 1;
+one scalar per offset.
+
+**Slope.** `tan_slope = (elev[target] - elev[source]) / (cell_size_m * dist)`
+with `dist` 1 orthogonal, sqrt(2) diagonal;
+`slope_factor = clip(exp(slope_strength * tan_slope), min_slope_factor,
+max_slope_factor)`. Uphill > 1, downhill < 1; one (64, 64) array per offset.
+
+**Weather.** `weather_at(t, cfg, rng=None) -> (wind_speed, wind_dir_deg,
+moisture_scale)`. Supports `wind_shifts` (`{t_step, new_dir_deg, optional
+new_speed}`), a daily moisture cycle (driest in the afternoon ~15:00,
+`moisture_daily_amplitude`), and optional seeded gusts (`weather.gust_std`,
+default 0).
+
+## Config keys
+
+- Grid/time: `grid_size`, `cell_size_m`, `time_step_minutes`, `max_steps`,
+  `ignition`, `rng_default_seed`, `layers`, `moisture_base` (0..1, used by
+  `make_state` when no moisture layer is loaded).
+- `spread`: `base_prob`, `wind_strength`, `slope_strength`, `moisture_weight`,
+  `risk_alpha`, `prior_beta`, `wind_speed_ref`, `min_slope_factor`,
+  `max_slope_factor`.
+- `units`: list of `{id, speed_cells_per_step, capacity_cells,
+  cooldown_steps, start: [r, c]}`.
+- `actions`: `suppress_radius`, `firebreak_length`,
+  `firebreak_cooldown_extra`.
+- `layers_refresh`: `enabled`, `moisture_change_threshold`,
+  `wind_change_threshold_deg`.
+- `weather`: `wind_speed_base`, `wind_dir_base_deg` (FROM direction),
+  `wind_shifts_enabled` (false disables all shifts), `wind_shifts`,
+  `moisture_daily_amplitude`, `gust_std`. The default shift at step 20
+  rotates the wind by 90 degrees.
+- `fuel_table`: per class `{name, spread_factor, burn_steps}`.
+- `scenarios`: name -> overrides for `ignition`, `wind_dir_base_deg`,
+  `wind_speed_base`, `wind_shifts`, `moisture`, `num_units`. Shipped
+  scenarios: `calm`, `windy_shift`, `dry_multi_ignition`.
+  `sim.config.apply_scenario(cfg, name)` returns a copy of the config with
+  the overrides applied (`name=None` returns a plain copy).
+
+## Scripts
+
+- `python calibrate.py` — 30-seed NoOp `burned_fraction` mean/min/max, mean
+  `containment_step`, plus NearestBurning mean burned cells.
+- `python evaluate.py --n 30` — compares NoOp vs NearestBurning on identical
+  states and seeds; prints a table and writes `results.csv`, `results.json`.
+  Add `--scenario NAME` for one scenario or `--all-scenarios` to print one
+  table per scenario and write `results_<scenario>.csv` / `.json`.
+- `sim.montecarlo.burn_probability(state, cfg, n_runs, horizon_steps, seed)`
+  — burn probability map from NoOp runs resumed from `state`.
+- `pytest` — run all tests from `fireline/`.

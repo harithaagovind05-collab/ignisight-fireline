@@ -52,6 +52,9 @@ data/*
 
 # Model weights / checkpoints
 models/*
+!models/risk_map.npy
+!models/vulnerability_map.npy
+!models/spread_prior.npy
 !models/.gitkeep
 *.pt
 *.pth
@@ -79,3 +82,11 @@ __pycache__/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Small public test-area downloads and built public layers (shared, under 2 MB)
+!data/supplementary/
+!data/supplementary/*
+!data/processed/public/
+!data/processed/public/*
+!data/processed/public/scenarios/
+!data/processed/public/scenarios/*

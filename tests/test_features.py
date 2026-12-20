@@ -14,7 +14,7 @@ from src.ml.features import (
 EXPECTED_NEW_COLUMNS = {
     'month_num', 'day_num', 'month_sin', 'month_cos', 'day_sin', 'day_cos',
     'fire_season', 'slope', 'wind_u', 'wind_v', 'dryness_index', 'veg_density',
-    'burning_neighbors_frac', 'temp_humidity_ratio', 'wind_dryness', 'elev_band',
+    'temp_humidity_ratio', 'wind_dryness', 'elev_band',
 }
 
 
@@ -75,6 +75,17 @@ def test_compute_temporal_features_only_adds_temporal(raw_wildfire_df):
     added = set(out.columns) - set(raw_wildfire_df.columns)
     assert added == {'month_num', 'day_num', 'month_sin', 'month_cos',
                      'day_sin', 'day_cos', 'fire_season'}
+
+
+def test_burning_neighbors_flag_default_off(small_config, raw_wildfire_df):
+    out = build_features(raw_wildfire_df, small_config)
+    assert 'burning_neighbors_frac' not in out.columns
+
+
+def test_burning_neighbors_flag_on(small_config, raw_wildfire_df):
+    out = build_features(raw_wildfire_df, small_config, use_burning_neighbors=True)
+    assert 'burning_neighbors_frac' in out.columns
+    assert out['burning_neighbors_frac'].between(0, 1).all()
 
 
 def test_prepare_features_for_training(small_config, raw_wildfire_df):

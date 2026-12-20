@@ -26,9 +26,18 @@ def resolve_model_name(config: dict, model_name: Optional[str] = None) -> str:
     results_file = Path("docs/training_results.json")
     if results_file.exists():
         with open(results_file) as f:
-            test_results = json.load(f).get('test_results', {})
-        if test_results:
-            return max(test_results, key=lambda k: test_results[k]['roc_auc'])
+            data = json.load(f)
+        if data.get('best_model'):
+            return data['best_model']
+        cv_results = data.get('cv_results', {})
+        if cv_results:
+            from src.ml.train import select_best_model_name
+            sel = data.get('selection', {})
+            return select_best_model_name(
+                cv_results,
+                primary=sel.get('primary', 'pr_auc_mean'),
+                tiebreaker=sel.get('tiebreaker', 'roc_auc_mean'),
+            )
     return 'random_forest'
 
 
@@ -147,8 +156,11 @@ def engineer_grid_features(grid_df: pd.DataFrame, config_path: str = "config.yam
     """
     from src.ml.features import build_features
 
-    # Build features (without target-dependent features)
-    df = build_features(grid_df, config_path)
+    config = load_config(config_path)
+    use_burning_neighbors = bool(config.get('features', {}).get('use_burning_neighbors', False))
+
+    # Build features. burning_neighbors_frac only exists when enabled in config.
+    df = build_features(grid_df, config_path, use_burning_neighbors=use_burning_neighbors)
 
     # Drop target-dependent features if they were created
     target_features = ['burning_neighbors_frac', 'fire']
@@ -156,8 +168,8 @@ def engineer_grid_features(grid_df: pd.DataFrame, config_path: str = "config.yam
         if col in df.columns:
             df = df.drop(columns=[col])
 
-    # Add dummy burning_neighbors_frac for model compatibility (grid has no fire history)
-    if 'burning_neighbors_frac' not in df.columns:
+    # The grid has no fire history; use zero exposure when the feature is enabled
+    if use_burning_neighbors:
         df['burning_neighbors_frac'] = 0.0
 
     return df
@@ -222,14 +234,15 @@ def predict_risk(grid_features: pd.DataFrame,
     else:
         probs = model.predict_proba(X)[:, 1]
 
-    # Reshape to grid
-    risk_map = probs.reshape(grid_size, grid_size)
+    # Reshape to grid and store as float32
+    risk_map = probs.reshape(grid_size, grid_size).astype(np.float32)
 
     return risk_map
 
 
 def save_risk_map(risk_map: np.ndarray, output_path: str = "models/risk_map.npy") -> None:
-    """Save risk map to numpy file."""
+    """Save risk map to numpy file as float32."""
+    risk_map = np.asarray(risk_map, dtype=np.float32)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     np.save(output_path, risk_map)
     print(f"Risk map saved to {output_path}")
@@ -277,6 +290,65 @@ def predict_from_model(model_name: Optional[str] = None,
     return risk_map
 
 
+def get_training_fire_rate(config_path: str = "config.yaml",
+                           df: Optional[pd.DataFrame] = None) -> Optional[float]:
+    """Get the fire rate (mean of the target) from the training data."""
+    if df is not None and 'fire' in df.columns:
+        return float(df['fire'].mean())
+    candidates = []
+    try:
+        from src.ml.clean_data import get_source_dir
+        folder = get_source_dir(config_path=config_path)
+        candidates.extend([folder / 'features.csv', folder / 'cleaned_data.csv'])
+    except Exception:
+        pass
+    candidates.extend([Path("data/processed/features.csv"),
+                       Path("data/processed/cleaned_data.csv")])
+    for path in candidates:
+        if path.exists():
+            data = pd.read_csv(path, usecols=['fire'])
+            return float(data['fire'].mean())
+    return None
+
+
+def check_base_rate(risk_map: np.ndarray, training_fire_rate: Optional[float],
+                    max_factor: float = 2.0,
+                    verbose: bool = True) -> Optional[Dict[str, Any]]:
+    """
+    Compare the mean of the risk map with the fire rate in the training data.
+
+    Warns when they differ by more than max_factor (in either direction).
+    """
+    if training_fire_rate is None or training_fire_rate <= 0:
+        if verbose:
+            print("\nBase-rate check skipped: training fire rate not available")
+        return None
+
+    map_mean = float(np.mean(risk_map))
+    ratio = map_mean / training_fire_rate
+    warning = (ratio > max_factor) or (ratio < 1.0 / max_factor)
+
+    if verbose:
+        print("\nBase-rate check:")
+        print(f"  Mean of risk map:         {map_mean:.4f}")
+        print(f"  Training fire rate:       {training_fire_rate:.4f}")
+        print(f"  Ratio (map mean / rate):  {ratio:.2f} (limit: {1.0/max_factor:.2f} to {max_factor:.2f})")
+        if warning:
+            print("  ⚠️  WARNING: risk map mean differs from the training fire rate by "
+                  f"more than a factor of {max_factor:g}. Treat the map as a rank, "
+                  "not as raw probabilities.")
+        else:
+            print("  ✅ Risk map mean is within the base-rate tolerance")
+
+    return {
+        'map_mean': map_mean,
+        'training_fire_rate': float(training_fire_rate),
+        'ratio': float(ratio),
+        'max_factor': float(max_factor),
+        'warning': bool(warning),
+    }
+
+
 def get_risk_statistics(risk_map: np.ndarray) -> Dict[str, float]:
     """Get statistics from risk map."""
     return {
@@ -319,6 +391,9 @@ def main(config_path: str = "config.yaml") -> np.ndarray:
         output_path=output_path,
         config_path=config_path
     )
+
+    max_factor = pred_config.get('base_rate_max_factor', 2.0)
+    check_base_rate(risk_map, get_training_fire_rate(config_path), max_factor=max_factor)
 
     stats = get_risk_statistics(risk_map)
     print("\nRisk Map Statistics:")

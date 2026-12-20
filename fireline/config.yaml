@@ -1,0 +1,134 @@
+# THE FIRELINE — simulation config (Ooty / Nilgiris demo)
+# Every tunable number lives here. Do not hard-code numbers in sim code.
+
+# Grid and time
+grid_size: 64                 # grid is grid_size x grid_size cells
+cell_size_m: 100              # width of one cell in metres (used by slope physics)
+time_step_minutes: 10         # minutes per simulation step
+max_steps: 144                # 144 steps x 10 min = 24 hours
+
+# Ignition cells [row, col]. Fire starts here at step 0.
+ignition:
+  - [32, 32]
+  - [40, 28]
+
+# Fuel classes. 0 = bare rock: never burns.
+#   spread_factor: multiplier on ignition probability (0..~1.5)
+#   burn_steps:   how many steps a burning cell stays burning before it is burnt
+fuel_table:
+  0:
+    name: bare_rock
+    spread_factor: 0.0
+    burn_steps: 0
+  1:
+    name: grass
+    spread_factor: 1.2
+    burn_steps: 18
+  2:
+    name: shola_forest
+    spread_factor: 0.8
+    burn_steps: 22
+  3:
+    name: eucalyptus_pine_plantation
+    spread_factor: 1.0
+    burn_steps: 20
+  4:
+    name: scrub
+    spread_factor: 0.6
+    burn_steps: 20
+
+# Fire spread rule:
+#   p = base_prob * fuel_spread_factor * wind_factor * slope_factor
+#       * (1 - moisture_weight * moisture_effective) * (1 + risk_alpha * risk_map)
+#       * (1 + prior_beta * spread_prior)
+spread:
+  base_prob: 0.30             # base ignition probability per neighbour per step
+  wind_strength: 0.5          # strength of wind effect (used by wind_factor)
+  slope_strength: 0.5         # strength of slope effect (used by slope_factor)
+  moisture_weight: 0.6        # how much moisture lowers ignition (0..1)
+  risk_alpha: 0.8             # how much risk_map raises ignition (0 = ignore risk)
+  prior_beta: 0.5             # how much spread_prior raises ignition (0 = ignore prior)
+  wind_speed_ref: 10.0        # m/s used to normalise wind speed in wind_factor
+  min_slope_factor: 0.25      # lower clamp for slope_factor (steep downhill)
+  max_slope_factor: 4.0       # upper clamp for slope_factor (steep uphill)
+
+# Firefighting units. The strategy only decides orders; the engine executes.
+#   speed_cells_per_step: max path cells moved per step
+#   capacity_cells:       max cells treated per action
+#   cooldown_steps:       idle steps after an action
+#   start:                [row, col] start position
+units:
+  - {id: u1, speed_cells_per_step: 3.0, capacity_cells: 8, cooldown_steps: 2, start: [18, 18]}
+  - {id: u2, speed_cells_per_step: 3.0, capacity_cells: 8, cooldown_steps: 2, start: [18, 46]}
+  - {id: u3, speed_cells_per_step: 3.0, capacity_cells: 8, cooldown_steps: 2, start: [46, 18]}
+  - {id: u4, speed_cells_per_step: 3.0, capacity_cells: 8, cooldown_steps: 2, start: [46, 46]}
+
+# Unit action parameters
+actions:
+  suppress_radius: 2.0          # cells within this distance of target burn/are suppressed
+  firebreak_length: 9           # length in cells of the firebreak line through target
+  firebreak_cooldown_extra: 2   # extra cooldown steps after a firebreak action
+
+# Optional layer refresh hook (e.g. the ML lead's model)
+#   enabled:                     call refresh_layers only if true
+#   moisture_change_threshold:   call when |moisture_scale change| >= this
+#   wind_change_threshold_deg:   call when wind direction change >= this (degrees)
+layers_refresh:
+  enabled: false
+  moisture_change_threshold: 0.05
+  wind_change_threshold_deg: 20
+
+# Weather over time
+weather:
+  wind_speed_base: 3.0        # m/s
+  wind_dir_base_deg: 90.0     # degrees; direction the wind blows FROM (meteorological, 0=N, 90=E)
+  wind_shifts_enabled: true   # set false to disable all wind shifts (use wind_dir_base_deg all run)
+  wind_shifts:                # list of {t_step, new_dir_deg, optional new_speed}; FROM direction; last shift at or before t applies
+    - {t_step: 20, new_dir_deg: 180.0}   # default 90-degree rotation at step 20 (tests replanning)
+    - {t_step: 60, new_dir_deg: 270.0}
+    - {t_step: 100, new_dir_deg: 0.0}
+  moisture_daily_amplitude: 0.15   # daily moisture swing; driest in the afternoon (~15:00)
+  gust_std: 0.0                    # optional wind gust noise (m/s, seeded by the rng); 0 = off
+
+# Base moisture field value (0..1) used by make_state() when no layer is loaded.
+moisture_base: 0.35
+
+# Named scenarios. Each entry overrides keys in the default config above:
+#   ignition:            list of [row, col] ignition cells
+#   wind_dir_base_deg:   wind FROM direction (degrees)
+#   wind_speed_base:     wind speed (m/s)
+#   wind_shifts:         list of wind shifts (empty list = no shifts)
+#   moisture:            base moisture value (0..1)
+#   num_units:           use only the first N units from units above
+scenarios:
+  calm:
+    ignition: [[32, 32]]
+    wind_dir_base_deg: 90.0
+    wind_speed_base: 1.0
+    wind_shifts: []
+    moisture: 0.35
+    num_units: 3
+  windy_shift:
+    ignition: [[32, 32]]
+    wind_dir_base_deg: 90.0
+    wind_speed_base: 6.0
+    wind_shifts:
+      - {t_step: 20, new_dir_deg: 180.0}
+    moisture: 0.30
+    num_units: 4
+  dry_multi_ignition:
+    ignition: [[28, 28], [36, 34], [44, 30]]
+    wind_dir_base_deg: 90.0
+    wind_speed_base: 4.0
+    wind_shifts:
+      - {t_step: 20, new_dir_deg: 180.0}
+    moisture: 0.18
+    num_units: 4
+
+# Default seed for make_state() and simulate() when none is given
+rng_default_seed: 42
+
+# Optional: paths to real int8/float .npy layers (keys: elevation, slope, aspect,
+# vegetation, moisture, risk_map, vulnerability_map, spread_prior).
+# Empty = build synthetic terrain in make_state().
+layers: {}

@@ -1,0 +1,23 @@
+{
+  "roc_auc": 0.91,
+  "precision": 0.809,
+  "recall": 0.79,
+  "confusion_matrix": [
+    [
+      820,
+      63
+    ],
+    [
+      71,
+      267
+    ]
+  ],
+  "feature_importance": {
+    "vegetation": 0.31,
+    "moisture": 0.24,
+    "slope": 0.17,
+    "elevation": 0.12,
+    "wind_speed": 0.09,
+    "wind_alignment": 0.07
+  }
+}

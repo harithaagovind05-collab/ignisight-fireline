@@ -2,7 +2,11 @@
 
 # Data settings
 data:
-  source: "synthetic"  # "uci" or "synthetic"
+  source: "synthetic"  # "synthetic", "public" or "core"; pipeline reads the matching folder
+  processed_dirs:  # folder per data.source
+    synthetic: "data/processed/synthetic"
+    public: "data/processed/public"
+    core: "data/processed/core"
   n_samples: 5000
   test_size: 0.2
   random_seed: 42
@@ -18,6 +22,7 @@ features:
   vegetation_col: "vegetation"
   slope_window: 3  # window size for slope calculation
   neighbor_radius: 1  # radius for neighbor features
+  use_burning_neighbors: false  # burning_neighbors_frac uses target labels (leakage); off by default
 
 # Model settings
 models:
@@ -53,9 +58,10 @@ leakage:
 
 # Training settings
 training:
-  cv_folds: 5
-  scoring: "roc_auc"
-  metrics: ["roc_auc", "pr_auc", "recall", "f1"]
+  cv_folds: 5  # spatial K-fold CV for model selection
+  spatial_blocks: 20  # grid blocks per axis for spatial CV folds
+  scoring: "pr_auc"  # primary selection metric (mean PR-AUC)
+  metrics: ["pr_auc", "roc_auc", "brier", "recall", "f1"]
 
 # Calibration settings (threshold and method are chosen on a spatial validation split)
 calibration:
@@ -70,7 +76,7 @@ calibration:
 
 # Pipeline settings
 pipeline:
-  intermediate_dir: "data/processed"  # saved cleaned/feature data for skipped steps
+  intermediate_dir: null  # null = use data.processed_dirs[data.source]
 
 # Prediction settings
 prediction:
@@ -80,6 +86,89 @@ prediction:
   model_name: null  # null = best model by ROC-AUC from training results
   calibration_method: null  # null = best method from calibration results
   decision_threshold: null  # null = threshold from calibration results
+  base_rate_max_factor: 2.0  # warn if risk map mean differs from training fire rate by more than this
+  report_path: "docs/model_report.md"
+
+# Public supplementary data settings (only used by src/data/fetch_public.py and build_public_layers.py)
+public_data:
+  centre_lat: 11.444215517336811  # test-area centre, Nilgiris
+  centre_lon: 76.659594767669  # test-area centre, Nilgiris
+  box_km: 6.4  # box side length in km (64 cells x 100 m)
+  start_date: "2026-02-01"  # Open-Meteo weather date range (YYYY-MM-DD), dry season
+  end_date: "2026-04-15"
+  output_dir: "data/supplementary"  # downloaded raw files (not committed)
+  layers_dir: "data/processed/public"  # built 64x64 layers
+  elevation_source: "copernicus_cog"  # "copernicus_cog" (30 m COG window) or "openmeteo" (32x32 samples, cubic spline)
+  elevation_resampling: "average"  # COG fine-to-coarse resampling: "average" (area mean) or "cubic"
+  elevation_sample_size: 32  # N x N elevation points for the Open-Meteo fallback, interpolated to 64x64
+  elevation_request_delay_seconds: 1.0  # pause between Open-Meteo elevation requests (max 100 points each)
+  elevation_cog_base_url: "https://copernicus-dem-30m.s3.amazonaws.com"
+  elevation_api: "https://api.open-meteo.com/v1/elevation"
+  landcover_tile_url: "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map"
+  weather_api: "https://archive-api.open-meteo.com/v1/archive"
+  firms_api: "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
+  firms_source: "VIIRS_SNPP_NRT"
+  firms_day_range: 5
+  firms_key_env: "FIRMS_API_KEY"  # API key is read from this environment variable only
+  timeout: 30  # seconds per HTTP request
+  retries: 3
+  weather_step_minutes: 10  # target spacing of the weather time series
+  scenario_window_hours: 24  # candidate scenario window length (144 steps at 10 min)
+  scenario_direction_smooth_steps: 5  # circular moving-average window for wind direction shifts
+  scenarios_dir: "data/processed/public/scenarios"  # saved scenario .npz files
+  scenarios_report_path: "docs/scenarios.md"
+  scenarios_plot_path: "docs/scenarios.png"
+  moisture_proxy:  # time-mean moisture proxy weights
+    humidity_weight: 0.6
+    temperature_weight: 0.25
+    precipitation_weight: 0.15
+  vegetation_default: 0.0  # vegetation value for unknown WorldCover classes
+  vegetation_classes:  # ESA WorldCover class code -> vegetation density 0..1
+    10: 1.0
+    20: 0.75
+    30: 0.6
+    40: 0.45
+    50: 0.05
+    60: 0.05
+    70: 0.0
+    80: 0.0
+    90: 0.5
+    95: 0.8
+    100: 0.3
+
+# Scenario selection settings (used by src/data/scenarios.py)
+scenarios:
+  windy_dry_min_humidity_percentile: 25  # windows with min humidity in the lowest 25% are eligible
+  local_timezone: "Asia/Calcutta"  # local time for daytime mean humidity
+  daytime_start_hour: 10  # 10:00 local
+  daytime_end_hour: 17  # 17:00 local (inclusive)
+  wind_shift_span_steps: 6  # compare smoothed direction 6 steps (1 hour) apart
+  wind_shift_min_speed: 1.5  # m/s at both span ends
+  wind_shift_fallback_min_speed: 0.5  # m/s fallback if no span meets the limit
+  wind_shift_humidity_percentile: 50  # window min humidity must be in lowest 50% (dry enough)
+  wind_shift_humidity_fallback_percentile: 75  # fallback humidity percentile, then no limit
+  stress_wind_factor: 1.0  # optional what-if multiplier for wind_speed, wind_u, wind_v (1.0 = off)
+
+# Vulnerability map settings
+vulnerability:
+  kernel_size: 7  # neighbourhood side length in grid cells (odd)
+  sigma_along: 2.0  # Gaussian spread along the wind direction (cells)
+  sigma_across: 1.0  # Gaussian spread across the wind direction (cells)
+  fuel_threshold: 0.5  # vegetation >= this counts as high-fuel
+  output_path: "models/vulnerability_map.npy"
+  plot_path: "docs/vulnerability_map.png"
+
+# Spread prior settings (PLACEHOLDER coefficients: calibrate on real historical fires)
+spread_prior:
+  base_rate: 0.15  # spread probability for average fuel, dry-moderate, no wind, flat ground
+  fuel_min: 0.1  # fuel factor at zero vegetation (floor)
+  moisture_decay: 2.0  # moisture factor = exp(-moisture_decay * moisture)
+  wind_weight: 1.0  # wind factor = 1 + wind_weight * alignment, alignment in [-1, 1]
+  slope_weight: 0.01  # slope factor = exp(slope_weight * elevation_diff_m), uphill faster
+  min_slope_factor: 0.25  # lower clip for steep downhill
+  max_slope_factor: 2.0  # upper clip for steep uphill
+  time_step_minutes: 10  # prior is for one 10-minute step
+  output_path: "models/spread_prior.npy"
 
 # Feature importance plot
 visualization:

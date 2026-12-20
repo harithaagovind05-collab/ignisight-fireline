@@ -1,0 +1,73 @@
+"""Shared pytest fixtures for the Fireline tests.
+
+The mock data set is built once per test session into a temp folder.
+Tests never read the committed data/processed or results folders.
+"""
+import copy
+import os
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def fast_test_config() -> dict:
+    """Small version of config.yaml so one mock build takes about 2 seconds."""
+    cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+    cfg = copy.deepcopy(cfg)
+    cfg["grid"]["size"] = 24
+    cfg["time"]["n_steps"] = 36
+    cfg["runs"]["seeds"] = [7, 13]
+    cfg["monte_carlo"]["runs"] = 1
+    cfg["monte_carlo"]["snapshot_every"] = 12
+    cfg["sensitivity"]["n_units"] = [1, 2, 4]
+    cfg["sensitivity"]["seeds"] = 2
+    cfg["wind"]["shift_step"] = 18
+    cfg["wind"]["shift_ramp_steps"] = 2
+    cfg["mock"]["ignition"] = [3, 18]
+    cfg["mock"]["fire_jump_cells"] = 6
+    cfg["units"]["start_position"] = [22, 2]
+    return cfg
+
+
+@pytest.fixture(scope="session")
+def mock_project(tmp_path_factory):
+    """Build the mock handover data once into a temp project folder."""
+    from mock.make_mock import build_all
+
+    root = tmp_path_factory.mktemp("fireline_mock")
+    (root / "config.yaml").write_text(
+        yaml.safe_dump(fast_test_config(), sort_keys=False), encoding="utf-8"
+    )
+    build_all(root)
+    return root
+
+
+@pytest.fixture(scope="session")
+def full_size_project(tmp_path_factory):
+    """Build the mock at the full config.yaml size into a temp folder."""
+    from mock.make_mock import build_all
+
+    root = tmp_path_factory.mktemp("fireline_full")
+    (root / "config.yaml").write_text(
+        (ROOT / "config.yaml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    build_all(root)
+    return root
+
+
+def pytest_collection_modifyitems(config, items):
+    """Skip full_size tests unless run_all --mock or -m full_size asked for them."""
+    requested = os.environ.get("FIRELINE_FULL_SIZE") == "1"
+    markexpr = config.getoption("-m") or ""
+    if requested or "full_size" in markexpr:
+        return
+    skip = pytest.mark.skip(reason="full_size test: run `python run_all.py --mock` or `pytest -m full_size`")
+    for item in items:
+        if "full_size" in item.keywords:
+            item.add_marker(skip)

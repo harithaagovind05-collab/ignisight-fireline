@@ -1,0 +1,210 @@
+# Fireline data contract
+
+This is the handover format for Mission 01: The Fireline.
+All four teammates write and read the files below.
+`check_contract.py` checks every rule in this document.
+
+## 1. Basics
+
+- Grid: 64 x 64 cells, 100 m per cell. Row 0 is north, column 0 is west.
+  Row numbers grow to the south, column numbers grow to the east.
+- Time: 144 steps of 10 minutes (24 h). Step 0 is ignition, step 144 is the end.
+- All arrays are numpy arrays. All numbers come from `config.yaml`.
+- Processed inputs live in `data/processed/`. Outputs live in `results/`.
+- Every file name uses the strategy names exactly as written here:
+  `none`, `nearest`, `risk`, `risk_firebreak`.
+
+## 2. Processed layers (`data/processed/`)
+
+One `.npy` file per layer, shape `(64, 64)`, dtype `float32`:
+
+| File | Range | Meaning |
+|---|---|---|
+| `elevation.npy` | 0 to 6000 | height above sea level in metres |
+| `slope.npy` | 0 to 90 | slope in degrees, never negative |
+| `vegetation.npy` | 0 to 1 | vegetation cover, 1 = dense fuel |
+| `moisture.npy` | 0 to 1 | fuel moisture, 1 = wet |
+| `risk_map.npy` | 0 to 1 | modelled fire risk, 1 = highest risk |
+
+No non-finite values (NaN, inf) are allowed.
+
+## 3. Wind schedule (`data/processed/wind_schedule.npy`)
+
+Shape `(144, 2)`, dtype `float32`:
+
+- column 0: wind speed in km/h, range 0 to 120
+- column 1: wind direction in degrees, range 0 to 360
+
+Direction is the direction the wind blows TOWARD, clockwise from north
+(0 = north, 90 = east, 180 = south, 270 = west).
+In grid units the wind vector is `(row, col) = (-cos(dir), sin(dir))`.
+
+## 4. Model metrics (`data/processed/model_metrics.json`)
+
+A JSON object with these keys:
+
+| Key | Type | Rule |
+|---|---|---|
+| `roc_auc` | float | 0 to 1 |
+| `precision` | float | 0 to 1 |
+| `recall` | float | 0 to 1 |
+| `confusion_matrix` | 2 x 2 list of ints | `[[TN, FP], [FN, TP]]`, all >= 0 |
+| `feature_importance` | object | feature name -> number, at least one entry |
+
+`precision` and `recall` must match the confusion matrix:
+`precision = TP / (TP + FP)`, `recall = TP / (TP + FN)` (within `checks.metric_tolerance`).
+
+## 5. Run files (`results/{strategy}_{seed}.npz`)
+
+One file per strategy and per seed in `config.yaml -> runs.seeds`.
+Keys: `fire_state`, `unit_positions`, `unit_actions`, `replan_events`, `metrics`.
+
+Load with `np.load(path, allow_pickle=True)`.
+`unit_actions` and `replan_events` are lists stored as object arrays
+(pickle is required to load them).
+
+### 5.1 `fire_state`
+
+Shape `(145, 64, 64)`, dtype `int8`. Values:
+
+| Value | Meaning |
+|---|---|
+| 0 | unburnt |
+| 1 | burning |
+| 2 | burnt |
+| 3 | protected / firebreak |
+
+Rules:
+- `fire_state[0]` has at least one burning cell (value 1): the ignition is not empty.
+- `fire_state[0]` has no cells with value 2 or 3.
+- A cell with value 2 (burnt) never changes to another value in later frames.
+
+### 5.2 `unit_positions`
+
+Shape `(145, n_units, 2)`, signed integer dtype (`int16`).
+`unit_positions[t, k] = (row, col)` is the position of unit `k` at step `t`.
+Values are in `0 .. 63`.
+
+### 5.3 `unit_actions`
+
+List of dicts. Each dict has exactly these keys:
+
+| Key | Type | Rule |
+|---|---|---|
+| `unit_id` | int | 0 to `n_units - 1` |
+| `step` | int | 0 to 143 |
+| `action` | str | `move`, `suppress`, or `firebreak` |
+| `target` | [int, int] | `(row, col)` in the grid |
+| `risk_score` | float | `risk_map` at the target, 0 to 1 |
+| `wind_alignment` | float | -1 to 1, cosine between the unit's move (or target) direction and the wind direction; 0 if there is no direction |
+| `distance` | float | metres moved in this action, using the Chebyshev rule below (0 for `suppress` and `firebreak`) |
+
+Timing: an action with `step = t` uses `fire_state[t]` and `unit_positions[t]`.
+After the action the unit is at `unit_positions[t + 1]`.
+For a `move` action, `target` is the new position.
+The strategy `none` has no actions.
+
+### 5.3.1 Unit movement and distance (decision, 2026-12-19)
+
+- **Speed limit.** In one step a unit can move at most
+  `units.speed_cells_per_step` cells (from `config.yaml`). Distance per step is
+  **Chebyshev distance**: `max(|dr|, |dc|) <= speed_cells_per_step`.
+- **Distance travelled.** `distance` of a move action is the Chebyshev distance
+  of that move multiplied by `grid.cell_size_m`:
+  `distance = max(|dr|, |dc|) * cell_size_m` metres.
+  This equals the straight-line distance only for north, south, east or west moves.
+- `metrics.distance` is the sum of `distance` over all actions.
+- `suppress` and `firebreak` actions do not move the unit. Their `distance` is 0,
+  and the unit stays at the same position: `unit_positions[t + 1, k] == unit_positions[t, k]`.
+- For every step `t` and every unit `k`, the Chebyshev distance between
+  `unit_positions[t, k]` and `unit_positions[t + 1, k]` is at most
+  `speed_cells_per_step`.
+- The mock generator, `check_contract.py` and the metrics all use this one rule.
+
+### 5.4 `replan_events`
+
+List of pairs `(step, reason)`. `step` is an int in `0 .. 144`.
+`reason` is a short string, for example `wind_shift` or `fire_jump`.
+The strategy `none` has no replan events.
+
+### 5.5 `metrics`
+
+Dict with exactly these keys:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `burned_cells` | int | number of cells with value 2 in `fire_state[144]` |
+| `containment_step` | int | first step `t >= 1` with no burning cells; `-1` if fire still burns at step 144 |
+| `units_used` | int | number of units with at least one action |
+| `distance` | float | sum of `distance` over all actions, in metres |
+
+## 6. Burn probability (`results/burn_prob_{strategy}.npz`)
+
+One file per strategy. Keys: `burn_prob`, `snapshot_steps`.
+
+- `snapshot_steps`: int array `[0, 6, 12, ..., 144]` (25 values, every 6 steps).
+- `burn_prob`: shape `(25, 64, 64)`, dtype `float32`, values 0 to 1.
+  `burn_prob[i, r, c]` = share of Monte Carlo runs where cell `(r, c)`
+  has value 2 (burnt) in `fire_state[snapshot_steps[i]]`.
+- The values never decrease over `i`.
+
+## 7. Leaderboard (`results/leaderboard.csv`)
+
+One row per strategy, in the order `none`, `nearest`, `risk`, `risk_firebreak`.
+Columns:
+
+`strategy, n_seeds, burned_cells_mean, burned_cells_std, containment_step_mean,
+containment_step_std, units_used_mean, units_used_std, distance_mean, distance_std`
+
+Mean and standard deviation (ddof = 1) come from the run files of that strategy.
+`containment_step = -1` (not contained) is kept as is in the statistics.
+`check_contract.py` recomputes every mean and std from the run files and
+compares them within `checks.summary_tolerance`.
+
+Outcome rule (mock ordering): `burned_cells_mean` must fall in the order
+`none >= nearest >= risk >= risk_firebreak`.
+
+## 8. Sensitivity (`results/sensitivity.csv`)
+
+Columns: `strategy, n_units, mean_burned, ci_low, ci_high`.
+
+- `strategy`: one of the four strategy names
+- `n_units`: positive int, from `config.yaml -> sensitivity.n_units`
+- `mean_burned`: mean `burned_cells` over the sensitivity seeds
+- `ci_low`, `ci_high`: 95 % confidence interval, `ci_low <= mean_burned <= ci_high`
+
+Raw per-seed values may be stored in `results/sensitivity_runs.csv` with columns
+`strategy, n_units, seed, burned_cells`. If that file is absent (Phase 1 mock data),
+`check_contract.py` recomputes the sweep with the deterministic mock generator.
+It recomputes `mean_burned` and the CI from the raw values within
+`checks.summary_tolerance`.
+
+Outcome rule: `mean_burned` must fall (or stay equal) as `n_units` rises.
+
+## 9. Config (`config.yaml`)
+
+All tunable numbers live here: grid size, cell size, steps, number of units,
+unit speed, unit capacity, unit cooldown, run seeds, Monte Carlo runs,
+snapshot interval, sensitivity unit counts, wind shift step and angle.
+Code must read these values from `config.yaml`, not hard-code them.
+
+- `checks.*`: tolerances used by `check_contract.py`.
+- `sensitivity.confidence`: confidence level of the sensitivity interval.
+- `owners`: list of `{match, owner}` entries used in missing-file errors.
+  The first match (exact path or path prefix) wins. The four owner roles are
+  `ML lead`, `Simulation engineer`, `Agents lead`, `Integration`.
+  A missing `config.yaml` always names `Integration`.
+
+## 10. Validation
+
+Run `python check_contract.py [--root PATH] [--mock]` (or `python run_all.py --mock`).
+
+The script prints a PASS/FAIL/WARN table for every file and rule in this document.
+Exit code 0 means no hard failure.
+
+- **Correctness checks** are hard failures in both modes: shapes, dtypes, ranges,
+  fire-state rules, Chebyshev speed and distance, action timing, recomputed
+  leaderboard and sensitivity values, and precision/recall consistency.
+- **Outcome checks** (strategy ordering and sensitivity trend) are hard failures
+  with `--mock` and warnings (`WARN`) on real data.
+- Missing-file errors name the path and the owner role from `config.yaml -> owners`.
