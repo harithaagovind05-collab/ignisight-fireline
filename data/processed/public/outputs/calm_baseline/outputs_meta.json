@@ -13,7 +13,7 @@
   "example_moisture": 0.6692963242530823,
   "example_wind_u": -0.5646376609802246,
   "example_wind_v": 0.30121055245399475,
-  "spread_prior_ms": 6.297499996435363,
+  "spread_prior_ms": 1.3150999948265962,
   "shapes": {
     "risk_map": [
       64,

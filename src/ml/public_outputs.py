@@ -664,7 +664,85 @@ def save_scenario_outputs(config_path: str = "config.yaml",
 
     report = update_model_report(config_path)
     print(f"Report updated: {report}")
+    plot_scenario = 'windy_dry' if 'windy_dry' in scenarios else scenarios[0]
+    plot_public_outputs(config_path, scenario=plot_scenario)
     return results
+
+
+def plot_public_outputs(config_path: str = "config.yaml",
+                        output_path: str = "docs/public_outputs.png",
+                        scenario: str = "windy_dry") -> str:
+    """Plot risk, vulnerability and a spread-prior direction summary.
+
+    Reads the saved per-scenario outputs in data/processed/public/outputs.
+    """
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    config = load_config(config_path)
+    out_cfg = config.get('outputs', {})
+    outputs_root = Path(out_cfg.get('dir', 'data/processed/public/outputs'))
+    folder = outputs_root / scenario
+    risk_path = folder / 'risk_map.npy'
+    vuln_path = folder / 'vulnerability_map.npy'
+    spread_path = folder / 'spread_prior_example_step.npy'
+    if not (risk_path.exists() and vuln_path.exists() and spread_path.exists()):
+        raise FileNotFoundError(
+            f"Outputs for scenario '{scenario}' not found in {folder}. "
+            "Run python -m src.ml.public_outputs first."
+        )
+    risk = np.load(risk_path)
+    vuln = np.load(vuln_path)
+    spread = np.load(spread_path)
+    meta_file = folder / 'outputs_meta.json'
+    meta = (json.loads(meta_file.read_text(encoding='utf-8'))
+            if meta_file.exists() else {})
+    source = meta.get('risk_source', str(config.get('risk', {}).get('source', 'heuristic')))
+    label = meta.get('risk_label', HEURISTIC_LABEL if source == 'heuristic' else MODEL_LABEL)
+    step = meta.get('example_step', int(out_cfg.get('example_step', 0)))
+
+    box_km = float(config.get('public_data', {}).get('box_km', 6.4))
+    extent = [0, box_km, 0, box_km]
+
+    fig, axes = plt.subplots(1, 3, figsize=(18, 6), constrained_layout=True)
+
+    ax = axes[0]
+    im = ax.imshow(risk, origin='lower', extent=extent, cmap='YlOrRd', vmin=0, vmax=1)
+    ax.set_title(f'Risk map ({source})')
+    ax.set_xlabel('east (km)')
+    ax.set_ylabel('north (km)')
+    fig.colorbar(im, ax=ax, shrink=0.85, label='risk (0 to 1)')
+
+    ax = axes[1]
+    im = ax.imshow(vuln, origin='lower', extent=extent, cmap='magma', vmin=0, vmax=1)
+    ax.set_title(f'Vulnerability map ({scenario}, mean wind)')
+    ax.set_xlabel('east (km)')
+    fig.colorbar(im, ax=ax, shrink=0.85, label='vulnerability (0 to 1)')
+
+    ax = axes[2]
+    mean_prior = np.asarray(spread, dtype=float).mean(axis=(1, 2))
+    colors = ['#b2182b' if name in ('N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW') and
+              i == int(np.argmax(mean_prior)) else '#4d4d4d'
+              for i, name in enumerate(DIRECTION_NAMES)]
+    ax.bar(range(len(DIRECTION_NAMES)), mean_prior, color=colors)
+    ax.set_xticks(range(len(DIRECTION_NAMES)))
+    ax.set_xticklabels(DIRECTION_NAMES)
+    ax.set_xlabel('neighbour direction (toward)')
+    ax.set_ylabel('mean spread probability per step')
+    ax.set_title(f'Spread-prior direction summary ({scenario}, step {step})')
+    for i, value in enumerate(mean_prior):
+        ax.text(i, value, f'{value:.3f}', ha='center', va='bottom', fontsize=8)
+
+    fig.suptitle(
+        f"Public outputs - Nilgiris test area | risk source: {source} | {label}",
+        fontsize=12,
+    )
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(output_path, dpi=150, facecolor='white')
+    plt.close(fig)
+    print(f"Plot saved to {output_path}")
+    return str(output_path)
 
 
 def _print_outputs(name: str, out: dict) -> None:
