@@ -1,6 +1,6 @@
 """Plotly figures for the Phase 2 simulation player.
 
-All figures use plotly only (bundled with Streamlit, offline, no CDN).
+All figures use plotly only (bundled with Streamlit, offline, no external assets).
 Grid axes use x = column and y = grid side - 1 - row, so north is up.
 """
 from __future__ import annotations
