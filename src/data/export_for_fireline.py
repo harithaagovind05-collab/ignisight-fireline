@@ -202,6 +202,32 @@ def compute_fuel_classes(config: dict) -> tuple:
     return fuel, fractions, counts, codes
 
 
+def compute_aspect(elevation: np.ndarray, row0_north: bool = True) -> tuple:
+    """Aspect from an elevation grid using the fireline convention.
+
+    Convention (fireline/sim/state.py, fireline/README_sim.md): downslope
+    direction in degrees clockwise from north (0 = north, 90 = east,
+    180 = south, 270 = west), range [0, 360).
+
+    With row 0 = north, increasing row goes south. Elevation gradient
+    (d_row, d_col) gives downslope vector (east = -d_col, north = +d_row), so
+    bearing = atan2(-d_col, d_row). Flat cells (zero gradient) get aspect 0.0
+    explicitly.
+
+    Returns:
+        (aspect float32, flat_mask bool)
+    """
+    elev = np.asarray(elevation, dtype=np.float64)
+    d_row, d_col = np.gradient(elev)
+    if row0_north:
+        aspect = np.degrees(np.arctan2(-d_col, d_row)) % 360.0
+    else:
+        aspect = np.degrees(np.arctan2(-d_col, -d_row)) % 360.0
+    flat = np.hypot(d_row, d_col) < 1e-9
+    aspect = np.where(flat, 0.0, aspect)
+    return aspect.astype(np.float32), flat
+
+
 def export_all(config_path: str = "config.yaml") -> dict:
     """Export the static, fuel-class and aspect layers; write meta.json."""
     config = load_config(config_path)
@@ -209,7 +235,21 @@ def export_all(config_path: str = "config.yaml") -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = load_layers_meta(config)
     bounds = get_bounds(config)
-    _, layer_meta = export_static_layers(config, out_dir)
+    static_arrays, layer_meta = export_static_layers(config, out_dir)
+
+    # Aspect from the exported (row 0 = north) elevation
+    aspect, flat = compute_aspect(static_arrays['elevation'], row0_north=True)
+    np.save(out_dir / 'aspect.npy', aspect)
+    layer_meta['aspect'] = _layer_info(
+        'aspect.npy', aspect,
+        'degrees clockwise from north (0 = north, 90 = east, 180 = south, 270 = west); '
+        'downslope direction',
+        source='computed from data/processed/public/fireline_inputs/elevation.npy',
+        fireline_key='aspect',
+        min=float(aspect.min()), max=float(aspect.max()),
+        flat_cell_count=int(flat.sum()),
+        flat_cell_value=0.0,
+    )
 
     # Fuel classes from the cached WorldCover window (nearest resampling)
     fuel, fractions, counts, source_codes = compute_fuel_classes(config)
@@ -265,6 +305,15 @@ def export_all(config_path: str = "config.yaml") -> dict:
                 'other inputs.'
             ),
         },
+        'aspect_convention': {
+            'meaning': 'downslope direction (direction the slope faces)',
+            'units': 'degrees clockwise from north (0 = north, 90 = east, 180 = south, 270 = west)',
+            'range': [0.0, 360.0],
+            'flat_cells': 'aspect = 0.0',
+            'flat_cell_count': int(flat.sum()),
+            'note': 'Aspect is stored by fireline but is not used by its current spread rule '
+                    '(slope_factor uses elevation differences directly).',
+        },
         'layers': layer_meta,
     }
     (out_dir / 'meta.json').write_text(json.dumps(meta_out, indent=2) + '\n', encoding='utf-8')
@@ -276,6 +325,10 @@ def export_all(config_path: str = "config.yaml") -> dict:
                 entry = classes_meta[str(cls)]
                 print(f"    class {cls} ({entry['name']}): {entry['fraction'] * 100:5.1f}% "
                       f"({entry['count']} cells)")
+        elif key == 'aspect':
+            print(f"  aspect.npy: float32 {list(aspect.shape)} "
+                  f"min={float(aspect.min()):.2f} max={float(aspect.max()):.2f} "
+                  f"flat_cells={int(flat.sum())}")
         else:
             print(f"  {info['file']}: {info['dtype']} {info['shape']} "
                   f"min={info['min']:.3f} max={info['max']:.3f}")

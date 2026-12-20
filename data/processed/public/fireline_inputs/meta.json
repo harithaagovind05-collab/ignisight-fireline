@@ -17,6 +17,17 @@
     "vertical_flip_applied": false,
     "note": "Public layers in data/processed/public/ were checked against the source rasters and are already row 0 = north, the same as fireline. No vertical flip was needed. orient_to_row0_north() supports source_row0=\"south\" for other inputs."
   },
+  "aspect_convention": {
+    "meaning": "downslope direction (direction the slope faces)",
+    "units": "degrees clockwise from north (0 = north, 90 = east, 180 = south, 270 = west)",
+    "range": [
+      0.0,
+      360.0
+    ],
+    "flat_cells": "aspect = 0.0",
+    "flat_cell_count": 22,
+    "note": "Aspect is stored by fireline but is not used by its current spread rule (slope_factor uses elevation differences directly)."
+  },
   "layers": {
     "elevation": {
       "file": "elevation.npy",
@@ -56,6 +67,21 @@
       "source": "data/processed/public/moisture.npy",
       "min": 0.5919129848480225,
       "max": 0.5919129848480225
+    },
+    "aspect": {
+      "file": "aspect.npy",
+      "fireline_key": "aspect",
+      "dtype": "float32",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "degrees clockwise from north (0 = north, 90 = east, 180 = south, 270 = west); downslope direction",
+      "source": "computed from data/processed/public/fireline_inputs/elevation.npy",
+      "min": 0.0,
+      "max": 359.9836120605469,
+      "flat_cell_count": 22,
+      "flat_cell_value": 0.0
     },
     "fuel_class": {
       "file": "fuel_class.npy",
