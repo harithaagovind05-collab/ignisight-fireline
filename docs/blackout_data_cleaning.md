@@ -41,9 +41,47 @@ CAL01 usable thermal counts (cleaned, by `available_step <= cutoff`):
 
 ## Reliability model (CAL01 only)
 
-- Fitted `models/sensor_reliability.joblib`.
-- LOCO ROC-AUC by source: DRONE_A 0.344, DRONE_B 0.368, GROUND_A 0.459, SAT_A 0.441.
+Diagnosis of the previous model: it mixed packets of all ages into one training
+set. Age 0 packets have ROC-AUC ~0.89 for raw thermal vs burning_now, but
+packets older than 6 steps have AUC below 0.5 (a cell that was burning long ago
+is usually burnt out now). This mixed-age training produced LOCO AUC of
+0.34-0.46.
+
+Fix: train only on packets whose `event_step` equals a checkpoint step
+(18, 30, 42, 54, 66), regardless of `available_step`. The label is the truth
+state at that checkpoint (measurement time). This gives 2,318 packets. Labels
+join on (scenario_id, cutoff_step, cell_id).
+
+- Fitted `models/sensor_reliability.joblib` (burning) and
+  `models/sensor_reliability_affected.joblib` (affected).
+- LOCO ROC-AUC by source (burning): DRONE_A 0.865, DRONE_B 0.938,
+  GROUND_A 0.948, SAT_A 0.917.
+- LOCO ROC-AUC by source (affected): DRONE_A 0.779, DRONE_B 0.716,
+  GROUND_A 0.740, SAT_A 0.716.
 - Most trusted source: GROUND_A.
-- `quality_hint` does not improve LOCO ROC-AUC (0.396 with vs 0.397 without).
-- Age bins do not show a simple decay; older readings are not clearly worse in this model.
-- Conflict accuracy (difference > 0.3 on same cell/event): DRONE_A 0.689, DRONE_B 0.601, GROUND_A 0.619, SAT_A 0.552.
+- `quality_hint` does not improve LOCO ROC-AUC (0.9107 with vs 0.9105 without);
+  dropped from the final model.
+- Decay of a packet's information with time (AUC of thermal value vs truth at
+  checkpoint, by k = checkpoint - event_step):
+
+| k | n | AUC burning | AUC affected |
+|---|---|---|---|
+| 0 | 2318 | 0.909 | 0.693 |
+| 1 | 392 | 0.774 | 0.633 |
+| 2 | 1528 | 0.749 | 0.664 |
+| 3 | 1213 | 0.651 | 0.644 |
+| 4 | 1556 | 0.568 | 0.653 |
+| 5 | 389 | 0.475 | 0.626 |
+| 6 | 2150 | 0.485 | 0.667 |
+
+- Conflict accuracy (difference > 0.3 on same cell/event, higher-reliability
+  source): DRONE_B 0.643 (14 conflicts), GROUND_A 0.857 (14 conflicts),
+  SAT_A 0.667 (9 conflicts).
+
+Plain-language finding: a thermal reading is a strong indicator of whether a
+cell is burning right now (AUC ~0.9), but it is only a moderate indicator of
+whether a cell has been affected (burning or burnt), because burnt ground no
+longer reads hot. A reading also loses value quickly with age: by 3-6 steps it
+is much less informative. When two sources disagree, the higher-reliability
+source (GROUND_A) is right most often.
+PY
