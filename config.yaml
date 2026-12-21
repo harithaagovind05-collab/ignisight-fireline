@@ -228,6 +228,8 @@ agents:
 
   # Strategy tunables
   replan_interval: 4
+  use_replanning: false  # priority strategy: keep targets between steps and replan on schedule
+  replan_every_n_steps: 4  # replan step interval when use_replanning is true
   commitment: true  # moving/suppressing units keep their target while it is valid
   hysteresis: true  # switch target only if new score > replan_margin * current score
   replan_margin: 1.25

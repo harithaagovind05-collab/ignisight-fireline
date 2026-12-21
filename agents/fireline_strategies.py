@@ -182,12 +182,18 @@ class PriorityFirelineStrategy(BaseStrategy):
 
     with ``travel_time = ceil(distance / unit speed)``. Ready units are
     assigned to cells with scipy ``linear_sum_assignment``, so targets are
-    unique and no unit ever targets code 3. No firebreak or replanning yet.
+    unique and no unit ever targets code 3. Supports optional firebreak and
+    replanning stages.
     """
 
     name = "priority"
 
-    def __init__(self, cfg: dict, use_firebreaks: bool | None = None):
+    def __init__(
+        self,
+        cfg: dict,
+        use_firebreaks: bool | None = None,
+        use_replanning: bool | None = None,
+    ):
         self.cfg = cfg
         actions = cfg.get("actions") or {}
         agents = cfg.get("agents") or {}
@@ -206,12 +212,44 @@ class PriorityFirelineStrategy(BaseStrategy):
         self.firebreak_distance = float(
             agents.get("firebreak_distance", cfg.get("firebreak_distance", 2.0))
         )
+        if use_replanning is None:
+            use_replanning = agents.get(
+                "use_replanning", cfg.get("use_replanning", False)
+            )
+        self.use_replanning = bool(use_replanning)
+        self.replan_every_n_steps = max(
+            1,
+            int(
+                agents.get(
+                    "replan_every_n_steps",
+                    cfg.get(
+                        "replan_every_n_steps",
+                        agents.get(
+                            "replan_interval", cfg.get("replan_interval", 4)
+                        ),
+                    ),
+                )
+            ),
+        )
+        self.replan_margin = float(
+            agents.get("replan_margin", cfg.get("replan_margin", 1.0))
+        )
+        self.commitment = bool(
+            agents.get("commitment", cfg.get("commitment", True))
+        )
+        self.hysteresis = bool(
+            agents.get("hysteresis", cfg.get("hysteresis", True))
+        )
         # Load the 8-direction prior once; state may supply a 3D or 2D prior.
         self.prior_3d = load_spread_prior()
         self.prior_by_offset = spread_prior_by_offset(self.prior_3d)
+        self.targets: dict[str, tuple[str, tuple[int, int]]] = {}
+        self.target_changes: dict[str, int] = {}
 
     def reset(self) -> None:
-        pass
+        """Clear target memory and per-unit change counts for a new episode."""
+        self.targets = {}
+        self.target_changes = {}
 
     def spread_threat(self, state: dict) -> np.ndarray:
         """Per-cell threat from real layers, fuel_table, wind/slope and prior."""
@@ -358,47 +396,117 @@ class PriorityFirelineStrategy(BaseStrategy):
         return [cell for _, _, cell in scored]
 
     def act(self, state: dict, t: int) -> dict:
+        t = int(t)
+        if t == 0:
+            self.reset()
+
         fire_state = state["fire_state"]
+        n0, n1 = fire_state.shape
         units = state.get("units", []) or []
+        unit_by_id = {unit["id"]: unit for unit in units}
+        for unit in units:
+            self.target_changes.setdefault(unit["id"], 0)
         ready = [
             unit
             for unit in units
             if int(unit.get("cooldown_remaining", 0)) <= 0
         ]
+        ready_ids = {unit["id"] for unit in ready}
 
-        target_by_unit: dict[str, tuple[int, int]] = {}
-        firebreak_units: set[str] = set()
-        cells = _front_burning_cells(fire_state) if ready else []
-        if ready and cells:
+        # Validate last targets. Commitment keeps a target while it is still
+        # valid: code 1 for suppress, code 0 for firebreak.
+        valid_old: dict[str, tuple[str, tuple[int, int]]] = {}
+        if self.use_replanning and self.commitment:
+            for uid, (kind, cell) in self.targets.items():
+                if uid not in unit_by_id:
+                    continue
+                row, col = cell
+                if not (0 <= row < n0 and 0 <= col < n1):
+                    continue
+                if kind == "suppress" and fire_state[row, col] == BURNING:
+                    valid_old[uid] = (kind, cell)
+                elif kind == "firebreak" and fire_state[row, col] == UNBURNT:
+                    valid_old[uid] = (kind, cell)
+
+        reserved_cells = {cell for _, cell in valid_old.values()}
+        front_cells = _front_burning_cells(fire_state)
+        threat = None
+        risk = None
+        if ready and front_cells:
             threat = self.spread_threat(state)
             risk = np.asarray(
                 state.get("risk_map", np.zeros_like(threat)), dtype=float
             )
-            scores = np.zeros((len(ready), len(cells)), dtype=float)
-            for i, unit in enumerate(ready):
-                pr, pc = int(unit["pos"][0]), int(unit["pos"][1])
-                speed = float(unit.get("speed", 1.0))
-                if speed <= 0.0:
-                    speed = 1e-9
-                for j, (row, col) in enumerate(cells):
-                    distance = math.hypot(row - pr, col - pc)
-                    travel_time = math.ceil(distance / speed)
-                    denom = max(float(travel_time), 1.0)
-                    scores[i, j] = (
-                        float(risk[row, col]) * float(threat[row, col]) / denom
-                    )
+
+        def suppress_score(unit: dict, cell: tuple[int, int]) -> float:
+            pr, pc = int(unit["pos"][0]), int(unit["pos"][1])
+            speed = float(unit.get("speed", 1.0))
+            if speed <= 0.0:
+                speed = 1e-9
+            row, col = cell
+            distance = math.hypot(row - pr, col - pc)
+            travel_time = math.ceil(distance / speed)
+            denom = max(float(travel_time), 1.0)
+            return float(risk[row, col]) * float(threat[row, col]) / denom
+
+        is_replan = self.use_replanning and (
+            t % self.replan_every_n_steps == 0
+        )
+        margin = self.replan_margin if self.hysteresis else 1.0
+        open_ids: set[str] = set()
+        old_scores: dict[str, float] = {}
+
+        if self.use_replanning and self.commitment and is_replan and threat is not None:
+            available_for_change = [
+                cell for cell in front_cells if cell not in reserved_cells
+            ]
+            for uid in ready_ids:
+                if uid not in valid_old:
+                    continue
+                kind, old_cell = valid_old[uid]
+                if kind != "suppress" or not available_for_change:
+                    continue
+                unit = unit_by_id[uid]
+                old_score = suppress_score(unit, old_cell)
+                old_scores[uid] = old_score
+                best_alt = max(
+                    suppress_score(unit, cell) for cell in available_for_change
+                )
+                if best_alt > old_score * margin:
+                    open_ids.add(uid)
+
+        new_units = [
+            unit
+            for unit in ready
+            if unit["id"] not in valid_old or unit["id"] in open_ids
+        ]
+        available_suppress = [
+            cell for cell in front_cells if cell not in reserved_cells
+        ]
+        new_targets: dict[str, tuple[str, tuple[int, int]]] = dict(valid_old)
+
+        if new_units and available_suppress and threat is not None:
+            scores = np.zeros((len(new_units), len(available_suppress)), dtype=float)
+            for i, unit in enumerate(new_units):
+                for j, cell in enumerate(available_suppress):
+                    scores[i, j] = suppress_score(unit, cell)
             rows, cols = linear_sum_assignment(-scores)
             for i, j in zip(rows, cols):
-                target_by_unit[ready[int(i)]["id"]] = cells[int(j)]
+                uid = new_units[int(i)]["id"]
+                cell = available_suppress[int(j)]
+                if uid in open_ids:
+                    new_score = float(scores[int(i), int(j)])
+                    if new_score > old_scores[uid] * margin:
+                        new_targets[uid] = ("suppress", cell)
+                    # else keep the old target already in new_targets
+                else:
+                    new_targets[uid] = ("suppress", cell)
 
-        if self.use_firebreaks and ready and self.max_firebreak_units > 0:
-            free_units = [
-                unit for unit in ready if unit["id"] not in target_by_unit
-            ]
+        occupied = {cell for _, cell in new_targets.values()}
+        if self.use_firebreaks and self.max_firebreak_units > 0:
+            free_units = [unit for unit in ready if unit["id"] not in new_targets]
             if free_units:
-                candidates = self._firebreak_candidates(
-                    state, set(target_by_unit.values())
-                )
+                candidates = self._firebreak_candidates(state, occupied)
                 count = min(
                     len(free_units),
                     len(candidates),
@@ -421,8 +529,19 @@ class PriorityFirelineStrategy(BaseStrategy):
                     rows, cols = linear_sum_assignment(costs)
                     for i, j in zip(rows, cols):
                         uid = free_units[int(i)]["id"]
-                        target_by_unit[uid] = chosen[int(j)]
-                        firebreak_units.add(uid)
+                        new_targets[uid] = ("firebreak", chosen[int(j)])
+
+        new_targets = {
+            uid: target for uid, target in new_targets.items() if uid in unit_by_id
+        }
+        for unit in units:
+            uid = unit["id"]
+            old_target = self.targets.get(uid)
+            new_target = new_targets.get(uid)
+            if old_target is not None and new_target != old_target:
+                self.target_changes[uid] = self.target_changes.get(uid, 0) + 1
+            self.target_changes.setdefault(uid, 0)
+        self.targets = new_targets
 
         orders = []
         for unit in units:
@@ -430,11 +549,12 @@ class PriorityFirelineStrategy(BaseStrategy):
             if int(unit.get("cooldown_remaining", 0)) > 0:
                 orders.append({"unit_id": uid, "target": None, "action": "hold"})
                 continue
-            cell = target_by_unit.get(uid)
-            if cell is None:
+            target = new_targets.get(uid)
+            if target is None:
                 orders.append({"unit_id": uid, "target": None, "action": "hold"})
                 continue
-            if uid in firebreak_units:
+            kind, cell = target
+            if kind == "firebreak":
                 orders.append({"unit_id": uid, "target": cell, "action": "firebreak"})
                 continue
             pos = (int(unit["pos"][0]), int(unit["pos"][1]))

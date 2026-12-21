@@ -432,6 +432,130 @@ def test_firebreak_same_input_same_output_and_state_unchanged():
     _assert_same(before, state)
 
 
+def _replan_cfg(n=2, margin=1.25, hysteresis=True, commitment=True, use_firebreaks=False):
+    cfg = _sim_cfg()
+    cfg["agents"] = {
+        "use_replanning": True,
+        "replan_every_n_steps": n,
+        "replan_margin": margin,
+        "commitment": commitment,
+        "hysteresis": hysteresis,
+        "use_firebreaks": use_firebreaks,
+        "max_firebreak_units": 1,
+        "firebreak_distance": 2,
+    }
+    return cfg
+
+
+def _replan_state(risk_a=0.6, risk_b=0.3):
+    state = _priority_state(
+        burning=[(20, 18, 1), (20, 22, 1)],
+        units=[{"id": "u1", "pos": (20, 20), "speed": 3.0, "cooldown_remaining": 0}],
+        prior=np.full((8, 64, 64), 0.1, dtype=np.float32),
+    )
+    state["risk_map"][:] = 0.2
+    state["risk_map"][20, 18] = risk_a
+    state["risk_map"][20, 22] = risk_b
+    return state
+
+
+def test_replanning_keeps_valid_target_on_non_replan_step():
+    cfg = _replan_cfg(n=2)
+    state = _replan_state(0.6, 0.3)
+    strategy = PriorityFirelineStrategy(cfg)
+    first = strategy.act(state, 0)["orders"]
+    assert first[0]["target"] == (20, 18)
+
+    state["risk_map"][20, 18] = 0.1
+    state["risk_map"][20, 22] = 0.9
+    second = strategy.act(state, 1)["orders"]
+    assert second[0]["target"] == (20, 18)
+    assert strategy.target_changes["u1"] == 0
+
+
+def test_replanning_switches_only_above_margin():
+    cfg = _replan_cfg(n=2, margin=1.25)
+    state = _replan_state(0.6, 0.3)
+    strategy = PriorityFirelineStrategy(cfg)
+    assert strategy.act(state, 0)["orders"][0]["target"] == (20, 18)
+
+    # New score 0.55 is not greater than old 0.5 * 1.25 = 0.625 -> keep.
+    state["risk_map"][20, 18] = 0.5
+    state["risk_map"][20, 22] = 0.55
+    assert strategy.act(state, 2)["orders"][0]["target"] == (20, 18)
+    assert strategy.target_changes["u1"] == 0
+
+    # New score 0.8 is greater than 0.625 -> switch.
+    state["risk_map"][20, 22] = 0.8
+    assert strategy.act(state, 4)["orders"][0]["target"] == (20, 22)
+    assert strategy.target_changes["u1"] == 1
+
+
+def test_replanning_invalid_target_gets_new_target_on_non_replan_step():
+    cfg = _replan_cfg(n=10)
+    state = _replan_state(0.6, 0.3)
+    strategy = PriorityFirelineStrategy(cfg)
+    assert strategy.act(state, 0)["orders"][0]["target"] == (20, 18)
+
+    state["fire_state"][20, 18] = 2  # no longer code 1
+    state["risk_map"][20, 22] = 0.9
+    second = strategy.act(state, 1)["orders"]
+    assert second[0]["target"] == (20, 22)
+    assert strategy.target_changes["u1"] == 1
+
+
+def test_replanning_memory_resets_at_t0_and_reset():
+    cfg = _replan_cfg(n=10, margin=1.25)
+    strategy = PriorityFirelineStrategy(cfg)
+    first_state = _replan_state(0.6, 0.3)
+    assert strategy.act(first_state, 0)["orders"][0]["target"] == (20, 18)
+
+    # Ratio 1.1 is below margin, so leaked memory would keep (20, 18).
+    second_state = _replan_state(0.5, 0.55)
+    second = strategy.act(second_state, 0)["orders"]
+    assert second[0]["target"] == (20, 22)
+    assert strategy.target_changes["u1"] == 0
+
+    strategy.reset()
+    assert strategy.targets == {}
+    assert strategy.target_changes == {}
+
+
+def test_replanning_same_input_same_output_and_state_unchanged():
+    cfg = _replan_cfg(n=2)
+    state = _replan_state(0.6, 0.3)
+    before = copy.deepcopy(state)
+    first_strategy = PriorityFirelineStrategy(cfg)
+    second_strategy = PriorityFirelineStrategy(cfg)
+    first_outputs = [
+        first_strategy.act(copy.deepcopy(state), 0),
+        first_strategy.act(copy.deepcopy(state), 1),
+    ]
+    second_outputs = [
+        second_strategy.act(copy.deepcopy(state), 0),
+        second_strategy.act(copy.deepcopy(state), 1),
+    ]
+    assert first_outputs == second_outputs
+    assert first_strategy.target_changes == second_strategy.target_changes
+    assert first_strategy.targets == second_strategy.targets
+    _assert_same(before, state)
+
+
+def test_replanning_targets_stay_distinct():
+    cfg = _replan_cfg(n=2)
+    state = _priority_state(
+        burning=[(20, 20, 1), (20, 21, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    strategy = PriorityFirelineStrategy(cfg)
+    for t in (0, 1, 2):
+        orders = strategy.act(state, t)["orders"]
+        _check_priority_orders(orders, state)
+
+
 def test_runs_20_steps_in_fireline_simulate():
     from fireline.sim.config import load_config as load_sim_config
     from fireline.sim.engine import simulate
