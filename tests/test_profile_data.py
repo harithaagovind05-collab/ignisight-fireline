@@ -1,4 +1,5 @@
 """Tests for src.ml.profile_data."""
+import json
 import re
 from pathlib import Path
 
@@ -197,6 +198,79 @@ def test_large_csv_is_sampled_and_reported(tmp_path):
     shape_match = re.search(r'Shape: (\d+) rows x 2 columns', text)
     assert shape_match is not None
     assert 0 < int(shape_match.group(1)) <= 15
+
+
+def test_profile_nested_json_object(tmp_path):
+    # JSON object with nested dicts/lists is not a table but must be profiled
+    payload = {
+        'model_name': 'random_forest',
+        'thresholds': [0.2, 0.5, 0.8],
+        'metrics': {'roc_auc': 0.88, 'precision': 0.5},
+        'confusion_matrix': [[816, 64], [47, 64]],
+    }
+    path = tmp_path / 'results.json'
+    path.write_text(json.dumps(payload))
+    out_md = tmp_path / 'profile.md'
+    profile_path(str(path), str(out_md))
+    text = out_md.read_text(encoding='utf-8')
+    assert '## File: `results.json`' in text
+    assert 'could not read' not in text
+    assert 'Shape: 1 rows x 5 columns' in text
+    assert 'metrics.roc_auc' in text
+    assert '| metrics.roc_auc | 0.88 | 0.88 | 0.88 |' in text
+
+
+def test_profile_json_object_with_nested_lists(tmp_path):
+    # Dict with a list of scalars and a nested dict (like fireline results.json)
+    payload = {
+        'seeds': [0, 1, 2],
+        'strategies': {'NoOp': {'burned_area_cells': [724, 680]}},
+    }
+    path = tmp_path / 'fireline_results.json'
+    path.write_text(json.dumps(payload))
+    out_md = tmp_path / 'profile.md'
+    profile_path(str(path), str(out_md))
+    text = out_md.read_text(encoding='utf-8')
+    assert '## File: `fireline_results.json`' in text
+    assert 'could not read' not in text
+    assert 'Shape: 1 rows x 2 columns' in text
+
+
+def test_profile_wide_json_schema_is_summarised(tmp_path):
+    # A large nested JSON object is profiled as top-level keys, not columns
+    payload = {f'field_{i}': {'type': 'string', 'desc': 'x' * 20}
+               for i in range(300)}
+    path = tmp_path / 'schema.json'
+    path.write_text(json.dumps(payload))
+    out_md = tmp_path / 'profile.md'
+    profile_path(str(path), str(out_md))
+    text = out_md.read_text(encoding='utf-8')
+    assert '## File: `schema.json`' in text
+    assert 'could not read' not in text
+    assert 'Shape: 300 rows x 3 columns' in text
+    assert len(text) < 20000
+
+
+def test_profile_csv_with_latin1_encoding(tmp_path):
+    csv_path = tmp_path / 'latin1.csv'
+    csv_path.write_bytes('name,detail\nA,caf\xe9\nB,th\xe9\n'.encode('latin-1'))
+    out_md = tmp_path / 'profile.md'
+    profile_path(str(csv_path), str(out_md))
+    text = out_md.read_text(encoding='utf-8')
+    assert '## File: `latin1.csv`' in text
+    assert 'could not read' not in text
+    assert 'Shape: 2 rows x 2 columns' in text
+
+
+def test_profile_csv_with_uneven_fields(tmp_path):
+    csv_path = tmp_path / 'uneven.csv'
+    csv_path.write_text('a,b\n1,2\n3,4,5\n6,7\n')
+    out_md = tmp_path / 'profile.md'
+    profile_path(str(csv_path), str(out_md))
+    text = out_md.read_text(encoding='utf-8')
+    assert '## File: `uneven.csv`' in text
+    assert 'could not read' not in text
+    assert 'Shape: 2 rows x 2 columns' in text
 
 
 def test_bad_file_does_not_stop_the_folder(tmp_path):

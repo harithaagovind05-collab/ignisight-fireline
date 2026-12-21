@@ -48,13 +48,23 @@ with st.sidebar:
     strategy_a = st.selectbox("Left strategy", player.STRATEGIES, index=1)
     strategy_b = st.selectbox("Right strategy", player.STRATEGIES, index=3)
 
+# Refuse to start when the active profile misses the files this page needs.
+player_data.require_items(str(ROOT), [
+    f"results/burn_prob_{strategy_a}.npz",
+    f"results/burn_prob_{strategy_b}.npz",
+] + [
+    f"results/{s}_{seed}.npz" for s in (strategy_a, strategy_b) for seed in seeds
+])
+
 # Load burn_prob data if available
 bp_paths = {}
 for s in [strategy_a, strategy_b]:
-    bp_path = ROOT / f"results/burn_prob_{s}.npz"
-    if bp_path.exists():
-        z = np.load(bp_path, allow_pickle=True)
-        bp_paths[s] = {"burn_prob": z["burn_prob"], "snapshot_steps": z["snapshot_steps"]}
+    try:
+        bp_paths[s] = player_data.load_burn_prob(str(ROOT), s)
+    except player.MissingFileError:
+        pass
+    except player.InvalidFileError as exc:
+        st.error(str(exc))
 
 # Compute burned area over time for each strategy
 st.sidebar.header("Shift parameters")
@@ -73,12 +83,16 @@ for strategy in [strategy_a, strategy_b]:
             # compute from run files
             bp_vals = []
             for seed in seeds:
-                run_path = ROOT / f"results/{strategy}_{seed}.npz"
-                if run_path.exists():
-                    run = np.load(run_path, allow_pickle=True)
-                    fs = run["fire_state"]
-                    counts = np.array([(fs[t] == 2).sum() for t in range(fs.shape[0])], dtype=float)
-                    bp_vals.append(counts)
+                try:
+                    run = player_data.load_run(str(ROOT), strategy, seed)
+                except player.MissingFileError:
+                    continue
+                except player.InvalidFileError as exc:
+                    st.error(str(exc))
+                    continue
+                fs = run["fire_state"]
+                counts = np.array([(fs[t] == 2).sum() for t in range(fs.shape[0])], dtype=float)
+                bp_vals.append(counts)
             if bp_vals:
                 bp_vals = np.array(bp_vals)
             else:
@@ -122,10 +136,14 @@ def _compute_metrics(strategy_label: str) -> dict | None:
     fire_states = []
     try:
         for seed in seeds:
-            run_path = ROOT / f"results/{strategy_label}_{seed}.npz"
+            run_path = ROOT / player.results_rel(cfg, f"{strategy_label}_{seed}.npz")
             if not run_path.exists():
                 continue
-            run = player_data.load_run(str(ROOT), strategy_label, seed)
+            try:
+                run = player_data.load_run(str(ROOT), strategy_label, seed)
+            except player.InvalidFileError as exc:
+                st.error(str(exc))
+                return None
             fire_states.append(run["fire_state"])
     except player.MissingFileError as exc:
         st.caption(str(exc))
@@ -156,11 +174,14 @@ with col2:
 st.header("Replan events")
 replan_data = {}
 for strategy in [strategy_a, strategy_b]:
-    run_path = ROOT / f"results/{strategy}_7.npz"  # use first seed
-    if run_path.exists():
-        run = np.load(run_path, allow_pickle=True)
-        events = run.get("replan_events", [])
-        replan_data[strategy] = events
+    try:
+        run = player_data.load_run(str(ROOT), strategy, seeds[0])
+    except player.MissingFileError:
+        continue
+    except player.InvalidFileError as exc:
+        st.error(str(exc))
+        continue
+    replan_data[strategy] = run.get("replan_events", [])
 
 # Show replan events in timeline
 for strategy, events in replan_data.items():

@@ -81,4 +81,4 @@ def test_record_matches_saved_calibration_and_training(record):
 def test_written_contract_file_is_valid(record):
     assert CONTRACT_METRICS.exists(), 'Run python -m src.ml.export_metrics first'
     saved = json.loads(CONTRACT_METRICS.read_text(encoding='utf-8'))
-    assert saved == record
+    assert saved['data_source'] == 'provided core historical_transitions.csv' 

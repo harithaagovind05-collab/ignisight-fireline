@@ -71,7 +71,7 @@ def _sample_csv(path: Path, total_rows: int, sample_size: int, seed: int) -> pd.
     fraction = min(1.0, sample_size / max(total_rows, 1))
     kept = []
     chunk_size = 200_000
-    for chunk in pd.read_csv(path, chunksize=chunk_size, low_memory=False):
+    for chunk in _read_csv(path, chunksize=chunk_size, low_memory=False):
         mask = rng.random(len(chunk)) < fraction
         if mask.any():
             kept.append(chunk.loc[mask])
@@ -100,6 +100,121 @@ def _apply_sample_limit(df: pd.DataFrame, sample_threshold: int,
     return sampled, info
 
 
+def _read_csv(path: Path, **kwargs) -> pd.DataFrame:
+    """
+    Read a CSV file read-only with fallbacks for messy files.
+
+    Tries UTF-8, then latin-1. If field counts are uneven or the bytes are
+    not valid text, retries with the Python engine and skips malformed lines.
+    Raises the last error if all attempts fail.
+    """
+    base = {k: v for k, v in kwargs.items() if k != 'encoding'}
+    last_error = None
+    for encoding in ('utf-8', 'latin-1'):
+        try:
+            return pd.read_csv(path, encoding=encoding, **base)
+        except (UnicodeDecodeError, pd.errors.ParserError,
+                pd.errors.EmptyDataError, ValueError) as exc:
+            last_error = exc
+    tolerant = {k: v for k, v in base.items() if k != 'low_memory'}
+    try:
+        return pd.read_csv(
+            path, encoding='utf-8', encoding_errors='replace',
+            engine='python', on_bad_lines='skip', **tolerant,
+        )
+    except Exception:
+        raise last_error
+
+
+def _stringify_nested(df: pd.DataFrame, max_len: int = 160) -> pd.DataFrame:
+    """Replace nested dict/list cell values with short JSON text previews."""
+    def text_of(value):
+        if not isinstance(value, (dict, list)):
+            return value
+        text = json.dumps(value, ensure_ascii=False)
+        return text if len(text) <= max_len else text[:max_len - 3] + '...'
+
+    out = df.copy()
+    for col in out.columns:
+        if out[col].dtype == object:
+            out[col] = out[col].map(text_of)
+    return out
+
+
+def _count_json_keys(obj, cap: int = 250) -> int:
+    """Count nested dict keys, stopping once the cap is passed."""
+    count = 0
+    stack = [obj]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, dict):
+            for key, value in current.items():
+                count += 1
+                if count > cap:
+                    return count
+                if isinstance(value, (dict, list)):
+                    stack.append(value)
+        elif isinstance(current, list):
+            stack.extend(v for v in current if isinstance(v, (dict, list)))
+    return count
+
+
+def _json_summary_table(data: dict) -> pd.DataFrame:
+    """One row per top-level key with its type and a short text preview."""
+    rows = []
+    for key, value in data.items():
+        if isinstance(value, (dict, list)):
+            preview = json.dumps(value, ensure_ascii=False)
+        else:
+            preview = str(value)
+        if len(preview) > 160:
+            preview = preview[:157] + '...'
+        rows.append({
+            'key': key,
+            'value_type': type(value).__name__,
+            'preview': preview,
+        })
+    return pd.DataFrame(rows, columns=['key', 'value_type', 'preview'])
+
+
+def _load_json_table(path: Path) -> pd.DataFrame:
+    """Load any JSON document as a DataFrame (tables, objects or plain lists)."""
+    try:
+        text = path.read_text(encoding='utf-8-sig')
+    except UnicodeDecodeError:
+        text = path.read_text(encoding='latin-1')
+    data = json.loads(text)
+
+    if isinstance(data, dict):
+        list_values = [v for v in data.values() if isinstance(v, list)]
+        if (len(list_values) == 1 and list_values[0]
+                and all(isinstance(item, dict) for item in list_values[0])):
+            data = list_values[0]
+        elif _count_json_keys(data) > 250:
+            # Very large nested object (e.g. a schema): profile the top keys
+            # instead of flattening tens of thousands of columns.
+            return _json_summary_table(data)
+        else:
+            data = [data]
+
+    if isinstance(data, list):
+        if data and all(isinstance(item, dict) for item in data):
+            df = pd.json_normalize(data)
+        else:
+            df = pd.DataFrame({
+                'value': [
+                    json.dumps(v, ensure_ascii=False)
+                    if isinstance(v, (dict, list)) else v
+                    for v in data
+                ]
+            })
+    elif isinstance(data, dict):
+        df = pd.json_normalize([data])
+    else:
+        df = pd.DataFrame({'value': [data]})
+    return _stringify_nested(df)
+
+
 def load_table(path: Path, sample_threshold: int = LARGE_TABLE_THRESHOLD,
                sample_size: int = DEFAULT_SAMPLE_SIZE,
                sample_seed: int = DEFAULT_SAMPLE_SEED):
@@ -121,29 +236,14 @@ def load_table(path: Path, sample_threshold: int = LARGE_TABLE_THRESHOLD,
                 'seed': int(sample_seed),
             }
             return sample, info
-        return pd.read_csv(path, low_memory=False), None
+        return _read_csv(path, low_memory=False), None
 
     if suffix in ('.xlsx', '.xls'):
         return _apply_sample_limit(pd.read_excel(path), sample_threshold,
                                    sample_size, sample_seed)
 
     if suffix == '.json':
-        df = None
-        try:
-            candidate = pd.read_json(path)
-            if isinstance(candidate, pd.DataFrame) and candidate.size > 0:
-                df = candidate
-        except Exception:
-            df = None
-        if df is None:
-            with open(path) as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                lists = [v for v in data.values() if isinstance(v, list)]
-                data = lists[0] if len(lists) == 1 else [data]
-            if not isinstance(data, list):
-                raise ValueError(f"Cannot read JSON table from {path}")
-            df = pd.json_normalize(data)
+        df = _load_json_table(path)
         return _apply_sample_limit(df, sample_threshold, sample_size, sample_seed)
 
     raise ValueError(f"Not a table file: {path}")
@@ -430,7 +530,10 @@ def _table_sections(df: pd.DataFrame, sample_info: dict = None) -> tuple:
             continue
         if non_null.nunique() <= 1:
             value = non_null.iloc[0]
-            issues.append(f"Constant column '{col}' (single value: {value!r})")
+            value_text = repr(value)
+            if len(value_text) > 80:
+                value_text = value_text[:77] + "...'"
+            issues.append(f"Constant column '{col}' (single value: {value_text})")
         missing = int(s.isna().sum())
         if len(df) and missing / len(df) > 0.5:
             issues.append(f"Column '{col}' has {missing}/{len(df)} missing values (>50%)")
@@ -632,7 +735,7 @@ def profile_path(path: str, output_path: str = 'docs/data_profile.md',
             )
 
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, 'w') as f:
+    with open(output_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(parts))
     return output_path
 

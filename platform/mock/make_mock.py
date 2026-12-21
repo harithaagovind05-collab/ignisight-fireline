@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -26,6 +27,30 @@ if str(ROOT) not in sys.path:
 STRATEGIES = ["none", "nearest", "risk", "risk_firebreak"]
 NEIGHBOURS = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
 NINE = [(dr, dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)]
+SQRT2 = math.sqrt(2.0)
+
+
+def move_distance_cells(a, b) -> float:
+    """Engine distance in cells: 1 per orthogonal cell step, sqrt(2) per diagonal."""
+    dr = abs(int(a[0]) - int(b[0]))
+    dc = abs(int(a[1]) - int(b[1]))
+    return min(dr, dc) * SQRT2 + (max(dr, dc) - min(dr, dc))
+
+
+def step_toward(pos, target, budget_steps: int, size: int) -> tuple[int, int]:
+    """Move up to budget_steps cells (8-connected, one cell per step) toward target."""
+    r, c = int(pos[0]), int(pos[1])
+    tr, tc = int(target[0]), int(target[1])
+    for _ in range(max(int(budget_steps), 0)):
+        if (r, c) == (tr, tc):
+            break
+        sr = 0 if r == tr else (1 if tr > r else -1)
+        sc = 0 if c == tc else (1 if tc > c else -1)
+        nr, nc = r + sr, c + sc
+        if not (0 <= nr < size and 0 <= nc < size):
+            break
+        r, c = nr, nc
+    return r, c
 
 
 # --------------------------------------------------------------------------
@@ -150,10 +175,12 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
     ucfg = cfg["units"]
     n_units = int(ucfg["n_units"] if n_units is None else n_units)
     speed = float(ucfg["speed_cells_per_step"])
+    step_budget = int(math.floor(speed + 1e-9))
     # Mock only: each mock strategy is stronger than the one before it.
     # Phase 3 replaces this with the real agent engine.
     capacity = int(cfg["mock"]["capacity_by_strategy"][strategy])
-    cooldown = int(cfg["mock"]["cooldown_by_strategy"][strategy])
+    # Every mock strategy uses the same rest rule from config.yaml -> units.
+    cooldown = int(ucfg["cooldown_steps"])
     base_rate = float(cfg["mock"]["base_spread_rate"])
     fb_half = int(cfg["mock"]["firebreak_half_length"])
     jump_cells = int(cfg["mock"]["fire_jump_cells"])
@@ -175,9 +202,14 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
         burn_age[int(ir) + dr, int(ic) + dc] = 1
 
     units = np.zeros((n_units, 2), dtype=np.int64)
-    sr, sc = ucfg["start_position"]
+    sp = ucfg["start_position"]
+    if isinstance(sp[0], (list, tuple)):
+        starts = [(int(p[0]), int(p[1])) for p in sp]
+    else:
+        starts = [(int(sp[0]), int(sp[1]) + k) for k in range(n_units)]
     for k in range(n_units):
-        units[k] = (min(size - 1, int(sr)), min(size - 1, int(sc) + k))
+        sr, sc = starts[min(k, len(starts) - 1)]
+        units[k] = (min(size - 1, max(0, sr)), min(size - 1, max(0, sc)))
     last_act = np.full(n_units, -10**9, dtype=np.int64)
 
     snap_set = set(snapshot_steps or [])
@@ -223,28 +255,39 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
                         near.sort(reverse=True)
                         act, target = "suppress", (near[0][1], near[0][2])
                     else:
-                        # Otherwise build a firebreak on the front, ahead of the fire.
-                        nb = np.zeros((size, size), dtype=bool)
-                        for dr, dc in NEIGHBOURS:
-                            nb |= shift2d(burning, dr, dc)
-                        front = np.argwhere(nb & (state == 0))
-                        if len(front) > 0:
-                            cr, cc = bcoords[:, 0].mean(), bcoords[:, 1].mean()
-                            vr = front[:, 0] - cr
-                            vc = front[:, 1] - cc
-                            nrm = np.maximum(np.hypot(vr, vc), 1e-6)
-                            wind_align = (vr * wr + vc * wc) / nrm
-                            score = risk[front[:, 0], front[:, 1]] + 0.45 * wind_align \
-                                - 0.03 * np.hypot(front[:, 0] - ur, front[:, 1] - uc)
-                            idx = int(np.argmax(score))
-                            tr, tc = int(front[idx, 0]), int(front[idx, 1])
-                            cheb = max(abs(tr - ur), abs(tc - uc))
-                            act, target = ("firebreak" if cheb <= 1 else "move"), (tr, tc)
+                        # Move toward the highest-risk burning cell (same target rule as `risk`).
+                        d = np.hypot(bcoords[:, 0] - ur, bcoords[:, 1] - uc)
+                        score = risk[bcoords[:, 0], bcoords[:, 1]] / (1.0 + 0.25 * d)
+                        idx = int(np.argmax(score))
+                        tr, tc = int(bcoords[idx, 0]), int(bcoords[idx, 1])
+                        cheb = max(abs(tr - ur), abs(tc - uc))
+                        if cheb <= 1:
+                            act, target = "suppress", (tr, tc)
+                        else:
+                            # Build a firebreak on an unburnt front cell next to the unit, if any.
+                            fb = None
+                            for dr, dc in NEIGHBOURS:
+                                rr, cc = ur + dr, uc + dc
+                                if 0 <= rr < size and 0 <= cc < size and state[rr, cc] == 0:
+                                    touches = False
+                                    for er, ec in NINE:
+                                        r2, c2 = rr + er, cc + ec
+                                        if 0 <= r2 < size and 0 <= c2 < size and state[r2, c2] == 1:
+                                            touches = True
+                                            break
+                                    if touches:
+                                        sc = float(risk[rr, cc]) + 0.45 * align((rr - ur, cc - uc), wvec)
+                                        if fb is None or sc > fb[0]:
+                                            fb = (sc, rr, cc)
+                            if fb is not None:
+                                act, target = "firebreak", (fb[1], fb[2])
+                            else:
+                                act, target = "move", (tr, tc)
 
                 if act is None:  # nearest, risk, or the risk_firebreak fallback
                     d = np.hypot(bcoords[:, 0] - ur, bcoords[:, 1] - uc)
                     if strategy == "risk":
-                        score = risk[bcoords[:, 0], bcoords[:, 1]] / (1.0 + 0.06 * d)
+                        score = risk[bcoords[:, 0], bcoords[:, 1]] / (1.0 + 0.25 * d)
                         idx = int(np.argmax(score))
                     else:
                         idx = int(np.argmin(d))
@@ -254,18 +297,15 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
 
                 tr, tc = target
                 if act == "move":
-                    dr, dc = tr - ur, tc - uc
-                    dist = max(abs(dr), abs(dc))
-                    step = min(speed, dist)
-                    nr = int(np.clip(ur + round(dr / dist * step), 0, size - 1))
-                    nc = int(np.clip(uc + round(dc / dist * step), 0, size - 1))
-                    # Contract decision: distance uses Chebyshev cells x cell_size_m.
-                    moved = float(max(abs(nr - ur), abs(nc - uc)))
+                    # Contract decision: at most floor(speed) cell steps in 8 directions;
+                    # distance is the octile cell-step cost (1 orthogonal, sqrt(2) diagonal).
+                    nr, nc = step_toward((ur, uc), (tr, tc), step_budget, size)
+                    moved = move_distance_cells((ur, uc), (nr, nc))
                     units[k] = (nr, nc)
                     actions.append({
                         "unit_id": k, "step": t, "action": "move",
-                        "target": [nr, nc],
-                        "risk_score": float(risk[nr, nc]),
+                        "target": [tr, tc],
+                        "risk_score": float(risk[tr, tc]),
                         "wind_alignment": align((nr - ur, nc - uc), wvec),
                         "distance": float(moved * cell_m),
                     })
@@ -291,7 +331,16 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
                                 "risk_score": float(risk[tr, tc]),
                                 "wind_alignment": al, "distance": 0.0,
                             })
-                    else:  # firebreak: line perpendicular to wind through the target
+                    else:  # firebreak: suppress near the target too, then line perpendicular to wind
+                        cand = []
+                        for dr, dc in NINE:
+                            rr, cc = tr + dr, tc + dc
+                            if 0 <= rr < size and 0 <= cc < size and state[rr, cc] == 1:
+                                cand.append((float(risk[rr, cc]), rr, cc))
+                        cand.sort(reverse=True)
+                        for _, rr, cc in cand[:capacity]:
+                            state[rr, cc] = 2
+                            burn_age[rr, cc] = 0
                         pr, pc = -wc, wr
                         protected = 0
                         for off in range(-fb_half, fb_half + 1):
@@ -521,6 +570,7 @@ def build_all(root: Path = ROOT) -> dict:
 
     # 5. Sensitivity sweep (only burned_cells is used, so full records are not needed)
     sens_rows = []
+    sens_raw = []
 
     # 6. Write data source flag
     data_source = {"source": "mock"}
@@ -534,6 +584,10 @@ def build_all(root: Path = ROOT) -> dict:
             for seed in sens_seeds:
                 res = simulate(layers, wind, cfg, strategy, seed, n_units=int(nu), record=False)
                 burned.append(res["metrics"]["burned_cells"])
+                sens_raw.append({
+                    "strategy": strategy, "n_units": int(nu),
+                    "seed": int(seed), "burned_cells": int(res["metrics"]["burned_cells"]),
+                })
             arr = np.array(burned, dtype=np.float64)
             mean = float(arr.mean())
             half = float(student_t.ppf(0.975, len(arr) - 1) * arr.std(ddof=1) / np.sqrt(len(arr))) if len(arr) > 1 else 0.0
@@ -545,6 +599,8 @@ def build_all(root: Path = ROOT) -> dict:
             })
     pd.DataFrame(sens_rows, columns=["strategy", "n_units", "mean_burned", "ci_low", "ci_high"]) \
         .to_csv(results / "sensitivity.csv", index=False)
+    pd.DataFrame(sens_raw, columns=["strategy", "n_units", "seed", "burned_cells"]) \
+        .to_csv(results / "sensitivity_runs.csv", index=False)
 
     return {"layers": layers, "wind": wind, "runs": runs, "leaderboard": leaderboard}
 

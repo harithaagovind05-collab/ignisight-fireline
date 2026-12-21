@@ -129,7 +129,7 @@ def plot_risk_map(risk_map: np.ndarray,
     fig, ax = plt.subplots(figsize=(8, 7))
 
     im = ax.imshow(risk_map, cmap='hot_r', interpolation='bilinear',
-                   vmin=0, vmax=1, origin='lower')
+                   vmin=0, vmax=1, origin='upper')
 
     # Add colorbar
     cbar = plt.colorbar(im, ax=ax, shrink=0.8)

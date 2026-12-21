@@ -115,6 +115,7 @@ summit-expedition/
 - Grid: **64 x 64**, **100 m** per cell, **10 minutes** per step.
 - Spatial layers are `float32` arrays of shape `(64, 64)`: `elevation`, `slope`, `vegetation`, `moisture`, `wind_u`, `wind_v`.
 - Orientation: spatial layers in `data/processed/public/` use **row 0 = north** (row 63 = south), column 0 = west, east = +col. This was checked against the source rasters. The fireline exports in `data/processed/public/fireline_inputs/` use the same orientation (row 0 = north).
+- Plots: `docs/public_layers.png`, `docs/public_outputs.png` and `docs/worldcover_source.png` draw all 64x64 layers with `origin='upper'` and `extent=[0, 6.4, 0, 6.4]`, so row 0 (north) is at the top. Wind arrows point toward where the wind blows.
 - Time-varying weather: shape `(T, 64, 64)`, or `(T,)` when uniform over the grid.
 - Fire state codes: `0` unburnt, `1` burning, `2` burnt, `3` firebreak/protected.
 - Every tunable number lives in `config.yaml`. Every random call uses the seed from `config.yaml`.

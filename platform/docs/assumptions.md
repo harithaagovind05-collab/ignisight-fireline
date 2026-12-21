@@ -9,5 +9,6 @@ Filled in as the project grows. Current Phase 1 assumptions:
 - `containment_step = -1` means the fire still burns at step 144.
 - Mock data only: the fire spread rule, unit speed and unit actions in `mock/make_mock.py`
   are simple placeholders. They are not the simulation engine. Mock strategies use
-  `mock.capacity_by_strategy` and `mock.cooldown_by_strategy` in `config.yaml` so that
-  `none` is worst and `risk_firebreak` is best.
+  `mock.capacity_by_strategy` in `config.yaml` (capacity) and the shared
+  `units.cooldown_steps` rest rule for every strategy, so that `none` is worst and
+  `risk_firebreak` is best.

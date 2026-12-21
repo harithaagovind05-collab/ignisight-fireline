@@ -142,13 +142,16 @@ def test_page_missing_file_owner_role(mock_project, monkeypatch, tmp_path):
     # Page may show error or warning - just verify it ran
     # (the _owner_message call uses st.error which may not be captured by AppTest)
 
-def _set_source_flag(root, source):
+def _set_source_flag(root, source, missing=None):
     flag = Path(root) / "results" / "data_source.json"
     if source is None:
         flag.unlink(missing_ok=True)
     else:
         flag.parent.mkdir(parents=True, exist_ok=True)
-        flag.write_text(json.dumps({"source": source}), encoding="utf-8")
+        payload = {"source": source}
+        if missing is not None:
+            payload["missing"] = missing
+        flag.write_text(json.dumps(payload), encoding="utf-8")
 
 
 def _banner_text(root, monkeypatch):
@@ -171,6 +174,7 @@ def test_banner_real_shows_no_banner(mock_project, monkeypatch, tmp_path):
     text = _banner_text(root, monkeypatch)
     assert "MOCK DATA" not in text
     assert "data source unknown" not in text
+    assert "PARTIAL REAL DATA" not in text
 
 
 def test_banner_missing_flag_file_shows_data_source_unknown(mock_project, monkeypatch, tmp_path):
@@ -178,6 +182,100 @@ def test_banner_missing_flag_file_shows_data_source_unknown(mock_project, monkey
     shutil.copytree(mock_project, root)
     _set_source_flag(root, None)
     assert "data source unknown" in _banner_text(root, monkeypatch)
+
+
+ALL_PAGES = {
+    "Home": ROOT / "app" / "Home.py",
+    **PAGES,
+    "2_Simulation": ROOT / "app" / "pages" / "2_Simulation.py",
+    "7_Sandbox": ROOT / "app" / "pages" / "7_Sandbox.py",
+}
+
+
+def test_banner_partial_real_on_every_page(mock_project, monkeypatch, tmp_path):
+    """A non-empty missing list shows PARTIAL REAL DATA: N items missing on every page."""
+    root = tmp_path / "banner_partial"
+    shutil.copytree(mock_project, root)
+    _set_source_flag(root, "real", missing=["a", "b", "c"])
+    for page_name, page_path in ALL_PAGES.items():
+        at = _run_page(root, monkeypatch, page_path)
+        assert not at.exception, f"{page_name}: {[e.message for e in at.exception]}"
+        text = " ".join(w.value for w in at.warning)
+        assert "PARTIAL REAL DATA: 3 items missing" in text, f"{page_name}: {text!r}"
+        assert "MOCK DATA" not in text
+
+    # Empty missing list = full real data: no banner.
+    _set_source_flag(root, "real", missing=[])
+    text = _banner_text(root, monkeypatch)
+    assert "PARTIAL REAL DATA" not in text
+    assert "MOCK DATA" not in text
+
+
+def test_wrong_shape_layer_shows_file_invalid_not_missing(mock_project, monkeypatch, tmp_path):
+    root = tmp_path / "invalid_shape"
+    shutil.copytree(mock_project, root)
+    path = root / "data" / "processed" / "elevation.npy"
+    arr = np.load(path)
+    np.save(path, arr[:-1, :].astype(np.float32))
+
+    at = _run_page(root, monkeypatch, PAGES["1_Data_and_Risk"])
+    assert not at.exception, [e.message for e in at.exception]
+    errors = [e.value for e in at.error]
+    hits = [e for e in errors if "elevation.npy" in e]
+    assert hits, errors
+    assert any("file invalid" in e for e in hits), hits
+    assert all("file missing" not in e.lower() for e in hits), hits
+    text = " ".join(hits)
+    assert "data/processed/elevation.npy" in text
+    assert "ML lead" in text
+    assert "shape" in text.lower()
+
+
+def test_nan_risk_map_shows_file_invalid_not_missing(mock_project, monkeypatch, tmp_path):
+    root = tmp_path / "invalid_nan"
+    shutil.copytree(mock_project, root)
+    path = root / "data" / "processed" / "risk_map.npy"
+    arr = np.load(path).astype(np.float32)
+    arr[0, 0] = np.nan
+    np.save(path, arr)
+
+    at = _run_page(root, monkeypatch, PAGES["1_Data_and_Risk"])
+    assert not at.exception, [e.message for e in at.exception]
+    hits = [e.value for e in at.error if "risk_map.npy" in e.value]
+    assert hits, [e.value for e in at.error]
+    text = " ".join(hits)
+    assert "file invalid" in text
+    assert "data/processed/risk_map.npy" in text
+    assert "ML lead" in text
+    assert "nan" in text.lower()
+    assert "file missing" not in text.lower()
+
+    at = _run_page(root, monkeypatch, ALL_PAGES["2_Simulation"])
+    assert not at.exception, [e.message for e in at.exception]
+    text = " ".join(e.value for e in at.error)
+    assert "file invalid" in text
+    assert "data/processed/risk_map.npy" in text
+    assert "ML lead" in text
+    assert "file missing" not in text.lower()
+
+
+def test_truncated_run_npz_shows_file_invalid_not_missing(mock_project, monkeypatch, tmp_path):
+    root = tmp_path / "invalid_truncated"
+    shutil.copytree(mock_project, root)
+    cfg = _cfg(root)
+    strategy = player.STRATEGIES[-1]  # page default
+    seed = int(cfg["runs"]["seeds"][0])
+    rel = player.results_rel(cfg, f"{strategy}_{seed}.npz")
+    path = root / rel
+    path.write_bytes(path.read_bytes()[:100])
+
+    at = _run_page(root, monkeypatch, ALL_PAGES["2_Simulation"])
+    assert not at.exception, [e.message for e in at.exception]
+    text = " ".join(e.value for e in at.error)
+    assert "file invalid" in text
+    assert rel in text
+    assert "owner: Simulation engineer" in text
+    assert "file missing" not in text.lower()
 
 
 def test_cached_loaders_return_new_data_after_file_change(mock_project, tmp_path):
