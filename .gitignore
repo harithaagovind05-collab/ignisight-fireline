@@ -96,3 +96,6 @@ Desktop.ini
 !data/processed/public/fireline_inputs/
 !data/processed/public/fireline_inputs/*
 !data/processed/public/fireline_inputs/*/*
+
+# Raw data drop — never commit anything under data/raw/
+data/raw/
