@@ -187,7 +187,7 @@ class PriorityFirelineStrategy(BaseStrategy):
 
     name = "priority"
 
-    def __init__(self, cfg: dict):
+    def __init__(self, cfg: dict, use_firebreaks: bool | None = None):
         self.cfg = cfg
         actions = cfg.get("actions") or {}
         agents = cfg.get("agents") or {}
@@ -195,6 +195,17 @@ class PriorityFirelineStrategy(BaseStrategy):
             "suppress_radius", agents.get("suppress_radius", 1.5)
         )
         self.suppress_radius = float(suppress_radius)
+        if use_firebreaks is None:
+            use_firebreaks = agents.get(
+                "use_firebreaks", cfg.get("use_firebreaks", False)
+            )
+        self.use_firebreaks = bool(use_firebreaks)
+        self.max_firebreak_units = int(
+            agents.get("max_firebreak_units", cfg.get("max_firebreak_units", 2))
+        )
+        self.firebreak_distance = float(
+            agents.get("firebreak_distance", cfg.get("firebreak_distance", 2.0))
+        )
         # Load the 8-direction prior once; state may supply a 3D or 2D prior.
         self.prior_3d = load_spread_prior()
         self.prior_by_offset = spread_prior_by_offset(self.prior_3d)
@@ -278,6 +289,74 @@ class PriorityFirelineStrategy(BaseStrategy):
         )
         return np.clip(threat * wind_max, 0.0, 1.0)
 
+    def _firebreak_candidates(self, state: dict, occupied: set) -> list[tuple[int, int]]:
+        """Unburnt cells ahead of the front downwind, best fuel/slope first."""
+        fire_state = state["fire_state"]
+        n0, n1 = fire_state.shape
+        front = _front_burning_cells(fire_state)
+        if not front:
+            return []
+
+        weather = state.get("weather") or {}
+        weather_cfg = self.cfg.get("weather") or {}
+        wind_dir = float(
+            weather.get("wind_dir_deg", weather_cfg.get("wind_dir_base_deg", 0.0))
+        )
+        bearing = math.radians(downwind_bearing(wind_dir))
+        down_r = -math.cos(bearing)
+        down_c = math.sin(bearing)
+        distance = float(self.firebreak_distance)
+
+        cells: set[tuple[int, int]] = set()
+        for row, col in front:
+            tr = int(round(row + distance * down_r))
+            tc = int(round(col + distance * down_c))
+            if not (0 <= tr < n0 and 0 <= tc < n1):
+                continue
+            if (tr, tc) in occupied:
+                continue
+            if fire_state[tr, tc] != UNBURNT:
+                continue
+            cells.add((tr, tc))
+        if not cells:
+            return []
+
+        fuel = _fuel_factor(state, self.cfg, (n0, n1))
+        calc_state = dict(state)
+        calc_state.setdefault("elevation", np.zeros((n0, n1), dtype=float))
+        calc_cfg = dict(self.cfg)
+        calc_cfg.setdefault("spread", {})
+        slope_layer = np.asarray(
+            state.get("slope", np.zeros((n0, n1), dtype=float)), dtype=float
+        )
+        if slope_layer.size and float(slope_layer.max()) > 0.0:
+            slope_metric = slope_layer / max(float(slope_layer.max()), 1e-9)
+        else:
+            slope_stack = np.stack(
+                [
+                    slope_factor(calc_state, calc_cfg, dr, dc)
+                    for dr, dc in NEIGHBOUR_OFFSETS
+                ]
+            )
+            slope_max = slope_stack.max(axis=0)
+            max_slope_factor = float(
+                (calc_cfg.get("spread") or {}).get("max_slope_factor", 4.0)
+            )
+            slope_metric = np.clip(
+                slope_max / max(max_slope_factor, 1e-9), 0.0, 1.0
+            )
+        risk = np.asarray(
+            state.get("risk_map", np.zeros((n0, n1), dtype=float)), dtype=float
+        )
+
+        scored = []
+        for cell in cells:
+            row, col = cell
+            score = float(fuel[row, col]) * float(slope_metric[row, col])
+            scored.append((score, float(risk[row, col]), cell))
+        scored.sort(key=lambda item: (-item[0], -item[1], item[2][0], item[2][1]))
+        return [cell for _, _, cell in scored]
+
     def act(self, state: dict, t: int) -> dict:
         fire_state = state["fire_state"]
         units = state.get("units", []) or []
@@ -288,6 +367,7 @@ class PriorityFirelineStrategy(BaseStrategy):
         ]
 
         target_by_unit: dict[str, tuple[int, int]] = {}
+        firebreak_units: set[str] = set()
         cells = _front_burning_cells(fire_state) if ready else []
         if ready and cells:
             threat = self.spread_threat(state)
@@ -311,6 +391,39 @@ class PriorityFirelineStrategy(BaseStrategy):
             for i, j in zip(rows, cols):
                 target_by_unit[ready[int(i)]["id"]] = cells[int(j)]
 
+        if self.use_firebreaks and ready and self.max_firebreak_units > 0:
+            free_units = [
+                unit for unit in ready if unit["id"] not in target_by_unit
+            ]
+            if free_units:
+                candidates = self._firebreak_candidates(
+                    state, set(target_by_unit.values())
+                )
+                count = min(
+                    len(free_units),
+                    len(candidates),
+                    self.max_firebreak_units,
+                )
+                if count > 0:
+                    chosen = candidates[:count]
+                    costs = np.array(
+                        [
+                            [
+                                math.hypot(
+                                    unit["pos"][0] - row, unit["pos"][1] - col
+                                )
+                                for row, col in chosen
+                            ]
+                            for unit in free_units
+                        ],
+                        dtype=float,
+                    )
+                    rows, cols = linear_sum_assignment(costs)
+                    for i, j in zip(rows, cols):
+                        uid = free_units[int(i)]["id"]
+                        target_by_unit[uid] = chosen[int(j)]
+                        firebreak_units.add(uid)
+
         orders = []
         for unit in units:
             uid = unit["id"]
@@ -320,6 +433,9 @@ class PriorityFirelineStrategy(BaseStrategy):
             cell = target_by_unit.get(uid)
             if cell is None:
                 orders.append({"unit_id": uid, "target": None, "action": "hold"})
+                continue
+            if uid in firebreak_units:
+                orders.append({"unit_id": uid, "target": cell, "action": "firebreak"})
                 continue
             pos = (int(unit["pos"][0]), int(unit["pos"][1]))
             row, col = cell

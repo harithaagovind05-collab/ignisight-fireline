@@ -179,7 +179,7 @@ def _check_priority_orders(orders, state):
         assert isinstance(target, tuple) and len(target) == 2
         row, col = target
         assert 0 <= row < 64 and 0 <= col < 64
-        assert state["fire_state"][row, col] == 1
+        assert state["fire_state"][row, col] in (0, 1)
         assert state["fire_state"][row, col] != 3
         targets.append(target)
     assert len(targets) == len(set(targets))
@@ -301,6 +301,135 @@ def test_priority_handles_2d_and_3d_prior_and_both_vegetation_forms():
             )
             orders = strategy.act(state, 0)["orders"]
             _check_priority_orders(orders, state)
+
+
+def _firebreak_cfg(max_units=1):
+    cfg = _sim_cfg()
+    cfg["agents"] = {
+        "use_firebreaks": True,
+        "max_firebreak_units": max_units,
+        "firebreak_distance": 2,
+    }
+    return cfg
+
+
+def test_firebreak_target_ahead_downwind_and_code0():
+    cfg = _firebreak_cfg(max_units=1)
+    state = _priority_state(
+        burning=[(20, 20, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    state["weather"]["wind_dir_deg"] = 270.0  # wind from west -> downwind east
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    _check_priority_orders(orders, state)
+    firebreaks = [o for o in orders if o["action"] == "firebreak"]
+    assert len(firebreaks) == 1
+    target = firebreaks[0]["target"]
+    assert target == (20, 22)
+    assert state["fire_state"][target] == 0
+    assert target[1] > 20  # east of the burning cell
+
+
+def test_firebreak_never_targets_code3():
+    cfg = _firebreak_cfg(max_units=1)
+    state = _priority_state(
+        burning=[(20, 20, 1), (20, 22, 3)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    state["weather"]["wind_dir_deg"] = 270.0
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    _check_priority_orders(orders, state)
+    assert not [o for o in orders if o["action"] == "firebreak"]
+    for order in orders:
+        if order["target"] is not None:
+            assert order["target"] != (20, 22)
+
+
+def test_firebreak_prefers_high_fuel_and_high_slope_and_risk_tiebreak():
+    units = [
+        {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+        {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+        {"id": "u3", "pos": (46, 18), "speed": 3.0, "cooldown_remaining": 0},
+    ]
+    burning = [(20, 20, 1), (30, 20, 1)]
+
+    # High fuel wins: grass (class 1) vs bare rock (class 0).
+    cfg = _firebreak_cfg(max_units=1)
+    state = _priority_state(burning=burning, units=units)
+    state["weather"]["wind_dir_deg"] = 270.0
+    state["vegetation"][30, 22] = 0
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    fb = [o for o in orders if o["action"] == "firebreak"]
+    assert len(fb) == 1 and fb[0]["target"] == (20, 22)
+
+    # High slope wins when fuel is equal.
+    state = _priority_state(burning=burning, units=units)
+    state["weather"]["wind_dir_deg"] = 270.0
+    state["slope"][20, 22] = 40.0
+    state["slope"][30, 22] = 5.0
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    fb = [o for o in orders if o["action"] == "firebreak"]
+    assert len(fb) == 1 and fb[0]["target"] == (20, 22)
+
+    # Risk is the tie-break when fuel and slope are equal.
+    state = _priority_state(burning=burning, units=units)
+    state["weather"]["wind_dir_deg"] = 270.0
+    state["risk_map"][20, 22] = 0.9
+    state["risk_map"][30, 22] = 0.1
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    fb = [o for o in orders if o["action"] == "firebreak"]
+    assert len(fb) == 1 and fb[0]["target"] == (20, 22)
+
+
+def test_firebreak_unit_limit_and_no_duplicate_targets():
+    cfg = _firebreak_cfg(max_units=1)
+    state = _priority_state(
+        burning=[(20, 20, 1), (30, 20, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u3", "pos": (46, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u4", "pos": (46, 46), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    state["weather"]["wind_dir_deg"] = 270.0
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    _check_priority_orders(orders, state)
+    assert len([o for o in orders if o["action"] == "firebreak"]) == 1
+    assert sum(1 for o in orders if o["target"] is not None) == 3
+    # Cooldown unit gets no target, and firebreak toggle off gives no code-0 targets.
+    state["units"].append(
+        {"id": "u5", "pos": (10, 10), "speed": 3.0, "cooldown_remaining": 2}
+    )
+    orders2 = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    by_id = {o["unit_id"]: o for o in orders2}
+    assert by_id["u5"]["target"] is None
+    orders_off = PriorityFirelineStrategy(_sim_cfg()).act(state, 0)["orders"]
+    assert not [o for o in orders_off if o["action"] == "firebreak"]
+
+
+def test_firebreak_same_input_same_output_and_state_unchanged():
+    cfg = _firebreak_cfg(max_units=1)
+    state = _priority_state(
+        burning=[(20, 20, 1), (30, 20, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u3", "pos": (46, 18), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    state["weather"]["wind_dir_deg"] = 270.0
+    before = copy.deepcopy(state)
+    first = PriorityFirelineStrategy(cfg).act(state, 0)
+    second = PriorityFirelineStrategy(cfg).act(copy.deepcopy(before), 0)
+    assert first == second
+    _assert_same(before, state)
 
 
 def test_runs_20_steps_in_fireline_simulate():

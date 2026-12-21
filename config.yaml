@@ -231,6 +231,8 @@ agents:
   commitment: true  # moving/suppressing units keep their target while it is valid
   hysteresis: true  # switch target only if new score > replan_margin * current score
   replan_margin: 1.25
+  use_firebreaks: false  # priority strategy: send spare ready units to build firebreaks
+  max_firebreak_units: 2  # cap firebreak units per step (extra cooldown)
   firebreak_distance: 2  # cells downwind of the fire front
   firebreaks_per_step: 2
   firebreak_min_risk: 0.35
