@@ -4,6 +4,7 @@ These tests check the mock handover data against the rules of the contract.
 They build the mock once into a temp folder (the repo files are not touched).
 """
 import hashlib
+import math
 import sys
 from pathlib import Path
 
@@ -32,8 +33,11 @@ def load_run(root, strategy, seed):
         return {k: z[k] for k in z.files}
 
 
-def cheb(a, b):
-    return max(abs(int(a[0]) - int(b[0])), abs(int(a[1]) - int(b[1])))
+def path_cost(a, b):
+    """Contract path cost: 8-connected, diagonal costs sqrt(2)."""
+    dr = abs(int(a[0]) - int(b[0]))
+    dc = abs(int(a[1]) - int(b[1]))
+    return min(dr, dc) * math.sqrt(2.0) + (max(dr, dc) - min(dr, dc))
 
 
 def test_mock_is_deterministic_across_rebuilds(mock_project, tmp_path):
@@ -75,7 +79,7 @@ def test_burnt_cells_never_revert_and_count_never_drops(mock_project):
 
 def test_units_respect_speed_limit_from_config(mock_project):
     cfg = load_config(mock_project)
-    speed = int(cfg["units"]["speed_cells_per_step"])
+    speed = float(cfg["units"]["speed_cells_per_step"])
     cell_m = float(cfg["grid"]["cell_size_m"])
     for strategy in STRATEGIES:
         for seed in cfg["runs"]["seeds"]:
@@ -83,22 +87,23 @@ def test_units_respect_speed_limit_from_config(mock_project):
             up = run["unit_positions"]
             actions = list(run["unit_actions"])
             metrics = run["metrics"].item()
-            max_step = 0
+            max_step = 0.0
             for t in range(up.shape[0] - 1):
                 for k in range(up.shape[1]):
-                    max_step = max(max_step, cheb(up[t, k], up[t + 1, k]))
-            assert max_step <= speed, f"{strategy}_{seed}: unit moved {max_step} cells in one step (limit {speed})"
+                    max_step = max(max_step, path_cost(up[t, k], up[t + 1, k]))
+            assert max_step <= speed + 1e-9, (
+                f"{strategy}_{seed}: unit moved path cost {max_step} in one step (limit {speed})")
 
             total = 0.0
             for a in actions:
                 t, k = int(a["step"]), int(a["unit_id"])
-                moved = cheb(up[t, k], up[t + 1, k])
+                moved = path_cost(up[t, k], up[t + 1, k])
                 if a["action"] == "move":
                     expect = moved * cell_m
                     assert abs(float(a["distance"]) - expect) <= 0.01, (
-                        f"{strategy}_{seed}: move distance {a['distance']} != Chebyshev {moved} cells * "
+                        f"{strategy}_{seed}: move distance {a['distance']} != path cost {moved:.3f} cells * "
                         f"{cell_m} m = {expect}")
-                    assert moved <= speed
+                    assert moved <= speed + 1e-9
                     total += float(a["distance"])
                 else:
                     assert float(a["distance"]) == 0.0
@@ -109,6 +114,7 @@ def test_units_respect_speed_limit_from_config(mock_project):
 
 def test_move_target_matches_next_position(mock_project):
     cfg = load_config(mock_project)
+    speed = float(cfg["units"]["speed_cells_per_step"])
     for strategy in STRATEGIES:
         for seed in cfg["runs"]["seeds"]:
             run = load_run(mock_project, strategy, seed)
@@ -120,7 +126,7 @@ def test_move_target_matches_next_position(mock_project):
                 assert list(up[t + 1, k]) == list(a["target"]), (
                     f"{strategy}_{seed}: move target {a['target']} != position at step {t + 1}: "
                     f"{list(up[t + 1, k])}")
-                assert cheb(up[t, k], up[t + 1, k]) <= int(cfg["units"]["speed_cells_per_step"])
+                assert path_cost(up[t, k], up[t + 1, k]) <= speed + 1e-9
 
 
 def test_mock_strategy_ordering_none_nearest_risk_firebreak(mock_project):

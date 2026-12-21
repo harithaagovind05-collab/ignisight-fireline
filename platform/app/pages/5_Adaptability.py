@@ -48,10 +48,18 @@ with st.sidebar:
     strategy_a = st.selectbox("Left strategy", player.STRATEGIES, index=1)
     strategy_b = st.selectbox("Right strategy", player.STRATEGIES, index=3)
 
+# Refuse to start when the active profile misses the files this page needs.
+player_data.require_items(str(ROOT), [
+    f"results/burn_prob_{strategy_a}.npz",
+    f"results/burn_prob_{strategy_b}.npz",
+] + [
+    f"results/{s}_{seed}.npz" for s in (strategy_a, strategy_b) for seed in seeds
+])
+
 # Load burn_prob data if available
 bp_paths = {}
 for s in [strategy_a, strategy_b]:
-    bp_path = ROOT / f"results/burn_prob_{s}.npz"
+    bp_path = ROOT / player.results_rel(cfg, f"burn_prob_{s}.npz")
     if bp_path.exists():
         z = np.load(bp_path, allow_pickle=True)
         bp_paths[s] = {"burn_prob": z["burn_prob"], "snapshot_steps": z["snapshot_steps"]}
@@ -73,7 +81,7 @@ for strategy in [strategy_a, strategy_b]:
             # compute from run files
             bp_vals = []
             for seed in seeds:
-                run_path = ROOT / f"results/{strategy}_{seed}.npz"
+                run_path = ROOT / player.results_rel(cfg, f"{strategy}_{seed}.npz")
                 if run_path.exists():
                     run = np.load(run_path, allow_pickle=True)
                     fs = run["fire_state"]
@@ -122,7 +130,7 @@ def _compute_metrics(strategy_label: str) -> dict | None:
     fire_states = []
     try:
         for seed in seeds:
-            run_path = ROOT / f"results/{strategy_label}_{seed}.npz"
+            run_path = ROOT / player.results_rel(cfg, f"{strategy_label}_{seed}.npz")
             if not run_path.exists():
                 continue
             run = player_data.load_run(str(ROOT), strategy_label, seed)
@@ -156,7 +164,7 @@ with col2:
 st.header("Replan events")
 replan_data = {}
 for strategy in [strategy_a, strategy_b]:
-    run_path = ROOT / f"results/{strategy}_7.npz"  # use first seed
+    run_path = ROOT / player.results_rel(cfg, f"{strategy}_{seeds[0]}.npz")
     if run_path.exists():
         run = np.load(run_path, allow_pickle=True)
         events = run.get("replan_events", [])

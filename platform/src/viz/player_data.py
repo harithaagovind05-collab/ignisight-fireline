@@ -68,12 +68,48 @@ def _load_text_cached(path_str: str, mtime_ns: int) -> str:
     return Path(path_str).read_text(encoding="utf-8")
 
 
+def _resolve_rel(root_str: str, rel: str) -> str:
+    """Map a canonical contract path to the active profile folder."""
+    root = Path(root_str)
+    if (root / "config.yaml").exists():
+        cfg = player.load_config(root)
+        return player.profile_rel(cfg, rel)
+    return rel
+
+
 def load_text(root_str: str, rel: str) -> str | None:
-    """Cached text loader keyed on the file mtime. Missing file -> None."""
+    """Cached text loader keyed on the file mtime. Missing file -> None.
+
+    Canonical paths such as docs/cleaning_log.md follow the active data_profile.
+    """
+    rel = _resolve_rel(root_str, rel)
     path = Path(root_str) / rel
     if not path.exists():
         return None
     return _load_text_cached(str(path), file_mtime_ns(path))
+
+
+def missing_items(root_str: str, rels: list[str]) -> list[str]:
+    """Profile-resolved paths from rels that do not exist."""
+    cfg = load_config(root_str)
+    missing: list[str] = []
+    for rel in rels:
+        resolved = player.profile_rel(cfg, rel)
+        if not (Path(root_str) / resolved).exists():
+            missing.append(resolved)
+    return missing
+
+
+def require_items(root_str: str, rels: list[str]) -> None:
+    """Stop the page with owner messages when required data files are missing."""
+    cfg = load_config(root_str)
+    missing = missing_items(root_str, rels)
+    if not missing:
+        return
+    for resolved in missing:
+        owner = player.owner_for(cfg, resolved)
+        st.error(f"file missing: {resolved} (owner: {owner})")
+    st.stop()
 
 
 @st.cache_data(show_spinner=False)

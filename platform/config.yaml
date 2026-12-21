@@ -3,6 +3,10 @@ project:
   name: "Mission 01: The Fireline"
   seed: 42
 
+# Data source for the dashboard and the checker: mock (data/processed + results)
+# or real (data_real/processed + results_real).
+data_profile: mock
+
 grid:
   size: 64              # cells per side
   cell_size_m: 100      # metres per cell
@@ -13,10 +17,12 @@ time:
 
 units:
   n_units: 4
-  speed_cells_per_step: 2        # cells a unit can move in one 10-minute step
-  capacity_cells_per_step: 3     # burning cells suppressed with one suppress action
-  cooldown_steps: 1              # steps a unit must wait between suppress/firebreak actions
-  start_position: [60, 2]        # base station (row, col); unit k starts at (row, col + k)
+  speed_cells_per_step: 3.0      # path cost a unit can move in one 10-minute step (diagonal = sqrt(2))
+  capacity_cells_per_step: 8     # burning cells suppressed with one suppress action
+  cooldown_steps: 2              # steps a unit must wait between suppress/firebreak actions
+  # Per-unit start cells (row, col), from fireline/config.yaml.
+  # A single [row, col] pair still works and starts unit k at (row, col + k).
+  start_position: [[18, 18], [18, 46], [46, 18], [46, 46]]
 
 wind:
   base_speed_kmh: 14.0
@@ -42,7 +48,7 @@ sensitivity:
 # Contract checker settings (single source for check_contract.py).
 checks:
   summary_tolerance: 0.01        # abs tolerance for recomputed leaderboard/sensitivity values
-  distance_tolerance_m: 0.5      # abs tolerance for move distance = Chebyshev cells x cell_size_m
+  distance_tolerance_m: 0.5      # abs tolerance for move distance = path cost cells x cell_size_m
   metric_tolerance: 0.01         # abs tolerance for precision/recall vs the confusion matrix
 
 # File owners, used in missing-file errors. First match wins (exact or path prefix).
@@ -61,13 +67,38 @@ owners:
     owner: "Agents lead"
   - match: "results/sensitivity.csv"
     owner: "Agents lead"
+  - match: "results/sensitivity_runs.csv"
+    owner: "Agents lead"
   - match: "results/"
+    owner: "Simulation engineer"
+  - match: "data_real/processed/wind_schedule.npy"
+    owner: "Simulation engineer"
+  - match: "data_real/processed/"
+    owner: "ML lead"
+  - match: "data_real/docs/cleaning_log.md"
+    owner: "ML lead"
+  - match: "data_real/docs/data_issues_log.md"
+    owner: "ML lead"
+  - match: "data_real/docs/"
+    owner: "Integration"
+  - match: "data_real/"
+    owner: "Integration"
+  - match: "results_real/leaderboard.csv"
+    owner: "Agents lead"
+  - match: "results_real/sensitivity.csv"
+    owner: "Agents lead"
+  - match: "results_real/sensitivity_runs.csv"
+    owner: "Agents lead"
+  - match: "results_real/"
     owner: "Simulation engineer"
 
 # File locations used by the dashboard (relative to the project root).
 paths:
   processed: "data/processed"
   results: "results"
+  scenario: "wind_shift"          # scenario for the real-data adapters
+  real_root: "data_real"          # real layers, cleaning log and data_source.json
+  real_results: "results_real"    # real run files and summaries
 
 # Simulation player settings (Phase 2 dashboard).
 player:
@@ -89,4 +120,4 @@ mock:
   wind_speed_noise: 0.10         # relative noise on wind speed
   # Mock only: make each strategy visibly stronger than the one before.
   capacity_by_strategy: {none: 0, nearest: 2, risk: 3, risk_firebreak: 4}
-  cooldown_by_strategy: {none: 0, nearest: 2, risk: 1, risk_firebreak: 1}
+  cooldown_by_strategy: {none: 0, nearest: 2, risk: 1, risk_firebreak: 0}

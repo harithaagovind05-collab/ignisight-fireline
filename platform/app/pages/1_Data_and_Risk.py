@@ -57,9 +57,11 @@ def _mock_data_banner() -> None:
         st.warning(notice)
 
 
+cfg = player_data.load_config(str(ROOT))
+
+
 def _owner_message(rel: str) -> None:
     """Show missing-file message with path and owner role from config.yaml -> owners."""
-    cfg = player_data.load_config(str(ROOT))
     owner = player.owner_for(cfg, rel)
     st.error(f"file missing: {rel} (owner: {owner})")
 
@@ -70,9 +72,9 @@ st.title("Data and Risk")
 _mock_data_banner()
 
 # --------------------------------------------------------------------------
-# Load processed layers from data/processed/
+# Load processed layers for the active data_profile (mock or real)
 # --------------------------------------------------------------------------
-proc_dir = ROOT / "data" / "processed"
+proc_dir = ROOT / player.processed_dir(cfg)
 layers = {
     "elevation": proc_dir / "elevation.npy",
     "slope": proc_dir / "slope.npy",
@@ -92,10 +94,11 @@ for i, (name, path) in enumerate(layers.items()):
                 use_container_width=True,
             )
         else:
-            _owner_message(str(path.relative_to(ROOT)))
+            _owner_message(player.processed_rel(cfg, f"{name}.npy"))
 
 # Risk heatmap
-risk_path = proc_dir / "risk_map.npy"
+risk_rel = player.processed_rel(cfg, "risk_map.npy")
+risk_path = ROOT / risk_rel
 st.header("Risk heatmap")
 if risk_path.exists():
     risk = np.load(risk_path)
@@ -105,11 +108,12 @@ if risk_path.exists():
         use_container_width=True,
     )
 else:
-    _owner_message("data/processed/risk_map.npy")
+    _owner_message(risk_rel)
 
 # Model metrics
 st.header("Model metrics")
-metrics_path = proc_dir / "model_metrics.json"
+metrics_rel = player.processed_rel(cfg, "model_metrics.json")
+metrics_path = ROOT / metrics_rel
 if metrics_path.exists():
     import json
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
@@ -130,16 +134,17 @@ if metrics_path.exists():
         if fig is not None:
             st.plotly_chart(fig, use_container_width=True)
 else:
-    _owner_message("data/processed/model_metrics.json")
+    _owner_message(metrics_rel)
 
-# "What we cleaned" panel
+# "What we cleaned" panel (real profile: data_real/docs/cleaning_log.md)
 st.header("What we cleaned")
-cl_path = ROOT / "docs" / "cleaning_log.md"
+cl_rel = player.profile_rel(cfg, "docs/cleaning_log.md")
+cl_path = ROOT / cl_rel
 if cl_path.exists():
     text = cl_path.read_text(encoding="utf-8").strip()
     if text:
         st.markdown(text)
     else:
-        _owner_message("docs/cleaning_log.md")
+        _owner_message(cl_rel)
 else:
-    _owner_message("docs/cleaning_log.md")
+    _owner_message(cl_rel)

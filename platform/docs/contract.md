@@ -39,6 +39,14 @@ Direction is the direction the wind blows TOWARD, clockwise from north
 (0 = north, 90 = east, 180 = south, 270 = west).
 In grid units the wind vector is `(row, col) = (-cos(dir), sin(dir))`.
 
+When the real-data adapter builds this file from a scenario `.npz`, the
+source `wind_speed` is in m/s and `wind_direction` is the meteorological
+**FROM** direction. The adapter converts:
+`speed_kmh = wind_speed * 3.6` and
+`direction_toward = (wind_direction + 180) % 360`.
+Example: wind FROM west (270) blows TOWARD east (90), so the arrow on
+page 2 points east.
+
 ## 4. Model metrics (`data/processed/model_metrics.json`)
 
 A JSON object with these keys:
@@ -97,28 +105,34 @@ List of dicts. Each dict has exactly these keys:
 | `target` | [int, int] | `(row, col)` in the grid |
 | `risk_score` | float | `risk_map` at the target, 0 to 1 |
 | `wind_alignment` | float | -1 to 1, cosine between the unit's move (or target) direction and the wind direction; 0 if there is no direction |
-| `distance` | float | metres moved in this action, using the Chebyshev rule below (0 for `suppress` and `firebreak`) |
+| `distance` | float | metres moved in this action, using the path-cost rule below (0 for `suppress` and `firebreak`) |
 
 Timing: an action with `step = t` uses `fire_state[t]` and `unit_positions[t]`.
 After the action the unit is at `unit_positions[t + 1]`.
 For a `move` action, `target` is the new position.
 The strategy `none` has no actions.
 
-### 5.3.1 Unit movement and distance (decision, 2026-12-19)
+### 5.3.1 Unit movement and distance (decision, 2026-12-21: teammate path-cost rule)
 
-- **Speed limit.** In one step a unit can move at most
-  `units.speed_cells_per_step` cells (from `config.yaml`). Distance per step is
-  **Chebyshev distance**: `max(|dr|, |dc|) <= speed_cells_per_step`.
-- **Distance travelled.** `distance` of a move action is the Chebyshev distance
+This adopts the movement rule of the teammate engine (`fireline/sim/units.py`).
+
+- **Grid moves.** Units move on an 8-connected grid. One orthogonal cell step
+  costs 1; one diagonal cell step costs `sqrt(2)`.
+- **Speed limit.** In one step a unit can move along a path with total cost
+  at most `units.speed_cells_per_step` (from `config.yaml`):
+  `path_cost <= speed_cells_per_step`.
+- **Path cost.** The cost between two cells `(r1, c1)` and `(r2, c2)` is the
+  octile cost: `min(|dr|, |dc|) * sqrt(2) + ||dr| - |dc||`, where
+  `dr = r2 - r1` and `dc = c2 - c1`.
+- **Distance travelled.** `distance` of a move action is the path cost
   of that move multiplied by `grid.cell_size_m`:
-  `distance = max(|dr|, |dc|) * cell_size_m` metres.
-  This equals the straight-line distance only for north, south, east or west moves.
+  `distance = path_cost * cell_size_m` metres.
 - `metrics.distance` is the sum of `distance` over all actions.
 - `suppress` and `firebreak` actions do not move the unit. Their `distance` is 0,
   and the unit stays at the same position: `unit_positions[t + 1, k] == unit_positions[t, k]`.
-- For every step `t` and every unit `k`, the Chebyshev distance between
+- For every step `t` and every unit `k`, the path cost between
   `unit_positions[t, k]` and `unit_positions[t + 1, k]` is at most
-  `speed_cells_per_step`.
+  `speed_cells_per_step` (checked with `checks.distance_tolerance_m`).
 - The mock generator, `check_contract.py` and the metrics all use this one rule.
 
 ### 5.4 `replan_events`
@@ -174,8 +188,10 @@ Columns: `strategy, n_units, mean_burned, ci_low, ci_high`.
 - `ci_low`, `ci_high`: 95 % confidence interval, `ci_low <= mean_burned <= ci_high`
 
 Raw per-seed values may be stored in `results/sensitivity_runs.csv` with columns
-`strategy, n_units, seed, burned_cells`. If that file is absent (Phase 1 mock data),
-`check_contract.py` recomputes the sweep with the deterministic mock generator.
+`strategy, n_units, seed, burned_cells`. If that file is absent in the mock
+profile (Phase 1 mock data), `check_contract.py` recomputes the sweep with the
+deterministic mock generator. In the real profile the raw file is required;
+the checker never recomputes real sensitivity from the mock generator.
 It recomputes `mean_burned` and the CI from the raw values within
 `checks.summary_tolerance`.
 
@@ -188,6 +204,22 @@ unit speed, unit capacity, unit cooldown, run seeds, Monte Carlo runs,
 snapshot interval, sensitivity unit counts, wind shift step and angle.
 Code must read these values from `config.yaml`, not hard-code them.
 
+- `data_profile`: `mock` (default) or `real`. The dashboard and the checker
+  read this value. Page code has no profile branch.
+- `paths.processed`, `paths.results`: file folders for the mock profile
+  (`data/processed`, `results`).
+- `paths.scenario`: scenario name for the real-data adapters (default
+  `wind_shift`).
+- `paths.real_root`: real-profile folder (`data_real`). The real profile
+  reads processed layers from `{real_root}/processed/` and the cleaning log
+  from `{real_root}/docs/cleaning_log.md`.
+- `paths.real_results`: real-profile results folder (`results_real`).
+  Real adapters write only under `{real_root}/` and `{real_results}/`.
+- `data_source.json`: `results/data_source.json` for mock, and
+  `{real_root}/data_source.json` with `{"source": "real", "missing": [...]}`
+  for real. The mock folder never gets `"source": "real"`.
+- `units.start_position`: one `[row, col]` base cell (unit `k` starts at
+  `(row, col + k)`), or a list of per-unit `[row, col]` cells.
 - `checks.*`: tolerances used by `check_contract.py`.
 - `sensitivity.confidence`: confidence level of the sensitivity interval.
 - `owners`: list of `{match, owner}` entries used in missing-file errors.
@@ -197,13 +229,18 @@ Code must read these values from `config.yaml`, not hard-code them.
 
 ## 10. Validation
 
-Run `python check_contract.py [--root PATH] [--mock]` (or `python run_all.py --mock`).
+Run `python check_contract.py [--root PATH] [--mock] [--partial]` (or
+`python run_all.py --mock` / `python run_all.py --real`).
 
 The script prints a PASS/FAIL/WARN table for every file and rule in this document.
-Exit code 0 means no hard failure.
+Exit code 0 means no hard failure. With `--partial` the checker checks only
+items that exist, lists missing items as `MISSING` with their owner role, and
+exits with code 2 when any item is missing. `python run_all.py --real` runs the
+real-data adapters, prints a coverage table (file found, checks pass, owner)
+and calls the checker in `--partial` mode.
 
 - **Correctness checks** are hard failures in both modes: shapes, dtypes, ranges,
-  fire-state rules, Chebyshev speed and distance, action timing, recomputed
+  fire-state rules, path-cost speed and distance, action timing, recomputed
   leaderboard and sensitivity values, and precision/recall consistency.
 - **Outcome checks** (strategy ordering and sensitivity trend) are hard failures
   with `--mock` and warnings (`WARN`) on real data.

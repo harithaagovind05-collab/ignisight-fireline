@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -201,6 +202,18 @@ def test_checker_catches_reverted_burn_and_missing_ignition(tmp_path, mock_proje
 # --------------------------------------------------------------------------
 # Unit speed, timing and targets
 # --------------------------------------------------------------------------
+def test_checker_catches_path_cost_speed_violation(tmp_path, mock_project):
+    """The path-cost rule (diagonal sqrt(2)) is enforced, not only cell counts."""
+    root = copy_root(tmp_path, mock_project, "path_cost")
+    assert not clean_fails(mock_project)
+    cfg = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))
+    cfg["units"]["speed_cells_per_step"] = 0.5
+    (root / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    fails = failed(root)
+    assert any("risk_7.npz" in name and ("speed" in detail.lower() or "path cost" in detail.lower())
+               for name, detail in fails), fails
+
+
 def test_checker_catches_unit_teleport_and_speed_violation(tmp_path, mock_project):
     def teleport(root):
         run = load_run(root)

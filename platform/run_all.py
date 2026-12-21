@@ -1,11 +1,13 @@
 """One-command runner for Mission 01: The Fireline.
 
 Usage:
-    python run_all.py --mock    # Phase 1: build full-size mock data, check the contract, run pytest
-    python run_all.py           # full pipeline (hooks for the real teammate code)
+    python run_all.py --mock    # build full-size mock data, check the contract, run pytest
+    python run_all.py --real    # run real-data adapters, print coverage, partial check
+    python run_all.py           # legacy full pipeline hooks (not wired yet)
 
-The real pipeline hooks are placeholders. They will be wired to the teammate
-modules (src/data, src/model, src/sim, src/agents, src/viz) in later phases.
+--real writes only under data_real/ and results_real/. It never writes
+"real" into the mock results folder. It exits with code 2 while any contract
+item is missing.
 """
 from __future__ import annotations
 
@@ -50,11 +52,15 @@ def hook_summaries() -> None:
     raise NotImplementedError("real summaries - Phase 3")
 
 
-def write_data_source_flag(root: Path, source: str) -> None:
-    """Write results/data_source.json so the dashboard knows where the data came from."""
-    results = Path(root) / "results"
-    results.mkdir(parents=True, exist_ok=True)
-    (results / "data_source.json").write_text(json.dumps({"source": source}), encoding="utf-8")
+def run_real_adapters(root: Path) -> dict:
+    """Copy real layers, wind and cleaning log into data_real/ (read-only on teammate files)."""
+    from src.data.real_adapters import build_real
+    return build_real(root)
+
+
+def print_coverage(rows: list[dict]) -> None:
+    from src.data.coverage import print_coverage as _print
+    _print(rows)
 
 
 PIPELINE = [
@@ -69,9 +75,35 @@ PIPELINE = [
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Run the Fireline pipeline and check the contract.")
     ap.add_argument("--mock", action="store_true", help="build full-size mock handover data, check it and run pytest")
+    ap.add_argument("--real", action="store_true",
+                    help="run real-data adapters, print the coverage table and run the partial checker")
     ap.add_argument("--skip-check", action="store_true", help="do not run check_contract.py at the end")
     args = ap.parse_args(argv)
     t0 = time.time()
+
+    if args.mock and args.real:
+        print("[run_all] choose either --mock or --real, not both")
+        return 2
+
+    if args.real:
+        info = run_real_adapters(ROOT)
+        rows = info.get("rows", []) if isinstance(info, dict) else []
+        print_coverage(rows)
+        missing = [r["item"] for r in rows
+                   if not r.get("found") and not str(r.get("item", "")).startswith("outcome:")]
+        if args.skip_check:
+            return 2 if missing else 0
+        from check_contract import main as real_check_main
+        check_code = int(real_check_main(["--root", str(ROOT), "--partial", "--profile", "real"]))
+        if missing:
+            print(f"[run_all] real data incomplete: {len(missing)} missing item(s); "
+                  "see the coverage table and owner roles above")
+            return 2
+        if check_code != 0:
+            print(f"[run_all] FAILED: check_contract exit {check_code}")
+            return check_code
+        print("[run_all] real adapters and partial contract checks passed")
+        return 0
 
     if args.mock:
         from mock.make_mock import build_all
@@ -88,9 +120,8 @@ def main(argv: list[str] | None = None) -> int:
                 missing.append(name)
         if missing:
             print("[run_all] real pipeline is not complete: " + ", ".join(missing))
-            print("[run_all] use --mock for the Phase 1 data set.")
+            print("[run_all] use --mock for the Phase 1 data set or --real for the real-data adapters.")
             return 2
-        write_data_source_flag(ROOT, "real")
 
     if args.skip_check:
         return 0

@@ -96,14 +96,57 @@ def load_config(root: Path | str | None = None) -> dict:
         return yaml.safe_load(f)
 
 
+def data_profile(cfg: dict) -> str:
+    """Active data profile from config.yaml: 'mock' (default) or 'real'."""
+    return str(cfg.get("data_profile", "mock")).lower()
+
+
+def real_root_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("real_root", "data_real")).strip("/")
+
+
+def real_results_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("real_results", "results_real")).strip("/")
+
+
 def processed_rel(cfg: dict, name: str) -> str:
+    """Processed-file path for the active profile (mock or real)."""
+    if data_profile(cfg) == "real":
+        return f"{real_root_rel(cfg)}/processed/{name}"
     base = _norm_rel(cfg["paths"]["processed"]).rstrip("/")
     return f"{base}/{name}"
 
 
 def results_rel(cfg: dict, name: str) -> str:
+    """Results-file path for the active profile (mock or real)."""
+    if data_profile(cfg) == "real":
+        return f"{real_results_rel(cfg)}/{name}"
     base = _norm_rel(cfg["paths"]["results"]).rstrip("/")
     return f"{base}/{name}"
+
+
+def processed_dir(cfg: dict) -> str:
+    return processed_rel(cfg, "").rstrip("/")
+
+
+def results_dir(cfg: dict) -> str:
+    return results_rel(cfg, "").rstrip("/")
+
+
+def profile_rel(cfg: dict, rel: str) -> str:
+    """Map a canonical contract path to the active profile folder."""
+    rel = _norm_rel(rel)
+    if data_profile(cfg) != "real":
+        return rel
+    if rel == "docs/cleaning_log.md":
+        return f"{real_root_rel(cfg)}/docs/cleaning_log.md"
+    if rel.startswith("data/processed/"):
+        return processed_rel(cfg, rel[len("data/processed/"):])
+    if rel.startswith("results/"):
+        return results_rel(cfg, rel[len("results/"):])
+    return rel
 
 
 # --------------------------------------------------------------------------
@@ -290,13 +333,23 @@ def headline_percent(lb: "pd.DataFrame") -> float | None:
 
 
 def data_source_notice(root: Path | str | None = None) -> str | None:
-    """Banner text from results/data_source.json.
+    """Banner text from the data_source.json flag of the active profile.
 
-    Returns the MOCK DATA text for source 'mock', None for 'real', and the
-    'data source unknown' notice when the flag file is missing or unreadable.
+    The mock profile reads results/data_source.json; the real profile reads
+    {real_root}/data_source.json. Returns the MOCK DATA text for source 'mock',
+    None for 'real', and the 'data source unknown' notice when the flag file
+    is missing or unreadable.
     """
     root_path = Path(root) if root is not None else project_root()
     flag = root_path / "results" / "data_source.json"
+    cfg_path = root_path / "config.yaml"
+    if cfg_path.exists():
+        try:
+            cfg = load_config(root_path)
+        except Exception:  # noqa: BLE001 - unreadable config falls back to mock flag
+            cfg = None
+        if isinstance(cfg, dict) and data_profile(cfg) == "real":
+            flag = root_path / real_root_rel(cfg) / "data_source.json"
     if not flag.exists():
         return "data source unknown"
     try:

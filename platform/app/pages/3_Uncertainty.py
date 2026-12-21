@@ -64,10 +64,14 @@ with st.sidebar:
     seed = st.selectbox("Seed", [int(s) for s in cfg["runs"]["seeds"]])
     show_targets = st.checkbox("Show unit targets", value=False)
 
-# Load burn_prob
-bp_path = ROOT / "results" / f"burn_prob_{strategy}.npz"
+# Refuse to start when the active profile misses the files this page needs.
+player_data.require_items(str(ROOT), [f"results/burn_prob_{strategy}.npz"])
+
+# Load burn_prob for the active data_profile
+bp_rel = player.results_rel(cfg, f"burn_prob_{strategy}.npz")
+bp_path = ROOT / bp_rel
 if not bp_path.exists():
-    _owner_message(f"results/burn_prob_{strategy}.npz")
+    _owner_message(bp_rel)
     st.stop()
 
 z = np.load(bp_path, allow_pickle=True)
@@ -124,7 +128,8 @@ st.caption(f"Snapshot step: {int(snap_steps[idx])} ({player.step_to_clock(int(sn
 
 # Optional overlay of unit targets from unit_actions
 if show_targets:
-    run_path = ROOT / "results" / f"{strategy}_{seed}.npz"
+    run_rel = player.results_rel(cfg, f"{strategy}_{seed}.npz")
+    run_path = ROOT / run_rel
     if run_path.exists():
         run = np.load(run_path, allow_pickle=True)
         actions = list(run["unit_actions"])
@@ -140,4 +145,4 @@ if show_targets:
         else:
             st.caption("No unit actions at this step.")
     else:
-        _owner_message(f"results/{strategy}_{seed}.npz")
+        _owner_message(run_rel)

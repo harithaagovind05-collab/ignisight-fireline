@@ -107,6 +107,7 @@ def test_checker_uses_grid_size_and_steps_from_config(tmp_path, mock_project):
 
 def test_mock_has_no_hard_coded_run_parameters(tmp_path):
     for rel in ("mock/make_mock.py", "check_contract.py", "run_all.py"):
+        # grid/time/cell numbers must come from config.yaml, not literals
         src = (ROOT / rel).read_text(encoding="utf-8")
         found = []
         for tok in tokenize.generate_tokens(StringIO(src).readline):
@@ -263,22 +264,42 @@ def test_run_all_exit_codes(tmp_path, mock_project, monkeypatch):
     monkeypatch.setattr(mock_module, "build_all", original_build)
 
 
-def test_run_all_real_writes_data_source_flag_only_on_success(tmp_path, monkeypatch):
-    ok_root = tmp_path / "real_ok"
-    (ok_root / "results").mkdir(parents=True)
-    monkeypatch.setattr(run_all, "ROOT", ok_root)
-    monkeypatch.setattr(run_all, "PIPELINE", [("step", lambda: None)])
-    assert run_all.main(["--skip-check"]) == 0
-    flag = json.loads((ok_root / "results" / "data_source.json").read_text(encoding="utf-8"))
-    assert flag == {"source": "real"}
+def test_run_all_real_writes_flag_under_data_real_not_mock(tmp_path, monkeypatch):
+    root = tmp_path / "real_project"
+    (root / "results").mkdir(parents=True)
+    (root / "results" / "data_source.json").write_text(
+        json.dumps({"source": "mock"}), encoding="utf-8")
+    rows = [
+        {"item": "data_real/processed/model_metrics.json", "found": False,
+         "passes": "-", "owner": "ML lead", "detail": "file missing"},
+        {"item": "results_real/leaderboard.csv", "found": True,
+         "passes": "yes", "owner": "Agents lead", "detail": ""},
+    ]
 
-    fail_root = tmp_path / "real_fail"
-    (fail_root / "results").mkdir(parents=True)
-    monkeypatch.setattr(run_all, "ROOT", fail_root)
+    def fake_adapters(r):
+        real_dir = Path(r) / "data_real"
+        real_dir.mkdir(parents=True, exist_ok=True)
+        (real_dir / "data_source.json").write_text(
+            json.dumps({"source": "real", "missing": ["data_real/processed/model_metrics.json"]}),
+            encoding="utf-8")
+        return {"rows": rows, "missing": ["data_real/processed/model_metrics.json"]}
 
-    def not_ready() -> None:
-        raise NotImplementedError("real pipeline - test")
+    monkeypatch.setattr(run_all, "ROOT", root)
+    monkeypatch.setattr(run_all, "run_real_adapters", fake_adapters)
+    monkeypatch.setattr(run_all, "print_coverage", lambda rows: None)
+    import check_contract as check_module
+    monkeypatch.setattr(check_module, "main", lambda argv=None: 2)
+    assert run_all.main(["--real"]) == 2
 
-    monkeypatch.setattr(run_all, "PIPELINE", [("step", not_ready)])
-    assert run_all.main(["--skip-check"]) == 2
-    assert not (fail_root / "results" / "data_source.json").exists()
+    flag = json.loads((root / "data_real" / "data_source.json").read_text(encoding="utf-8"))
+    assert flag["source"] == "real"
+    assert "data_real/processed/model_metrics.json" in flag["missing"]
+    mock_flag = json.loads((root / "results" / "data_source.json").read_text(encoding="utf-8"))
+    assert mock_flag == {"source": "mock"}
+
+    done_rows = [{"item": "data_real/processed/elevation.npy", "found": True,
+                  "passes": "yes", "owner": "ML lead", "detail": ""}]
+    monkeypatch.setattr(run_all, "run_real_adapters", lambda r: {"rows": done_rows, "missing": []})
+    monkeypatch.setattr(check_module, "main", lambda argv=None: 0)
+    assert run_all.main(["--real"]) == 0
+    assert json.loads((root / "results" / "data_source.json").read_text(encoding="utf-8")) == {"source": "mock"}

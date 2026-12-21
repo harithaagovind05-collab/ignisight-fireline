@@ -1,0 +1,191 @@
+"""Real-data adapters for Mission 01: The Fireline (Phase 5 B1).
+
+Read-only on teammate files:
+    ../data/processed/public/{elevation,slope,vegetation,moisture}.npy
+    ../data/processed/public/outputs/<scenario>/risk_map.npy
+    ../data/processed/public/scenarios/<scenario>.npz
+    ../docs/data_issues_log.md
+
+Writes only under platform/data_real/ and platform/results_real/:
+    data_real/processed/{elevation,slope,vegetation,moisture,risk_map,wind_schedule}.npy
+    data_real/docs/cleaning_log.md
+    data_real/data_source.json  {"source": "real", "missing": [...]}
+    results_real/               (created, empty until runs exist)
+
+Wind direction: the scenario files store wind_speed in m/s and wind_direction
+as the meteorological FROM direction (degrees clockwise from north). The
+platform contract wants km/h and the direction the wind blows TOWARD, so:
+    speed_kmh = wind_speed * 3.6
+    direction_toward = (wind_direction_from + 180) % 360
+A wind blowing FROM west (270) therefore becomes TOWARD east (90), and the
+arrow on page 2 points east.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+PLATFORM_ROOT = Path(__file__).resolve().parents[2]
+if str(PLATFORM_ROOT) not in sys.path:
+    sys.path.insert(0, str(PLATFORM_ROOT))
+
+SPEED_MS_TO_KMH = 3.6
+HALF_TURN_DEG = 180.0
+FULL_TURN_DEG = 360.0
+MAX_WIND_KMH = 120.0
+REAL_LAYERS = ("elevation", "slope", "vegetation", "moisture")
+LAYER_RANGES = {
+    "elevation": (0.0, 6000.0),
+    "slope": (0.0, 90.0),
+    "vegetation": (0.0, 1.0),
+    "moisture": (0.0, 1.0),
+    "risk_map": (0.0, 1.0),
+}
+CLEANING_LOG_NOTICE = """# Cleaning log
+
+> **Notice (Integration, Phase 5):** this is the synthetic-data log copied from
+> `docs/data_issues_log.md` until the ML lead replaces it. It describes the
+> synthetic training dataset, not the real Nilgiris layers. Treat it as a
+> synthetic-data log only.
+
+## Synthetic-data log (source: docs/data_issues_log.md)
+
+"""
+
+
+def wind_schedule_from_sources(wind_speed_ms, wind_direction_from_deg) -> np.ndarray:
+    """Build the contract wind schedule (n, 2) float32 from m/s and FROM degrees.
+
+    Column 0 is km/h; column 1 is the direction the wind blows TOWARD.
+    """
+    speed_ms = np.asarray(wind_speed_ms, dtype=np.float64).reshape(-1)
+    direction_from = np.asarray(wind_direction_from_deg, dtype=np.float64).reshape(-1)
+    if speed_ms.shape != direction_from.shape:
+        raise ValueError(
+            f"wind speed shape {speed_ms.shape} != direction shape {direction_from.shape}")
+    if speed_ms.size == 0:
+        raise ValueError("wind series is empty")
+    if not (np.isfinite(speed_ms).all() and np.isfinite(direction_from).all()):
+        raise ValueError("wind series contains NaN or inf")
+    speed_kmh = speed_ms * SPEED_MS_TO_KMH
+    direction_toward = (direction_from + HALF_TURN_DEG) % FULL_TURN_DEG
+    direction_toward = direction_toward % FULL_TURN_DEG
+    if float(speed_kmh.min()) < 0.0 or float(speed_kmh.max()) > MAX_WIND_KMH:
+        raise ValueError(
+            f"wind speed {float(speed_kmh.min()):.3g}..{float(speed_kmh.max()):.3g} km/h "
+            f"outside 0..{MAX_WIND_KMH:g}")
+    if float(direction_toward.min()) < 0.0 or float(direction_toward.max()) >= FULL_TURN_DEG:
+        raise ValueError(
+            f"wind direction {float(direction_toward.min()):.3g}.."
+            f"{float(direction_toward.max()):.3g} deg outside 0..{FULL_TURN_DEG:g}")
+    return np.stack([speed_kmh, direction_toward], axis=1).astype(np.float32)
+
+
+def wind_schedule_from_scenario(scenario_path: Path) -> np.ndarray:
+    """Contract wind schedule from a scenario .npz (wind_speed m/s, FROM deg)."""
+    scenario_path = Path(scenario_path)
+    if not scenario_path.exists():
+        raise FileNotFoundError(f"scenario file missing: {scenario_path}")
+    with np.load(scenario_path, allow_pickle=False) as z:
+        for key in ("wind_speed", "wind_direction"):
+            if key not in z.files:
+                raise ValueError(f"{scenario_path.name} has no key {key!r}")
+        return wind_schedule_from_sources(z["wind_speed"], z["wind_direction"])
+
+
+def validate_layer(name: str, arr, size: int) -> np.ndarray:
+    """Check shape (size, size), dtype float32, finite values and contract range."""
+    if name not in LAYER_RANGES:
+        raise ValueError(f"unknown layer name: {name!r}")
+    a = np.asarray(arr)
+    if a.shape != (size, size):
+        raise ValueError(f"{name}: shape {a.shape} != {(size, size)}")
+    if a.dtype != np.float32:
+        raise ValueError(f"{name}: dtype {a.dtype} != float32")
+    if not bool(np.isfinite(a).all()):
+        raise ValueError(f"{name}: contains NaN or inf")
+    lo, hi = float(a.min()), float(a.max())
+    rlo, rhi = LAYER_RANGES[name]
+    if lo < rlo or hi > rhi:
+        raise ValueError(f"{name}: range [{lo:.3g}, {hi:.3g}] outside {rlo:g}..{rhi:g}")
+    return a
+
+
+def risk_map_from_scenario(output_dir: Path, size: int) -> np.ndarray:
+    """Risk map (heuristic) from outputs/<scenario>/risk_map.npy."""
+    path = Path(output_dir) / "risk_map.npy"
+    if not path.exists():
+        raise FileNotFoundError(f"scenario risk map missing: {path}")
+    return validate_layer("risk_map", np.load(path, allow_pickle=False), size)
+
+
+def cleaning_log_text(source_log: Path) -> str:
+    """Copy of docs/data_issues_log.md with the synthetic-data notice on top."""
+    source_log = Path(source_log)
+    body = source_log.read_text(encoding="utf-8") if source_log.exists() else ""
+    return CLEANING_LOG_NOTICE + body
+
+
+def build_real(platform_root: Path | str | None = None) -> dict:
+    """Build data_real/ and results_real/ from the teammate files (read-only)."""
+    root = Path(platform_root) if platform_root is not None else PLATFORM_ROOT
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    cfg_path = root / "config.yaml"
+    if not cfg_path.exists():
+        raise FileNotFoundError(f"config.yaml missing under {root}")
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    paths = cfg.get("paths") or {}
+    scenario = str(paths.get("scenario", "wind_shift"))
+    real_root = root / str(paths.get("real_root", "data_real"))
+    real_results = root / str(paths.get("real_results", "results_real"))
+    size = int(cfg["grid"]["size"])
+    n_steps = int(cfg["time"]["n_steps"])
+
+    repo_root = root.parent
+    public = repo_root / "data" / "processed" / "public"
+    if not public.exists():
+        raise FileNotFoundError(f"teammate public data folder missing: {public}")
+
+    proc_out = real_root / "processed"
+    proc_out.mkdir(parents=True, exist_ok=True)
+    real_results.mkdir(parents=True, exist_ok=True)
+
+    for name in REAL_LAYERS:
+        source = public / f"{name}.npy"
+        if not source.exists():
+            raise FileNotFoundError(f"teammate layer missing: {source}")
+        arr = validate_layer(name, np.load(source, allow_pickle=False), size)
+        np.save(proc_out / f"{name}.npy", arr.astype(np.float32, copy=False))
+
+    risk = risk_map_from_scenario(public / "outputs" / scenario, size)
+    np.save(proc_out / "risk_map.npy", risk.astype(np.float32, copy=False))
+
+    scenario_path = public / "scenarios" / f"{scenario}.npz"
+    wind = wind_schedule_from_scenario(scenario_path)
+    if wind.shape != (n_steps, 2):
+        raise ValueError(f"wind_schedule shape {wind.shape} != {(n_steps, 2)}")
+    np.save(proc_out / "wind_schedule.npy", wind.astype(np.float32, copy=False))
+
+    docs_out = real_root / "docs"
+    docs_out.mkdir(parents=True, exist_ok=True)
+    log_text = cleaning_log_text(repo_root / "docs" / "data_issues_log.md")
+    (docs_out / "cleaning_log.md").write_text(log_text, encoding="utf-8")
+
+    from src.data import coverage
+
+    rows = coverage.coverage_rows(root, cfg, profile="real")
+    missing = coverage.missing_items(rows)
+    payload = {"source": "real", "missing": missing}
+    (real_root / "data_source.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return {
+        "rows": rows,
+        "missing": missing,
+        "real_root": real_root,
+        "real_results": real_results,
+        "scenario": scenario,
+    }

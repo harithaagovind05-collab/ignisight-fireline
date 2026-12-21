@@ -48,13 +48,14 @@ seeds = [int(s) for s in cfg["runs"]["seeds"]]
 n_steps = int(cfg["time"]["n_steps"])
 cell_size_m = float(cfg["grid"]["cell_size_m"])
 
-# Load leaderboard
-lb_path = ROOT / "results" / "leaderboard.csv"
+# Load leaderboard for the active data_profile
+lb_rel = player.results_rel(cfg, "leaderboard.csv")
+lb_path = ROOT / lb_rel
 if not lb_path.exists():
-    _owner_message("results/leaderboard.csv")
+    _owner_message(lb_rel)
     st.stop()
 
-lb = player_data.load_csv(str(ROOT), "results/leaderboard.csv")
+lb = player_data.load_csv(str(ROOT), lb_rel)
 
 # Headline card
 pct = player.headline_percent(lb)
@@ -106,7 +107,7 @@ for strategy in player.STRATEGIES:
     try:
         burned_by_seed = []
         for seed in seeds:
-            run_path = ROOT / "results" / f"{strategy}_{seed}.npz"
+            run_path = ROOT / player.results_rel(cfg, f"{strategy}_{seed}.npz")
             if not run_path.exists():
                 continue
             run = np.load(run_path, allow_pickle=True)
