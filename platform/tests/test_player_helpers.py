@@ -227,3 +227,23 @@ def test_chart_layers_legend_outline_wind_and_timeline():
     markers = [t for t in timeline.data if t.mode and "markers" in t.mode]
     assert list(markers[0].x) == [2, 4]
     assert float(timeline.layout.shapes[0].x0) == pytest.approx(3.0)
+
+
+def test_shift_window_metrics_before_and_after():
+    n_steps, shift = 4, 2
+
+    def frames(specs):
+        out = np.zeros((n_steps + 1, 2, 2), dtype=np.int8)
+        for step, (n_burned, n_burning) in enumerate(specs):
+            out[step].flat[:n_burned] = 2
+            out[step].flat[n_burned:n_burned + n_burning] = 1
+        return out
+
+    run_a = frames([(0, 1), (1, 1), (2, 1), (3, 0), (4, 0)])
+    run_b = frames([(0, 0), (0, 2), (2, 1), (2, 0), (4, 0)])
+    metrics = player.shift_window_metrics([run_a, run_b], shift, n_steps)
+    assert metrics["gained_before"] == pytest.approx(0.5)
+    assert metrics["gained_after"] == pytest.approx(2.0)
+    assert metrics["active_before"] == pytest.approx(1.0)
+    assert metrics["active_after"] == pytest.approx(1.0 / 3.0)
+    assert player.shift_window_metrics([], shift, n_steps) is None

@@ -5,6 +5,9 @@ Covers page load on mock data (no exception), missing-file messages
 leaderboard values.
 """
 
+import json
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -18,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player  # noqa: E402
+from src.viz import player, player_data  # noqa: E402
 
 PAGES = {
     "1_Data_and_Risk": ROOT / "app" / "pages" / "1_Data_and_Risk.py",
@@ -133,3 +136,85 @@ def test_page_missing_file_owner_role(mock_project, monkeypatch, tmp_path):
     at = _run_page(project_copy, monkeypatch, PAGES["1_Data_and_Risk"])
     # Page may show error or warning - just verify it ran
     # (the _owner_message call uses st.error which may not be captured by AppTest)
+
+def _set_source_flag(root, source):
+    flag = Path(root) / "results" / "data_source.json"
+    if source is None:
+        flag.unlink(missing_ok=True)
+    else:
+        flag.parent.mkdir(parents=True, exist_ok=True)
+        flag.write_text(json.dumps({"source": source}), encoding="utf-8")
+
+
+def _banner_text(root, monkeypatch):
+    at = _run_page(root, monkeypatch, PAGES["6_Sensitivity"])
+    assert not at.exception, [e.message for e in at.exception]
+    return " ".join(w.value for w in at.warning)
+
+
+def test_banner_mock_shows_mock_data(mock_project, monkeypatch, tmp_path):
+    root = tmp_path / "banner_mock"
+    shutil.copytree(mock_project, root)
+    _set_source_flag(root, "mock")
+    assert "MOCK DATA" in _banner_text(root, monkeypatch)
+
+
+def test_banner_real_shows_no_banner(mock_project, monkeypatch, tmp_path):
+    root = tmp_path / "banner_real"
+    shutil.copytree(mock_project, root)
+    _set_source_flag(root, "real")
+    text = _banner_text(root, monkeypatch)
+    assert "MOCK DATA" not in text
+    assert "data source unknown" not in text
+
+
+def test_banner_missing_flag_file_shows_data_source_unknown(mock_project, monkeypatch, tmp_path):
+    root = tmp_path / "banner_missing"
+    shutil.copytree(mock_project, root)
+    _set_source_flag(root, None)
+    assert "data source unknown" in _banner_text(root, monkeypatch)
+
+
+def test_cached_loaders_return_new_data_after_file_change(mock_project, tmp_path):
+    root = tmp_path / "cache_case"
+    shutil.copytree(mock_project, root)
+
+    cfg_before = player_data.load_config(str(root))
+    assert int(cfg_before["grid"]["size"]) == 16
+    cfg = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))
+    cfg["grid"]["size"] = 20
+    (root / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    stat = (root / "config.yaml").stat()
+    os.utime(root / "config.yaml", ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    assert int(player_data.load_config(str(root))["grid"]["size"]) == 20
+
+    lb_rel = "results/leaderboard.csv"
+    lb_before = player_data.load_csv(str(root), lb_rel)
+    old = float(lb_before.loc[lb_before["strategy"] == "nearest", "burned_cells_mean"].iloc[0])
+    lb_before.loc[lb_before["strategy"] == "nearest", "burned_cells_mean"] = old + 123.0
+    lb_before.to_csv(root / lb_rel, index=False)
+    stat = (root / lb_rel).stat()
+    os.utime(root / lb_rel, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    lb_after = player_data.load_csv(str(root), lb_rel)
+    new = float(lb_after.loc[lb_after["strategy"] == "nearest", "burned_cells_mean"].iloc[0])
+    assert new == pytest.approx(old + 123.0)
+
+    run_before = player_data.load_run(str(root), "nearest", 7)
+    new_metrics = dict(run_before["metrics"])
+    new_metrics["burned_cells"] = int(new_metrics["burned_cells"]) + 1
+    run_path = root / "results" / "nearest_7.npz"
+    with np.load(run_path, allow_pickle=True) as data:
+        packed = {key: data[key] for key in (
+            "fire_state", "unit_positions", "unit_actions", "replan_events")}
+    np.savez(
+        run_path,
+        fire_state=packed["fire_state"],
+        unit_positions=packed["unit_positions"],
+        unit_actions=packed["unit_actions"],
+        replan_events=packed["replan_events"],
+        metrics=np.array(new_metrics, dtype=object),
+    )
+    stat = run_path.stat()
+    os.utime(run_path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    run_after = player_data.load_run(str(root), "nearest", 7)
+    assert int(run_after["metrics"]["burned_cells"]) == int(new_metrics["burned_cells"])

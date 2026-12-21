@@ -4,6 +4,7 @@ Numbers come from config.yaml (never hard-coded), the mock respects
 sensitivity.seeds, and run_all.py has the right exit codes.
 """
 import copy
+import json
 import os
 import re
 import shutil
@@ -260,3 +261,24 @@ def test_run_all_exit_codes(tmp_path, mock_project, monkeypatch):
     assert bad_tests_code != 0, "run_all --mock passed with failing tests"
     monkeypatch.setattr(check_module, "main", original_check_main)
     monkeypatch.setattr(mock_module, "build_all", original_build)
+
+
+def test_run_all_real_writes_data_source_flag_only_on_success(tmp_path, monkeypatch):
+    ok_root = tmp_path / "real_ok"
+    (ok_root / "results").mkdir(parents=True)
+    monkeypatch.setattr(run_all, "ROOT", ok_root)
+    monkeypatch.setattr(run_all, "PIPELINE", [("step", lambda: None)])
+    assert run_all.main(["--skip-check"]) == 0
+    flag = json.loads((ok_root / "results" / "data_source.json").read_text(encoding="utf-8"))
+    assert flag == {"source": "real"}
+
+    fail_root = tmp_path / "real_fail"
+    (fail_root / "results").mkdir(parents=True)
+    monkeypatch.setattr(run_all, "ROOT", fail_root)
+
+    def not_ready() -> None:
+        raise NotImplementedError("real pipeline - test")
+
+    monkeypatch.setattr(run_all, "PIPELINE", [("step", not_ready)])
+    assert run_all.main(["--skip-check"]) == 2
+    assert not (fail_root / "results" / "data_source.json").exists()
