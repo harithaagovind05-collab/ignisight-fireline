@@ -194,6 +194,13 @@ seeded gusts (`weather.gust_std`, default 0).
   `.json`.
 - `sim.montecarlo.burn_probability(state, cfg, n_runs, horizon_steps, seed)`
   — burn probability map from NoOp runs resumed from `state`.
+- `python wind_risk_report.py` — 30-seed NoOp wind sweep (`wind_speed_ref`
+  10/6/4), calibration for the chosen `wind_speed_ref` (4.0), the risk/prior
+  handshake (four `(risk_alpha, prior_beta)` settings) and pitch visuals.
+  Writes `outputs/wind_risk_summary.json`, `outputs/burn_prob_vs_risk.png`,
+  `outputs/burn_prob_maps_risk.png`, `outputs/windy_noop.png` and
+  `outputs/windy_nearest_burning.png`. PNGs are written with the standard
+  library, so matplotlib is not needed.
 - `pytest` — run the fast test set from `fireline/` (skips tests marked
   `slow`).
 - `pytest -m slow` — run the full set, including the heavy real-data and

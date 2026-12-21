@@ -62,7 +62,9 @@ spread:
   moisture_weight: 0.35       # how much moisture lowers ignition (0..1)
   risk_alpha: 0.8             # how much risk_map raises ignition (0 = ignore risk)
   prior_beta: 0.5             # how much spread_prior raises ignition (0 = ignore prior)
-  wind_speed_ref: 10.0        # m/s used to normalise wind speed in wind_factor
+  wind_speed_ref: 4.0         # m/s used to normalise wind speed in wind_factor
+                              # (chosen from sweep 10/6/4: strongest downwind
+                              #  push while NoOp burnable fraction stays 0.20-0.45)
   min_slope_factor: 0.25      # lower clamp for slope_factor (steep downhill)
   max_slope_factor: 4.0       # upper clamp for slope_factor (steep uphill)
 
