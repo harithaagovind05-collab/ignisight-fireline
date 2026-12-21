@@ -23,11 +23,11 @@
     "FN": 924
   },
   "feature_importance": {
-    "moisture": 5.166236686210751,
-    "fuel_density": 3.1156713537738887,
-    "wind_toward_target_ms": 0.12236116908712699,
-    "slope_deg": 0.045547942491156755,
-    "distance_m": 0.008880056131897176
+    "fuel_density": 0.23408942168371186,
+    "moisture": 0.08506743992406648,
+    "slope_deg": 13.677095555399145,
+    "wind_toward_target_ms": 5.810416143161236,
+    "distance_m": 3.808615357178053
   },
   "best_model": "logistic_regression",
   "calibration_method": "none (reliability adequate)",
@@ -242,5 +242,19 @@
     "split": "5-fold GroupKFold by scenario_id (out-of-fold)",
     "confusion_matrix_order": "[[TN, FP], [FN, TP]] at y_prob >= threshold"
   },
-  "data_source": "provided core historical_transitions.csv"
+  "data_source": "provided core historical_transitions.csv",
+  "feature_importance_standardised": {
+    "fuel_density": 0.23408942168371186,
+    "moisture": 0.08506743992406648,
+    "slope_deg": 13.677095555399145,
+    "wind_toward_target_ms": 5.810416143161236,
+    "distance_m": 3.808615357178053
+  },
+  "feature_importance_raw_coefficients": {
+    "fuel_density": 3.1156713537738887,
+    "moisture": 5.166236686210751,
+    "slope_deg": 0.045547942491156755,
+    "wind_toward_target_ms": 0.12236116908712699,
+    "distance_m": 0.008880056131897176
+  }
 }

@@ -76,3 +76,12 @@ Raw coefficient (change in log-odds per unit):
 - Only one burning neighbour is assumed; multiple-ignition interactions are not represented.
 - Missing moisture is imputed with a single median value.
 - The model is a statistical fit to the provided transitions; it is not a physical fire model.
+
+
+## Why raw coefficients mislead
+
+The raw logistic coefficients are per unit of each feature. Features have very
+different scales (e.g. wind in m/s vs. distance in metres vs. moisture 0-1),
+so a small raw coefficient can still matter a lot. Standardised importance
+(`|coef| x feature std`) shows wind_toward_target_ms and slope_deg are among
+the most important predictors, and wind is no longer negligible.
