@@ -7,3 +7,12 @@
 - **Model option is still synthetic-trained:** setting `risk.source: model` uses the calibrated `random_forest` model. All 21 of its features can be built from the public layers, scenario weather and timestamps, but the model was trained only on synthetic data, so its public-area output is a synthetic-trained reference only. It has no Nilgiris validation.
 - **Other layers are simplified:** `moisture.npy` is a uniform time-mean moisture proxy placeholder (no spatial variation; value 0.591913). `spread_prior` coefficients are placeholders. Weather is one value per step for the whole grid. The fireline `aspect` layer is computed but the current fireline spread rule does not use it.
 - **Feature importance:** `feature_importance` in the metrics file comes from the trained `random_forest` (21 features, sorted descending, top feature `dryness_index` 0.2014). It describes that synthetic-trained model only.
+
+## Fire simulator (CAL01) limitations
+
+- Calibrated on one labelled scenario (CAL01) only; hold-out on 2 cutoffs.
+- Grid orientation inferred from data (+row north, +col east), not documented by organisers.
+- ROC-AUC of P(affected_now) drops below 0.85 at cutoffs 54 (0.848) and 66 (0.797).
+- Truth vs sim centroid shift exceeds 3 cells at cutoffs 30-54.
+- Only 3 free parameters (K, logit offset, wind scale).
+- Statistical spread model, not a physical fire model.
