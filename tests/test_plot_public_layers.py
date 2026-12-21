@@ -84,3 +84,26 @@ def test_wind_speed_outside_range_warns():
     assert any('outside 0-25 m/s' in w for w in warnings)
     warnings_low = check_public_layer_warnings(layers, np.array([-1.0, 5.0]))
     assert any('outside 0-25 m/s' in w for w in warnings_low)
+
+
+def test_north_rising_plane_is_plotted_high_at_top():
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from src.data.plot_public_layers import draw_layer
+
+    # Plane rising towards the north: row 0 (north) is 1.0, row 63 is 0.0.
+    plane = np.repeat(((63.0 - np.arange(64.0)) / 63.0)[:, None], 64, axis=1)
+    fig = plt.figure(figsize=(4, 4))
+    ax = fig.add_axes([0, 0, 1, 1])
+    im = draw_layer(ax, plane, [0, 6.4, 0, 6.4], 'viridis', vmin=0.0, vmax=1.0)
+    assert im.origin == 'upper'
+    fig.canvas.draw()
+    rgba = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].astype(float)
+    plt.close(fig)
+
+    brightness = rgba.mean(axis=2)
+    top = float(brightness[: brightness.shape[0] // 2].mean())
+    bottom = float(brightness[brightness.shape[0] // 2:].mean())
+    # High values (bright yellow) must be at the top (north) of the figure.
+    assert top > bottom
