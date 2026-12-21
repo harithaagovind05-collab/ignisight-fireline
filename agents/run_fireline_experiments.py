@@ -1,0 +1,397 @@
+"""Run strategy ablation experiments on the real FIRELINE simulator (Role 3).
+
+Usage:
+    python -m agents.run_fireline_experiments --seeds 5
+
+Variants (same seeds for every variant):
+    baseline, +priority, +firebreaks, +replanning, sim_fixture, noop
+
+Scenarios:
+    data/processed/public/scenarios/*.npz  (calm_baseline, wind_shift, windy_dry)
+    fireline/config.yaml presets           (calm, windy_shift, dry_multi_ignition)
+
+Outputs in config agents.results_dir:
+    fireline_runs.csv, fireline_summary.csv, ablation_fireline.png
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import math
+import time
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+from agents.config import load_config, resolve_path
+from agents.fireline_strategies import (
+    BaselineFirelineStrategy,
+    PriorityFirelineStrategy,
+)
+from fireline.sim.config import apply_scenario, load_config as load_sim_config
+from fireline.sim.engine import simulate
+from fireline.sim.state import make_state
+from fireline.sim.strategy import NearestBurningStrategy, NoOpStrategy
+from fireline.sim.weather import weather_at
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+FIRELINE_CONFIG_PATH = PROJECT_ROOT / "fireline" / "config.yaml"
+
+NPZ_SCENARIOS = ("calm_baseline", "wind_shift", "windy_dry")
+FIRELINE_PRESETS = ("calm", "windy_shift", "dry_multi_ignition")
+SCENARIOS = NPZ_SCENARIOS + FIRELINE_PRESETS
+
+VARIANTS = (
+    "baseline",
+    "+priority",
+    "+firebreaks",
+    "+replanning",
+    "sim_fixture",
+    "noop",
+)
+
+# (use_firebreaks, use_replanning) for PriorityFirelineStrategy variants.
+PRIORITY_TOGGLES = {
+    "+priority": (False, False),
+    "+firebreaks": (True, False),
+    "+replanning": (True, True),
+}
+
+METRICS = (
+    "burned_area_cells",
+    "containment_step",
+    "resources_used_total",
+    "distance_travelled_total",
+    "target_changes",
+)
+
+
+def _scenario_dir(config: dict) -> Path:
+    path = (config.get("public_data") or {}).get(
+        "scenarios_dir", "data/processed/public/scenarios"
+    )
+    return resolve_path(path)
+
+
+def build_npz_scenario_cfg(
+    base_cfg: dict, scenario: str, root_agents: dict, scenarios_dir: Path | None = None
+) -> dict:
+    """Build a FIRELINE config for one .npz scenario.
+
+    Wind speed and direction series go into ``cfg["weather"]["wind_shifts"]``
+    (one shift per 10-minute step). Moisture is a constant scalar set from
+    the scenario mean through ``cfg["_moisture_override"]``.
+    """
+    if scenarios_dir is None:
+        scenarios_dir = resolve_path("data/processed/public/scenarios")
+    path = Path(scenarios_dir) / f"{scenario}.npz"
+    with np.load(path, allow_pickle=False) as z:
+        speed = np.asarray(z["wind_speed"], dtype=float)
+        direction = np.asarray(z["wind_direction"], dtype=float)
+        moisture_mean = (
+            float(np.mean(z["moisture"]))
+            if "moisture" in z
+            else float(base_cfg.get("moisture_base", 0.35))
+        )
+    if speed.shape != direction.shape or speed.ndim != 1:
+        raise ValueError(
+            f"Scenario {scenario!r} wind series must be 1-D with equal length, "
+            f"got {speed.shape} and {direction.shape}"
+        )
+
+    cfg = copy.deepcopy(base_cfg)
+    weather = cfg.setdefault("weather", {})
+    weather["wind_speed_base"] = float(speed[0])
+    weather["wind_dir_base_deg"] = float(direction[0])
+    weather["wind_shifts"] = [
+        {
+            "t_step": int(t),
+            "new_dir_deg": float(direction[t]),
+            "new_speed": float(speed[t]),
+        }
+        for t in range(len(speed))
+    ]
+    weather["moisture_daily_amplitude"] = 0.0
+    weather["gust_std"] = 0.0
+    cfg["_wind_override"] = True
+    cfg["_moisture_override"] = moisture_mean
+    cfg["moisture_base"] = moisture_mean
+    cfg["agents"] = copy.deepcopy(root_agents)
+    return cfg
+
+
+def build_scenario_cfg(
+    base_cfg: dict,
+    scenario: str,
+    root_agents: dict,
+    scenarios_dir: Path | None = None,
+) -> dict:
+    """Return a fresh scenario config for an npz scenario or fireline preset."""
+    if scenario in NPZ_SCENARIOS:
+        return build_npz_scenario_cfg(base_cfg, scenario, root_agents, scenarios_dir)
+    if scenario in FIRELINE_PRESETS:
+        cfg = apply_scenario(base_cfg, scenario)
+        cfg["agents"] = copy.deepcopy(root_agents)
+        return cfg
+    raise KeyError(
+        f"Unknown scenario {scenario!r}; choose from {list(SCENARIOS)}"
+    )
+
+
+def make_strategy(variant: str, cfg: dict):
+    """Create a fresh strategy for one run."""
+    if variant == "baseline":
+        return BaselineFirelineStrategy(cfg)
+    if variant in PRIORITY_TOGGLES:
+        use_firebreaks, use_replanning = PRIORITY_TOGGLES[variant]
+        return PriorityFirelineStrategy(
+            cfg,
+            use_firebreaks=use_firebreaks,
+            use_replanning=use_replanning,
+        )
+    if variant == "sim_fixture":
+        return NearestBurningStrategy()
+    if variant == "noop":
+        return NoOpStrategy()
+    raise KeyError(f"Unknown variant {variant!r}")
+
+
+def run_fireline_experiments(
+    seeds=None,
+    scenarios=None,
+    base_cfg: dict | None = None,
+    root_config: dict | None = None,
+    scenarios_dir: Path | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Run all variants on identical scenario/seed combinations.
+
+    Returns ``(runs, summary)`` DataFrames.
+    """
+    root_config = root_config or load_config()
+    root_agents = root_config.get("agents") or {}
+    base_cfg = base_cfg or load_sim_config(FIRELINE_CONFIG_PATH)
+    if scenarios_dir is None:
+        scenarios_dir = _scenario_dir(root_config)
+    scenario_names = list(SCENARIOS if scenarios is None else scenarios)
+    unknown = [s for s in scenario_names if s not in SCENARIOS]
+    if unknown:
+        raise KeyError(f"Unknown scenarios {unknown}; choose from {list(SCENARIOS)}")
+    if seeds is None:
+        start = int(root_agents.get("seed_start", 0))
+        seeds = list(range(start, start + int(root_agents.get("seed_count", 30))))
+    else:
+        seeds = [int(s) for s in seeds]
+
+    scenario_cfgs = {
+        name: build_scenario_cfg(
+            base_cfg, name, root_agents, scenarios_dir=scenarios_dir
+        )
+        for name in scenario_names
+    }
+
+    rows = []
+    for scenario in scenario_names:
+        scenario_cfg = scenario_cfgs[scenario]
+        for seed in seeds:
+            for variant in VARIANTS:
+                # Deepcopy the config for every single run; never mutate shared.
+                run_cfg = copy.deepcopy(scenario_cfg)
+                toggles = PRIORITY_TOGGLES.get(variant)
+                if toggles is not None:
+                    run_cfg.setdefault("agents", {})["use_firebreaks"] = toggles[0]
+                    run_cfg["agents"]["use_replanning"] = toggles[1]
+                strategy = make_strategy(variant, run_cfg)
+                state = make_state(run_cfg, seed=seed)
+                res = simulate(state, strategy, seed=seed, cfg=run_cfg)
+                raw_c = res["containment_step"]
+                target_changes = (
+                    int(sum(getattr(strategy, "target_changes", {}).values()))
+                    if variant == "+replanning"
+                    else 0
+                )
+                rows.append(
+                    {
+                        "scenario": scenario,
+                        "scenario_source": (
+                            "npz" if scenario in NPZ_SCENARIOS else "fireline_preset"
+                        ),
+                        "variant": variant,
+                        "seed": seed,
+                        "burned_area_cells": int(res["burned_area_cells"]),
+                        "containment_step": None if raw_c is None else int(raw_c),
+                        "contained": raw_c is not None,
+                        "resources_used_total": int(res["resources_used_total"]),
+                        "distance_travelled_total": float(
+                            res["distance_travelled_total"]
+                        ),
+                        "target_changes": target_changes,
+                        "runtime_seconds": float(res.get("runtime_seconds", 0.0)),
+                    }
+                )
+
+    runs = pd.DataFrame(rows)
+    confidence = float(root_agents.get("confidence_level", 0.95))
+    summary = summarize_fireline(runs, confidence=confidence)
+    return runs, summary
+
+
+def summarize_fireline(runs: pd.DataFrame, confidence: float = 0.95) -> pd.DataFrame:
+    """Mean, 95% CI and % contained per scenario, variant and metric."""
+    rows = []
+    for (scenario, variant), group in runs.groupby(
+        ["scenario", "variant"], sort=False
+    ):
+        n_runs = len(group)
+        pct_contained = (
+            100.0 * float(group["contained"].astype(bool).mean()) if n_runs else 0.0
+        )
+        for metric in METRICS:
+            vals = pd.to_numeric(group[metric], errors="coerce").dropna()
+            values = vals.to_numpy(dtype=float)
+            n = len(values)
+            if n == 0:
+                mean = ci_low = ci_high = float("nan")
+            else:
+                mean = float(values.mean())
+                if n > 1:
+                    sd = float(values.std(ddof=1))
+                    half = float(
+                        stats.t.ppf(0.5 + confidence / 2.0, n - 1)
+                        * sd
+                        / math.sqrt(n)
+                    )
+                else:
+                    half = 0.0
+                ci_low = mean - half
+                ci_high = mean + half
+            rows.append(
+                {
+                    "scenario": scenario,
+                    "variant": variant,
+                    "metric": metric,
+                    "n": int(n),
+                    "n_runs": int(n_runs),
+                    "mean": mean,
+                    "ci95_low": ci_low,
+                    "ci95_high": ci_high,
+                    "pct_contained": pct_contained,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def plot_ablation_fireline(summary: pd.DataFrame, output_path) -> None:
+    """Burned area per variant, one panel per scenario, error bars = 95% CI."""
+    scenarios = list(dict.fromkeys(summary["scenario"]))
+    n_scenarios = len(scenarios)
+    ncols = 2 if n_scenarios > 1 else 1
+    nrows = max(1, math.ceil(n_scenarios / ncols))
+    fig, axes = plt.subplots(
+        nrows, ncols, figsize=(6 * ncols, 3.6 * nrows), squeeze=False
+    )
+    for ax, scenario in zip(axes.flat, scenarios):
+        sub = summary[
+            (summary["scenario"] == scenario)
+            & (summary["metric"] == "burned_area_cells")
+        ].set_index("variant")
+        sub = sub.reindex(list(VARIANTS))
+        means = np.nan_to_num(sub["mean"].to_numpy(dtype=float))
+        low = np.nan_to_num(sub["ci95_low"].to_numpy(dtype=float))
+        high = np.nan_to_num(sub["ci95_high"].to_numpy(dtype=float))
+        lower = np.maximum(means - low, 0.0)
+        upper = np.maximum(high - means, 0.0)
+        ax.bar(
+            list(VARIANTS),
+            means,
+            yerr=[lower, upper],
+            capsize=3,
+            color="#c0504d",
+        )
+        ax.set_title(scenario)
+        ax.set_ylabel("burned area (cells)")
+        ax.tick_params(axis="x", rotation=25)
+        ax.grid(axis="y", alpha=0.3, linestyle="--")
+    for ax in list(axes.flat)[n_scenarios:]:
+        ax.set_visible(False)
+    fig.suptitle("FIRELINE ablation: burned area (mean and 95% CI)")
+    fig.tight_layout()
+    fig.savefig(output_path, dpi=120)
+    plt.close(fig)
+
+
+def save_fireline_outputs(
+    runs: pd.DataFrame, summary: pd.DataFrame, config: dict
+) -> Path:
+    """Write fireline_runs.csv, fireline_summary.csv, ablation_fireline.png."""
+    out_dir = resolve_path((config.get("agents") or {}).get("results_dir", "agents/results"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    runs.to_csv(out_dir / "fireline_runs.csv", index=False)
+    summary.to_csv(out_dir / "fireline_summary.csv", index=False)
+    plot_ablation_fireline(summary, out_dir / "ablation_fireline.png")
+    return out_dir
+
+
+def run_all_fireline(
+    seeds=None,
+    save: bool = True,
+    scenarios=None,
+    base_cfg: dict | None = None,
+    root_config: dict | None = None,
+) -> pd.DataFrame:
+    """Dashboard entry point: run experiments and return the runs DataFrame."""
+    root_config = root_config or load_config()
+    runs, summary = run_fireline_experiments(
+        seeds=seeds,
+        scenarios=scenarios,
+        base_cfg=base_cfg,
+        root_config=root_config,
+    )
+    if save:
+        save_fireline_outputs(runs, summary, root_config)
+    return runs
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Run FIRELINE agent ablation experiments"
+    )
+    parser.add_argument(
+        "--seeds", type=int, default=None, help="Number of seeds (default: config)"
+    )
+    parser.add_argument(
+        "--scenarios", nargs="*", default=None, help="Optional subset of scenarios"
+    )
+    args = parser.parse_args()
+
+    root_config = load_config()
+    root_agents = root_config.get("agents") or {}
+    seeds = None
+    if args.seeds is not None:
+        start = int(root_agents.get("seed_start", 0))
+        seeds = list(range(start, start + int(args.seeds)))
+
+    started = time.perf_counter()
+    runs, summary = run_fireline_experiments(
+        seeds=seeds,
+        scenarios=args.scenarios,
+        root_config=root_config,
+    )
+    out_dir = save_fireline_outputs(runs, summary, root_config)
+    elapsed = time.perf_counter() - started
+
+    burned = summary[summary["metric"] == "burned_area_cells"]
+    print(burned.to_string(index=False))
+    print(f"\nSeeds: {list(runs['seed'].unique())}")
+    print(f"Runs: {len(runs)}")
+    print(f"Total runtime: {elapsed:.2f} s")
+    print(f"Saved results to {out_dir}")
+
+
+if __name__ == "__main__":
+    main()

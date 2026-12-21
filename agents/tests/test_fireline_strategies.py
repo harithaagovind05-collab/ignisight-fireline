@@ -556,6 +556,86 @@ def test_replanning_targets_stay_distinct():
         _check_priority_orders(orders, state)
 
 
+def _load_priority_strategy_at(commit):
+    import subprocess
+    import types
+
+    source = subprocess.check_output(
+        ["git", "show", f"{commit}:agents/fireline_strategies.py"],
+        cwd=PROJECT_ROOT,
+        text=True,
+    )
+    module = types.ModuleType("old_fireline_strategies")
+    exec(compile(source, f"{commit}:agents/fireline_strategies.py", "exec"), module.__dict__)
+    return module.PriorityFirelineStrategy
+
+
+def test_priority_matches_3a_when_firebreaks_and_replanning_off():
+    cfg = _sim_cfg()
+    cfg["agents"] = {"use_replanning": False, "use_firebreaks": False}
+    old_cls = _load_priority_strategy_at("ac3db75")
+    new_cls = PriorityFirelineStrategy
+
+    states = []
+    states.append(
+        _priority_state(
+            burning=[(20, 20, 1), (20, 21, 1), (30, 30, 3)],
+            units=[
+                {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+                {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+                {"id": "u3", "pos": (46, 18), "speed": 3.0, "cooldown_remaining": 2},
+            ],
+        )
+    )
+    state = _priority_state(
+        burning=[(20, 20, 1), (30, 30, 1)],
+        units=[
+            {"id": "u1", "pos": (20, 22), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (50, 50), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    state["weather"]["wind_dir_deg"] = 270.0
+    states.append(state)
+    states.append(
+        _priority_state(
+            burning=[(20, 20, 1), (20, 21, 1)],
+            units=[
+                {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+                {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+            ],
+            vegetation=np.full((64, 64), 0.6, dtype=np.float32),
+            prior=np.full((8, 64, 64), 0.1, dtype=np.float32),
+        )
+    )
+    states.append(
+        _priority_state(
+            burning=[(20, 20, 1), (21, 20, 1), (22, 20, 1), (23, 20, 1), (24, 20, 1)],
+            units=[
+                {"id": "u1", "pos": (10, 10), "speed": 3.0, "cooldown_remaining": 0},
+                {"id": "u2", "pos": (40, 40), "speed": 2.0, "cooldown_remaining": 0},
+            ],
+        )
+    )
+    states.append(
+        _priority_state(
+            burning=[(20, 20, 3), (30, 30, 2)],
+            units=[
+                {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+                {"id": "u2", "pos": (45, 45), "speed": 3.0, "cooldown_remaining": 1},
+            ],
+        )
+    )
+
+    for state in states:
+        old_strategy = old_cls(copy.deepcopy(cfg))
+        new_strategy = new_cls(
+            copy.deepcopy(cfg), use_replanning=False, use_firebreaks=False
+        )
+        old_orders = old_strategy.act(copy.deepcopy(state), 0)["orders"]
+        new_orders = new_strategy.act(copy.deepcopy(state), 0)["orders"]
+        assert new_orders == old_orders
+
+
 def test_runs_20_steps_in_fireline_simulate():
     from fireline.sim.config import load_config as load_sim_config
     from fireline.sim.engine import simulate
