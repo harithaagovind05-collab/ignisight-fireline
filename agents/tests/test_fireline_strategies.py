@@ -486,7 +486,7 @@ def _replan_state(risk_a=0.6, risk_b=0.3):
     return state
 
 
-def test_replanning_keeps_valid_target_on_non_replan_step():
+def test_replanning_switches_at_once_when_score_above_margin():
     cfg = _replan_cfg(n=2)
     state = _replan_state(0.6, 0.3)
     strategy = PriorityFirelineStrategy(cfg)
@@ -496,8 +496,89 @@ def test_replanning_keeps_valid_target_on_non_replan_step():
     state["risk_map"][20, 18] = 0.1
     state["risk_map"][20, 22] = 0.9
     second = strategy.act(state, 1)["orders"]
-    assert second[0]["target"] == (20, 18)
-    assert strategy.target_changes["u1"] == 0
+    assert second[0]["target"] == (20, 22)
+    assert strategy.target_changes["u1"] == 1
+    assert strategy.voluntary_switches["u1"] == 1
+
+
+def test_replanning_switches_at_once_when_front_cell_is_much_nearer():
+    cfg = _replan_cfg(n=10, margin=1.25)
+    state = _priority_state(
+        burning=[(20, 26, 1)],
+        units=[{"id": "u1", "pos": (20, 20), "speed": 3.0, "cooldown_remaining": 0}],
+        prior=np.full((8, 64, 64), 0.1, dtype=np.float32),
+    )
+    state["risk_map"][:] = 0.2
+    state["risk_map"][20, 26] = 0.9
+    strategy = PriorityFirelineStrategy(cfg)
+    assert strategy.act(state, 0)["orders"][0]["target"] == (20, 26)
+
+    # New front cell is nearer: travel_time 2 -> 1 (2 > 1.25 * 1).
+    state["fire_state"][20, 22] = 1
+    state["risk_map"][20, 22] = 0.55
+    order = strategy.act(state, 1)["orders"][0]
+    assert order["target"] == (20, 22)
+    assert strategy.voluntary_switches["u1"] == 1
+
+
+def test_replanning_switches_at_once_when_old_target_leaves_front():
+    cfg = _replan_cfg(n=10, margin=1.25)
+    state = _replan_state(0.6, 0.3)
+    strategy = PriorityFirelineStrategy(cfg)
+    assert strategy.act(state, 0)["orders"][0]["target"] == (20, 18)
+
+    # Old target stays code 1 but becomes an interior burning cell (not front).
+    for rr in range(19, 22):
+        for cc in range(17, 20):
+            state["fire_state"][rr, cc] = 1
+    orders = strategy.act(state, 1)["orders"]
+    assert orders[0]["target"] != (20, 18)
+    assert strategy.forced_changes["u1"] == 1
+
+
+def test_cooldown_unit_keeps_target_in_memory():
+    cfg = _replan_cfg(n=2, margin=1.25)
+    state = _replan_state(0.6, 0.3)
+    strategy = PriorityFirelineStrategy(cfg)
+    assert strategy.act(state, 0)["orders"][0]["target"] == (20, 18)
+
+    state["units"][0]["cooldown_remaining"] = 2
+    state["fire_state"][20, 18] = 2  # old target burnt while unit is cooling
+    order = strategy.act(state, 1)["orders"][0]
+    assert order["target"] is None and order["action"] == "hold"
+    assert strategy.targets["u1"] == ("suppress", (20, 18))
+
+
+def test_max_acting_units_per_step_caps_actions():
+    cfg = _sim_cfg()
+    cfg["agents"] = {"max_acting_units_per_step": 1}
+    state = _priority_state(
+        burning=[(20, 20, 1), (30, 30, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    actions = [o["action"] for o in orders]
+    assert actions.count("suppress") == 1
+    assert actions.count("hold") == 1
+    held = [o for o in orders if o["action"] == "hold"][0]
+    assert held["target"] is not None
+
+
+def test_max_acting_units_per_step_default_off():
+    cfg = _sim_cfg()
+    cfg["agents"] = {}
+    state = _priority_state(
+        burning=[(20, 20, 1), (30, 30, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    assert all(o["action"] == "suppress" for o in orders)
 
 
 def test_replanning_switches_only_above_margin():

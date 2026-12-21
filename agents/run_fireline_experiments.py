@@ -5,7 +5,7 @@ Usage:
 
 Variants (same seeds for every variant):
     baseline, +priority, +firebreaks, +priority+replanning, +all,
-    sim_fixture, noop
+    +priority_norisk, +priority_shuffled_risk, sim_fixture, noop
 
 Scenarios:
     data/processed/public/scenarios/*.npz  (calm_baseline, wind_shift, windy_dry)
@@ -13,13 +13,15 @@ Scenarios:
 
 Outputs in config agents.results_dir:
     fireline_runs.csv, fireline_summary.csv, fireline_paired.csv,
-    ablation_fireline.png
+    fireline_pairwise.csv, fireline_sensitivity_runs.csv,
+    fireline_sensitivity_summary.csv, ablation_fireline.png
 """
 from __future__ import annotations
 
 import argparse
 import copy
 import math
+import multiprocessing
 import time
 from pathlib import Path
 
@@ -55,6 +57,8 @@ VARIANTS = (
     "+firebreaks",
     "+priority+replanning",
     "+all",
+    "+priority_norisk",
+    "+priority_shuffled_risk",
     "sim_fixture",
     "noop",
 )
@@ -65,7 +69,33 @@ PRIORITY_TOGGLES = {
     "+firebreaks": (True, False),
     "+priority+replanning": (False, True),
     "+all": (True, True),
+    "+priority_norisk": (False, False),
+    "+priority_shuffled_risk": (False, False),
 }
+
+# Fixed seed for the shuffled-risk variant.
+SHUFFLED_RISK_SEED = 0
+
+# (reference, target) pairs for the key paired comparisons.
+KEY_PAIRS = (
+    ("+priority_norisk", "+priority"),
+    ("+priority_shuffled_risk", "+priority"),
+    ("+priority", "+firebreaks"),
+)
+
+SENSITIVITY_SCENARIOS = ("dry_multi_ignition", "windy_dry")
+SENSITIVITY_UNIT_COUNTS = (4, 8, 12)
+SENSITIVITY_VARIANTS = ("baseline", "+priority")
+EXTRA_UNIT_STARTS = (
+    (10, 32),
+    (32, 10),
+    (32, 54),
+    (54, 32),
+    (10, 10),
+    (10, 54),
+    (54, 10),
+    (54, 54),
+)
 
 METRICS = (
     "burned_area_cells",
@@ -167,15 +197,67 @@ def make_strategy(variant: str, cfg: dict):
     raise KeyError(f"Unknown variant {variant!r}")
 
 
+def apply_variant_state(variant: str, state: dict) -> None:
+    """Change state risk_map for the risk-sensitivity variants only."""
+    if variant == "+priority_norisk":
+        shape = np.asarray(state["risk_map"]).shape
+        state["risk_map"] = np.ones(shape, dtype=np.float32)
+    elif variant == "+priority_shuffled_risk":
+        original = np.asarray(state["risk_map"], dtype=np.float32).copy()
+        flat = original.ravel()
+        perm = np.random.default_rng(SHUFFLED_RISK_SEED).permutation(flat.size)
+        state["risk_map"] = flat[perm].reshape(original.shape)
+
+
+def _run_one(task) -> dict:
+    """Run one (scenario, seed, variant) task. Top-level for multiprocessing."""
+    (
+        scenario,
+        scenario_source,
+        seed,
+        variant,
+        run_cfg,
+        stopped_small_threshold,
+    ) = task
+    strategy = make_strategy(variant, run_cfg)
+    state = make_state(run_cfg, seed=seed)
+    apply_variant_state(variant, state)
+    res = simulate(state, strategy, seed=seed, cfg=run_cfg)
+    raw_c = res["containment_step"]
+    burned_area = int(res["burned_area_cells"])
+    forced_changes = int(sum(getattr(strategy, "forced_changes", {}).values()))
+    voluntary_switches = int(
+        sum(getattr(strategy, "voluntary_switches", {}).values())
+    )
+    return {
+        "scenario": scenario,
+        "scenario_source": scenario_source,
+        "variant": variant,
+        "seed": seed,
+        "burned_area_cells": burned_area,
+        "containment_step": None if raw_c is None else int(raw_c),
+        "contained": raw_c is not None,
+        "stopped_small": burned_area < stopped_small_threshold,
+        "resources_used_total": int(res["resources_used_total"]),
+        "distance_travelled_total": float(res["distance_travelled_total"]),
+        "forced_changes": forced_changes,
+        "voluntary_switches": voluntary_switches,
+        "runtime_seconds": float(res.get("runtime_seconds", 0.0)),
+    }
+
+
 def run_fireline_experiments(
     seeds=None,
     scenarios=None,
     base_cfg: dict | None = None,
     root_config: dict | None = None,
     scenarios_dir: Path | None = None,
+    n_workers: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Run all variants on identical scenario/seed combinations.
 
+    Uses ``n_workers`` processes when greater than 1 (default from config
+    ``agents.n_workers``). Same seeds give the same rows as a serial run.
     Returns ``(runs, summary)`` DataFrames.
     """
     root_config = root_config or load_config()
@@ -195,6 +277,9 @@ def run_fireline_experiments(
     grid_size = int(base_cfg.get("grid_size", 64))
     stopped_small_frac = float(root_agents.get("stopped_small_frac", 0.05))
     stopped_small_threshold = stopped_small_frac * grid_size * grid_size
+    if n_workers is None:
+        n_workers = int(root_agents.get("n_workers", 1) or 1)
+    n_workers = max(1, int(n_workers))
 
     scenario_cfgs = {
         name: build_scenario_cfg(
@@ -203,7 +288,7 @@ def run_fireline_experiments(
         for name in scenario_names
     }
 
-    rows = []
+    tasks = []
     for scenario in scenario_names:
         scenario_cfg = scenario_cfgs[scenario]
         for seed in seeds:
@@ -214,38 +299,23 @@ def run_fireline_experiments(
                 if toggles is not None:
                     run_cfg.setdefault("agents", {})["use_firebreaks"] = toggles[0]
                     run_cfg["agents"]["use_replanning"] = toggles[1]
-                strategy = make_strategy(variant, run_cfg)
-                state = make_state(run_cfg, seed=seed)
-                res = simulate(state, strategy, seed=seed, cfg=run_cfg)
-                raw_c = res["containment_step"]
-                burned_area = int(res["burned_area_cells"])
-                forced_changes = int(
-                    sum(getattr(strategy, "forced_changes", {}).values())
+                tasks.append(
+                    (
+                        scenario,
+                        "npz" if scenario in NPZ_SCENARIOS else "fireline_preset",
+                        seed,
+                        variant,
+                        run_cfg,
+                        stopped_small_threshold,
+                    )
                 )
-                voluntary_switches = int(
-                    sum(getattr(strategy, "voluntary_switches", {}).values())
-                )
-                rows.append(
-                    {
-                        "scenario": scenario,
-                        "scenario_source": (
-                            "npz" if scenario in NPZ_SCENARIOS else "fireline_preset"
-                        ),
-                        "variant": variant,
-                        "seed": seed,
-                        "burned_area_cells": burned_area,
-                        "containment_step": None if raw_c is None else int(raw_c),
-                        "contained": raw_c is not None,
-                        "stopped_small": burned_area < stopped_small_threshold,
-                        "resources_used_total": int(res["resources_used_total"]),
-                        "distance_travelled_total": float(
-                            res["distance_travelled_total"]
-                        ),
-                        "forced_changes": forced_changes,
-                        "voluntary_switches": voluntary_switches,
-                        "runtime_seconds": float(res.get("runtime_seconds", 0.0)),
-                    }
-                )
+
+    if n_workers > 1 and len(tasks) > 1:
+        workers = min(n_workers, len(tasks))
+        with multiprocessing.Pool(processes=workers) as pool:
+            rows = pool.map(_run_one, tasks)
+    else:
+        rows = [_run_one(task) for task in tasks]
 
     runs = pd.DataFrame(rows)
     confidence = float(root_agents.get("confidence_level", 0.95))
@@ -263,13 +333,15 @@ def summarize_fireline(
     confidence: float = 0.95,
     grid_size: int = 64,
     stopped_small_frac: float = 0.05,
+    group_cols: tuple[str, ...] = ("scenario", "variant"),
 ) -> pd.DataFrame:
-    """Mean, median, 95% CI and stop rates per scenario, variant and metric."""
+    """Mean, median, 95% CI and stop rates per group and metric."""
     rows = []
     threshold = stopped_small_frac * grid_size * grid_size
-    for (scenario, variant), group in runs.groupby(
-        ["scenario", "variant"], sort=False
-    ):
+    group_cols = list(group_cols)
+    for key, group in runs.groupby(group_cols, sort=False):
+        key_values = key if isinstance(key, tuple) else (key,)
+        bases = dict(zip(group_cols, key_values))
         n_runs = len(group)
         ended_pct = (
             100.0 * float(group["contained"].astype(bool).mean()) if n_runs else 0.0
@@ -305,10 +377,9 @@ def summarize_fireline(
                     half = 0.0
                 ci_low = mean - half
                 ci_high = mean + half
-            rows.append(
+            row = dict(bases)
+            row.update(
                 {
-                    "scenario": scenario,
-                    "variant": variant,
                     "metric": metric,
                     "n": int(n),
                     "n_runs": int(n_runs),
@@ -320,6 +391,7 @@ def summarize_fireline(
                     "stopped_small_pct": small_pct,
                 }
             )
+            rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -377,6 +449,85 @@ def paired_vs_baseline(
                     }
                 )
     return pd.DataFrame(rows)
+
+
+def paired_vs_variant(
+    runs: pd.DataFrame, reference: str, target: str, confidence: float = 0.95
+) -> pd.DataFrame:
+    """Paired mean difference (target - reference) and 95% CI per scenario."""
+    rows = []
+    for scenario, group in runs.groupby("scenario", sort=False):
+        ref = group[group["variant"] == reference].set_index("seed")
+        tgt = group[group["variant"] == target].set_index("seed")
+        for metric in METRICS:
+            ref_vals = pd.to_numeric(ref[metric], errors="coerce")
+            tgt_vals = pd.to_numeric(tgt[metric], errors="coerce")
+            joined = pd.concat(
+                [tgt_vals.rename("target"), ref_vals.rename("reference")],
+                axis=1,
+                join="inner",
+            ).dropna()
+            diffs = (
+                joined["target"].to_numpy(dtype=float)
+                - joined["reference"].to_numpy(dtype=float)
+            )
+            n = len(diffs)
+            if n == 0:
+                mean_diff = ci_low = ci_high = float("nan")
+            else:
+                mean_diff = float(diffs.mean())
+                if n > 1:
+                    sd = float(diffs.std(ddof=1))
+                    half = float(
+                        stats.t.ppf(0.5 + confidence / 2.0, n - 1)
+                        * sd
+                        / math.sqrt(n)
+                    )
+                else:
+                    half = 0.0
+                ci_low = mean_diff - half
+                ci_high = mean_diff + half
+            rows.append(
+                {
+                    "scenario": scenario,
+                    "variant": target,
+                    "reference": reference,
+                    "metric": metric,
+                    "n": int(n),
+                    "mean_diff": mean_diff,
+                    "ci95_low": ci_low,
+                    "ci95_high": ci_high,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def key_pairwise_comparisons(
+    runs: pd.DataFrame, confidence: float = 0.95
+) -> pd.DataFrame:
+    """Requested paired comparisons with 95% CI per scenario and metric."""
+    frames = []
+    for reference, target in KEY_PAIRS:
+        sub = paired_vs_variant(
+            runs, reference=reference, target=target, confidence=confidence
+        )
+        sub.insert(1, "comparison", f"{target} vs {reference}")
+        frames.append(sub)
+    if not frames:
+        return pd.DataFrame(
+            columns=[
+                "scenario",
+                "comparison",
+                "variant",
+                "reference",
+                "metric",
+                "n",
+                "mean_diff",
+                "ci95_low",
+                "ci95_high",
+            ]
+        )
+    return pd.concat(frames, ignore_index=True)
 
 
 def baseline_fixture_mismatches(runs: pd.DataFrame) -> pd.DataFrame:
@@ -448,6 +599,9 @@ def save_fireline_outputs(
     paired_vs_baseline(runs, confidence=confidence).to_csv(
         out_dir / "fireline_paired.csv", index=False
     )
+    key_pairwise_comparisons(runs, confidence=confidence).to_csv(
+        out_dir / "fireline_pairwise.csv", index=False
+    )
     plot_ablation_fireline(summary, out_dir / "ablation_fireline.png")
     return out_dir
 
@@ -472,6 +626,130 @@ def run_all_fireline(
     return runs
 
 
+def _cfg_with_unit_count(scenario_cfg: dict, unit_count: int) -> dict:
+    """Deepcopy a scenario config and set its units list to unit_count."""
+    cfg = copy.deepcopy(scenario_cfg)
+    templates = copy.deepcopy(cfg.get("units") or [])
+    if not templates:
+        raise ValueError("scenario config has no units to copy")
+    units = []
+    for i in range(int(unit_count)):
+        spec = copy.deepcopy(templates[i % len(templates)])
+        spec["id"] = f"u{i + 1}"
+        if i >= len(templates):
+            start = EXTRA_UNIT_STARTS[
+                (i - len(templates)) % len(EXTRA_UNIT_STARTS)
+            ]
+            spec["start"] = [start[0], start[1]]
+        units.append(spec)
+    cfg["units"] = units
+    return cfg
+
+
+def _run_unit_task(task) -> dict:
+    """Run one sensitivity task and add unit_count. Top-level for multiprocessing."""
+    base_task, unit_count = task
+    row = _run_one(base_task)
+    row["unit_count"] = int(unit_count)
+    return row
+
+
+def run_unit_sensitivity(
+    seeds=None,
+    scenarios=None,
+    unit_counts=SENSITIVITY_UNIT_COUNTS,
+    variants=SENSITIVITY_VARIANTS,
+    base_cfg: dict | None = None,
+    root_config: dict | None = None,
+    scenarios_dir: Path | None = None,
+    n_workers: int | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Unit-count sensitivity run for baseline and +priority.
+
+    Each run gets a fresh deepcopy of the scenario config. Shared configs are
+    never changed.
+    """
+    root_config = root_config or load_config()
+    root_agents = root_config.get("agents") or {}
+    base_cfg = base_cfg or load_sim_config(FIRELINE_CONFIG_PATH)
+    if scenarios_dir is None:
+        scenarios_dir = _scenario_dir(root_config)
+    scenario_names = list(
+        SENSITIVITY_SCENARIOS if scenarios is None else scenarios
+    )
+    unknown = [s for s in scenario_names if s not in SCENARIOS]
+    if unknown:
+        raise KeyError(f"Unknown scenarios {unknown}; choose from {list(SCENARIOS)}")
+    if seeds is None:
+        start = int(root_agents.get("seed_start", 0))
+        seeds = list(range(start, start + int(root_agents.get("seed_count", 30))))
+    else:
+        seeds = [int(s) for s in seeds]
+    grid_size = int(base_cfg.get("grid_size", 64))
+    stopped_small_frac = float(root_agents.get("stopped_small_frac", 0.05))
+    stopped_small_threshold = stopped_small_frac * grid_size * grid_size
+    if n_workers is None:
+        n_workers = int(root_agents.get("n_workers", 1) or 1)
+    n_workers = max(1, int(n_workers))
+
+    tasks = []
+    for scenario in scenario_names:
+        scenario_cfg = build_scenario_cfg(
+            base_cfg, scenario, root_agents, scenarios_dir=scenarios_dir
+        )
+        for unit_count in unit_counts:
+            unit_cfg = _cfg_with_unit_count(scenario_cfg, unit_count)
+            for seed in seeds:
+                for variant in variants:
+                    run_cfg = copy.deepcopy(unit_cfg)
+                    toggles = PRIORITY_TOGGLES.get(variant)
+                    if toggles is not None:
+                        run_cfg.setdefault("agents", {})["use_firebreaks"] = (
+                            toggles[0]
+                        )
+                        run_cfg["agents"]["use_replanning"] = toggles[1]
+                    base_task = (
+                        scenario,
+                        "npz" if scenario in NPZ_SCENARIOS else "fireline_preset",
+                        seed,
+                        variant,
+                        run_cfg,
+                        stopped_small_threshold,
+                    )
+                    tasks.append((base_task, int(unit_count)))
+
+    if n_workers > 1 and len(tasks) > 1:
+        workers = min(n_workers, len(tasks))
+        with multiprocessing.Pool(processes=workers) as pool:
+            rows = pool.map(_run_unit_task, tasks)
+    else:
+        rows = [_run_unit_task(task) for task in tasks]
+
+    runs = pd.DataFrame(rows)
+    summary = summarize_fireline(
+        runs,
+        confidence=float(root_agents.get("confidence_level", 0.95)),
+        grid_size=grid_size,
+        stopped_small_frac=stopped_small_frac,
+        group_cols=("scenario", "unit_count", "variant"),
+    )
+    return runs, summary
+
+
+def save_sensitivity_outputs(
+    runs: pd.DataFrame, summary: pd.DataFrame, config: dict
+) -> Path:
+    out_dir = resolve_path(
+        (config.get("agents") or {}).get("results_dir", "agents/results")
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    runs.to_csv(out_dir / "fireline_sensitivity_runs.csv", index=False)
+    summary.to_csv(
+        out_dir / "fireline_sensitivity_summary.csv", index=False
+    )
+    return out_dir
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Run FIRELINE agent ablation experiments"
@@ -481,6 +759,11 @@ def main() -> None:
     )
     parser.add_argument(
         "--scenarios", nargs="*", default=None, help="Optional subset of scenarios"
+    )
+    parser.add_argument(
+        "--sensitivity",
+        action="store_true",
+        help="Also run the unit-count sensitivity on dry_multi_ignition and windy_dry",
     )
     args = parser.parse_args()
 
@@ -502,12 +785,18 @@ def main() -> None:
 
     burned = summary[summary["metric"] == "burned_area_cells"]
     print(burned.to_string(index=False))
-    paired = paired_vs_baseline(
-        runs, confidence=float(root_agents.get("confidence_level", 0.95))
-    )
+    confidence = float(root_agents.get("confidence_level", 0.95))
+    paired = paired_vs_baseline(runs, confidence=confidence)
     print("\nPaired difference vs baseline (burned_area_cells):")
     print(
         paired[paired["metric"] == "burned_area_cells"].to_string(index=False)
+    )
+    key_pairs = key_pairwise_comparisons(runs, confidence=confidence)
+    print("\nKey paired comparisons (burned_area_cells):")
+    print(
+        key_pairs[key_pairs["metric"] == "burned_area_cells"].to_string(
+            index=False
+        )
     )
     mismatches = baseline_fixture_mismatches(runs)
     if mismatches.empty:
@@ -519,6 +808,21 @@ def main() -> None:
     print(f"Runs: {len(runs)}")
     print(f"Total runtime: {elapsed:.2f} s")
     print(f"Saved results to {out_dir}")
+
+    if args.sensitivity:
+        s_started = time.perf_counter()
+        sens_runs, sens_summary = run_unit_sensitivity(
+            seeds=seeds, root_config=root_config
+        )
+        save_sensitivity_outputs(sens_runs, sens_summary, root_config)
+        s_elapsed = time.perf_counter() - s_started
+        sens_burned = sens_summary[
+            sens_summary["metric"] == "burned_area_cells"
+        ]
+        print("\nSensitivity burned_area_cells:")
+        print(sens_burned.to_string(index=False))
+        print(f"Sensitivity runs: {len(sens_runs)}")
+        print(f"Sensitivity runtime: {s_elapsed:.2f} s")
 
 
 if __name__ == "__main__":

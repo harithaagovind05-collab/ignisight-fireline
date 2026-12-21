@@ -240,8 +240,10 @@ agents:
   firebreak_min_risk: 0.35
   firebreak_min_slope_deg: 10.0
   firebreak_min_vegetation: 0.35
+  max_acting_units_per_step: 0  # 0 = off; >0 caps units that act per step
 
   # Experiment tunables
+  n_workers: 4  # parallel worker processes for the experiment runner (1 = serial)
   seed_count: 30
   seed_start: 0
   max_steps: 60

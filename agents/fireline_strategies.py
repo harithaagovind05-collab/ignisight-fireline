@@ -230,6 +230,14 @@ class PriorityFirelineStrategy(BaseStrategy):
         self.hysteresis = bool(
             agents.get("hysteresis", cfg.get("hysteresis", True))
         )
+        # 0 means off: no limit on units that may act in one step.
+        self.max_acting_units_per_step = int(
+            agents.get(
+                "max_acting_units_per_step",
+                cfg.get("max_acting_units_per_step", 0),
+            )
+            or 0
+        )
         # Load the 8-direction prior once; state may supply a 3D or 2D prior.
         self.prior_3d = load_spread_prior()
         self.prior_by_offset = spread_prior_by_offset(self.prior_3d)
@@ -409,8 +417,11 @@ class PriorityFirelineStrategy(BaseStrategy):
         ]
         ready_ids = {unit["id"] for unit in ready}
 
+        front_cells = _front_burning_cells(fire_state)
+        front_set = set(front_cells)
         # Validate last targets. Commitment keeps a target while it is still
-        # valid: code 1 for suppress, code 0 for firebreak.
+        # valid: suppress target must be a burning front cell (code 1),
+        # firebreak target must be unburnt (code 0).
         valid_old: dict[str, tuple[str, tuple[int, int]]] = {}
         if self.use_replanning and self.commitment:
             for uid, (kind, cell) in self.targets.items():
@@ -419,13 +430,12 @@ class PriorityFirelineStrategy(BaseStrategy):
                 row, col = cell
                 if not (0 <= row < n0 and 0 <= col < n1):
                     continue
-                if kind == "suppress" and fire_state[row, col] == BURNING:
+                if kind == "suppress" and cell in front_set:
                     valid_old[uid] = (kind, cell)
                 elif kind == "firebreak" and fire_state[row, col] == UNBURNT:
                     valid_old[uid] = (kind, cell)
 
         reserved_cells = {cell for _, cell in valid_old.values()}
-        front_cells = _front_burning_cells(fire_state)
         threat = None
         risk = None
         if ready and front_cells:
@@ -434,26 +444,29 @@ class PriorityFirelineStrategy(BaseStrategy):
                 state.get("risk_map", np.zeros_like(threat)), dtype=float
             )
 
-        def suppress_score(unit: dict, cell: tuple[int, int]) -> float:
+        def travel_time(unit: dict, cell: tuple[int, int]) -> int:
             pr, pc = int(unit["pos"][0]), int(unit["pos"][1])
             speed = float(unit.get("speed", 1.0))
             if speed <= 0.0:
                 speed = 1e-9
             row, col = cell
             distance = math.hypot(row - pr, col - pc)
-            travel_time = math.ceil(distance / speed)
-            denom = max(float(travel_time), 1.0)
+            return int(math.ceil(distance / speed))
+
+        def suppress_score(unit: dict, cell: tuple[int, int]) -> float:
+            row, col = cell
+            denom = max(float(travel_time(unit, cell)), 1.0)
             return float(risk[row, col]) * float(threat[row, col]) / denom
 
-        is_replan = self.use_replanning and (
-            t % self.replan_every_n_steps == 0
-        )
         margin = self.replan_margin if self.hysteresis else 1.0
         open_ids: set[str] = set()
         voluntary_ids: set[str] = set()
         old_scores: dict[str, float] = {}
+        old_travel: dict[str, int] = {}
 
-        if self.use_replanning and self.commitment and is_replan and threat is not None:
+        # Replan a ready unit at once when its old target is gone, or when
+        # another front cell is much better or much nearer (every step).
+        if self.use_replanning and self.commitment and threat is not None:
             available_for_change = [
                 cell for cell in front_cells if cell not in reserved_cells
             ]
@@ -466,10 +479,16 @@ class PriorityFirelineStrategy(BaseStrategy):
                 unit = unit_by_id[uid]
                 old_score = suppress_score(unit, old_cell)
                 old_scores[uid] = old_score
+                old_tt = max(travel_time(unit, old_cell), 1)
+                old_travel[uid] = old_tt
                 best_alt = max(
                     suppress_score(unit, cell) for cell in available_for_change
                 )
-                if best_alt > old_score * margin:
+                best_alt_tt = min(
+                    max(travel_time(unit, cell), 1)
+                    for cell in available_for_change
+                )
+                if best_alt > old_score * margin or old_tt > best_alt_tt * margin:
                     open_ids.add(uid)
 
         new_units = [
@@ -493,7 +512,11 @@ class PriorityFirelineStrategy(BaseStrategy):
                 cell = available_suppress[int(j)]
                 if uid in open_ids:
                     new_score = float(scores[int(i), int(j)])
-                    if new_score > old_scores[uid] * margin:
+                    new_tt = max(travel_time(new_units[int(i)], cell), 1)
+                    if (
+                        new_score > old_scores[uid] * margin
+                        or old_travel[uid] > new_tt * margin
+                    ):
                         new_targets[uid] = ("suppress", cell)
                         voluntary_ids.add(uid)
                     # else keep the old target already in new_targets
@@ -546,6 +569,15 @@ class PriorityFirelineStrategy(BaseStrategy):
         new_targets = {
             uid: target for uid, target in new_targets.items() if uid in unit_by_id
         }
+        # Cooldown units keep their last target in memory, never None.
+        for unit in units:
+            uid = unit["id"]
+            if (
+                int(unit.get("cooldown_remaining", 0)) > 0
+                and uid not in new_targets
+                and uid in self.targets
+            ):
+                new_targets[uid] = self.targets[uid]
         for unit in units:
             uid = unit["id"]
             old_target = self.targets.get(uid)
@@ -557,8 +589,7 @@ class PriorityFirelineStrategy(BaseStrategy):
                 old_kind, old_cell = old_target
                 old_row, old_col = old_cell
                 old_valid = (
-                    old_kind == "suppress"
-                    and fire_state[old_row, old_col] == BURNING
+                    old_kind == "suppress" and old_cell in front_set
                 ) or (
                     old_kind == "firebreak"
                     and fire_state[old_row, old_col] == UNBURNT
@@ -571,6 +602,8 @@ class PriorityFirelineStrategy(BaseStrategy):
         self.targets = new_targets
 
         orders = []
+        acting_count = 0
+        cap = self.max_acting_units_per_step
         for unit in units:
             uid = unit["id"]
             if int(unit.get("cooldown_remaining", 0)) > 0:
@@ -581,8 +614,11 @@ class PriorityFirelineStrategy(BaseStrategy):
                 orders.append({"unit_id": uid, "target": None, "action": "hold"})
                 continue
             kind, cell = target
-            if kind == "firebreak":
-                orders.append({"unit_id": uid, "target": cell, "action": "firebreak"})
+            action = "firebreak" if kind == "firebreak" else "suppress"
+            if cap > 0 and acting_count >= cap:
+                # Move toward the target but do not act this step.
+                orders.append({"unit_id": uid, "target": cell, "action": "hold"})
                 continue
-            orders.append({"unit_id": uid, "target": cell, "action": "suppress"})
+            acting_count += 1
+            orders.append({"unit_id": uid, "target": cell, "action": action})
         return {"orders": orders}

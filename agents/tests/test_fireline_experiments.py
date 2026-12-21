@@ -5,13 +5,16 @@ import pandas as pd
 
 from agents.config import load_config, resolve_path
 from agents.run_fireline_experiments import (
-    build_npz_scenario_cfg,
+    apply_variant_state,
     baseline_fixture_mismatches,
+    build_npz_scenario_cfg,
     build_scenario_cfg,
+    key_pairwise_comparisons,
     make_strategy,
     paired_vs_baseline,
     run_all_fireline,
     run_fireline_experiments,
+    run_unit_sensitivity,
 )
 from fireline.sim.config import load_config as load_sim_config
 from fireline.sim.engine import simulate
@@ -88,13 +91,15 @@ def test_run_fireline_experiments_and_run_all_fireline_return_dataframe():
     runs, summary = run_fireline_experiments(seeds=[0], scenarios=["calm"])
     assert isinstance(runs, pd.DataFrame)
     assert isinstance(summary, pd.DataFrame)
-    assert len(runs) == 7
+    assert len(runs) == 9
     assert set(runs["variant"]) == {
         "baseline",
         "+priority",
         "+firebreaks",
         "+priority+replanning",
         "+all",
+        "+priority_norisk",
+        "+priority_shuffled_risk",
         "sim_fixture",
         "noop",
     }
@@ -127,11 +132,108 @@ def test_run_fireline_experiments_and_run_all_fireline_return_dataframe():
         "ci95_high",
     } <= set(paired.columns)
     assert "baseline" not in set(paired["variant"])
-    assert len(paired) == 1 * (7 - 1) * 6
+    assert len(paired) == 1 * (9 - 1) * 6
     burned_paired = paired[paired["metric"] == "burned_area_cells"]
     assert burned_paired["n"].eq(1).all()
     assert baseline_fixture_mismatches(runs).empty
 
+    key_pairs = key_pairwise_comparisons(runs)
+    assert {
+        "scenario",
+        "comparison",
+        "metric",
+        "n",
+        "mean_diff",
+        "ci95_low",
+        "ci95_high",
+    } <= set(key_pairs.columns)
+    assert set(key_pairs["comparison"]) == {
+        "+priority vs +priority_norisk",
+        "+priority vs +priority_shuffled_risk",
+        "+firebreaks vs +priority",
+    }
+    assert len(key_pairs) == 3 * 6
+
     df = run_all_fireline(seeds=[0], scenarios=["calm"], save=False)
     assert isinstance(df, pd.DataFrame)
-    assert len(df) == 7
+    assert len(df) == 9
+
+
+def test_apply_variant_state_norisk_and_shuffled_risk():
+    from fireline.sim.state import make_state
+
+    root, base = _root_and_base()
+    cfg = build_scenario_cfg(base, "calm", root["agents"])
+    original = make_state(copy.deepcopy(cfg), seed=0)["risk_map"].copy()
+
+    state = {"risk_map": original.copy()}
+    apply_variant_state("+priority_norisk", state)
+    assert state["risk_map"].shape == original.shape
+    assert np.all(state["risk_map"] == 1.0)
+
+    state = {"risk_map": original.copy()}
+    apply_variant_state("+priority_shuffled_risk", state)
+    assert state["risk_map"].shape == original.shape
+    assert not np.array_equal(state["risk_map"], original)
+    assert np.array_equal(
+        np.sort(state["risk_map"].ravel()), np.sort(original.ravel())
+    )
+    again = {"risk_map": original.copy()}
+    apply_variant_state("+priority_shuffled_risk", again)
+    assert np.array_equal(again["risk_map"], state["risk_map"])
+
+
+def test_run_unit_sensitivity_returns_rows_and_keeps_shared_cfg():
+    root, base = _root_and_base()
+    before = copy.deepcopy(base)
+    runs, summary = run_unit_sensitivity(
+        seeds=[0],
+        scenarios=["windy_dry"],
+        unit_counts=(4, 8),
+        variants=("baseline", "+priority"),
+        base_cfg=base,
+        root_config=root,
+        n_workers=1,
+    )
+    assert base == before
+    assert len(runs) == 1 * 1 * 2 * 2
+    assert set(runs["unit_count"]) == {4, 8}
+    assert set(runs["variant"]) == {"baseline", "+priority"}
+    assert {"unit_count", "stopped_small"} <= set(runs.columns)
+    burned = summary[summary["metric"] == "burned_area_cells"]
+    assert {"scenario", "unit_count", "variant", "mean", "median",
+            "stopped_small_pct"} <= set(burned.columns)
+    assert len(burned) == 2 * 2
+    # The base config must still have 4 units.
+    assert len(base["units"]) == 4
+
+
+def test_multiprocessing_matches_serial_for_same_seeds():
+    root, _ = _root_and_base()
+    serial_root = copy.deepcopy(root)
+    serial_root["agents"]["n_workers"] = 1
+    parallel_root = copy.deepcopy(root)
+    parallel_root["agents"]["n_workers"] = 2
+
+    serial_runs, serial_summary = run_fireline_experiments(
+        seeds=[0, 1],
+        scenarios=["calm"],
+        root_config=serial_root,
+        n_workers=1,
+    )
+    parallel_runs, parallel_summary = run_fireline_experiments(
+        seeds=[0, 1],
+        scenarios=["calm"],
+        root_config=parallel_root,
+        n_workers=2,
+    )
+
+    drop = ["runtime_seconds"]
+    pd.testing.assert_frame_equal(
+        serial_runs.drop(columns=drop).reset_index(drop=True),
+        parallel_runs.drop(columns=drop).reset_index(drop=True),
+    )
+    pd.testing.assert_frame_equal(
+        serial_summary.reset_index(drop=True),
+        parallel_summary.reset_index(drop=True),
+    )
