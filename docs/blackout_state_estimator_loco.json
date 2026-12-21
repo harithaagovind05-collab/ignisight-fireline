@@ -1,0 +1,302 @@
+[
+  {
+    "cutoff": 18,
+    "system": "A_sim",
+    "target": "burning",
+    "pr_auc": 0.2977420896896033,
+    "roc_auc": 0.9713051812658342,
+    "brier": 0.01843730077120823,
+    "expected_total": 76.44,
+    "true_count": 94
+  },
+  {
+    "cutoff": 18,
+    "system": "A_sim",
+    "target": "affected",
+    "pr_auc": 0.7392134630810552,
+    "roc_auc": 0.9870683111954459,
+    "brier": 0.019083348329048847,
+    "expected_total": 170.965,
+    "true_count": 170
+  },
+  {
+    "cutoff": 18,
+    "system": "B_sensors",
+    "target": "burning",
+    "pr_auc": 0.058348012322732005,
+    "roc_auc": 0.6806885187095038,
+    "brier": 0.029026032850518236,
+    "expected_total": 98.72457275109583,
+    "true_count": 94
+  },
+  {
+    "cutoff": 18,
+    "system": "B_sensors",
+    "target": "affected",
+    "pr_auc": 0.11799130935669516,
+    "roc_auc": 0.6946576533839341,
+    "brier": 0.1049256112341104,
+    "expected_total": 808.0188821371116,
+    "true_count": 170
+  },
+  {
+    "cutoff": 18,
+    "system": "C_fused",
+    "target": "burning",
+    "pr_auc": 0.25559017256005734,
+    "roc_auc": 0.9607509584557092,
+    "brier": 0.021704783303771347,
+    "expected_total": 205.1215109815909,
+    "true_count": 94
+  },
+  {
+    "cutoff": 18,
+    "system": "C_fused",
+    "target": "affected",
+    "pr_auc": 0.7207110403993678,
+    "roc_auc": 0.9787049335863378,
+    "brier": 0.024175793498986554,
+    "expected_total": 339.43446977160215,
+    "true_count": 170
+  },
+  {
+    "cutoff": 30,
+    "system": "A_sim",
+    "target": "burning",
+    "pr_auc": 0.18392932981958973,
+    "roc_auc": 0.8674890716455509,
+    "brier": 0.04772793701799486,
+    "expected_total": 151.95500000000004,
+    "true_count": 209
+  },
+  {
+    "cutoff": 30,
+    "system": "A_sim",
+    "target": "affected",
+    "pr_auc": 0.813700510788019,
+    "roc_auc": 0.9628214022815877,
+    "brier": 0.05518056555269923,
+    "expected_total": 550.37,
+    "true_count": 569
+  },
+  {
+    "cutoff": 30,
+    "system": "B_sensors",
+    "target": "burning",
+    "pr_auc": 0.09727527293922067,
+    "roc_auc": 0.6483987994733074,
+    "brier": 0.058046082343670015,
+    "expected_total": 145.35348373854106,
+    "true_count": 209
+  },
+  {
+    "cutoff": 30,
+    "system": "B_sensors",
+    "target": "affected",
+    "pr_auc": 0.3075314590410636,
+    "roc_auc": 0.7122026365743056,
+    "brier": 0.146129502429423,
+    "expected_total": 1000.6451789550154,
+    "true_count": 569
+  },
+  {
+    "cutoff": 30,
+    "system": "C_fused",
+    "target": "burning",
+    "pr_auc": 0.29963801678999563,
+    "roc_auc": 0.8903083076291156,
+    "brier": 0.043734291345046854,
+    "expected_total": 239.98893654506372,
+    "true_count": 209
+  },
+  {
+    "cutoff": 30,
+    "system": "C_fused",
+    "target": "affected",
+    "pr_auc": 0.8549463277081102,
+    "roc_auc": 0.9670780129008085,
+    "brier": 0.05068011999586646,
+    "expected_total": 628.7333232536376,
+    "true_count": 569
+  },
+  {
+    "cutoff": 42,
+    "system": "A_sim",
+    "target": "burning",
+    "pr_auc": 0.17125265800591385,
+    "roc_auc": 0.7670380717255717,
+    "brier": 0.07702519280205655,
+    "expected_total": 248.92999999999998,
+    "true_count": 338
+  },
+  {
+    "cutoff": 42,
+    "system": "A_sim",
+    "target": "affected",
+    "pr_auc": 0.8387786182483391,
+    "roc_auc": 0.9222171466052909,
+    "brier": 0.10482288560411311,
+    "expected_total": 1186.465,
+    "true_count": 1211
+  },
+  {
+    "cutoff": 42,
+    "system": "B_sensors",
+    "target": "burning",
+    "pr_auc": 0.12279616676245039,
+    "roc_auc": 0.5928795844661229,
+    "brier": 0.09113842526105408,
+    "expected_total": 189.85773586674964,
+    "true_count": 338
+  },
+  {
+    "cutoff": 42,
+    "system": "B_sensors",
+    "target": "affected",
+    "pr_auc": 0.5637753878421139,
+    "roc_auc": 0.7380397556429505,
+    "brier": 0.1849345192343722,
+    "expected_total": 1130.6944254105629,
+    "true_count": 1211
+  },
+  {
+    "cutoff": 42,
+    "system": "C_fused",
+    "target": "burning",
+    "pr_auc": 0.18892427475625911,
+    "roc_auc": 0.7313631123727278,
+    "brier": 0.07580972464843597,
+    "expected_total": 265.4970602759896,
+    "true_count": 338
+  },
+  {
+    "cutoff": 42,
+    "system": "C_fused",
+    "target": "affected",
+    "pr_auc": 0.8836051584278085,
+    "roc_auc": 0.9332247110211884,
+    "brier": 0.09212583540149129,
+    "expected_total": 1159.0442675578824,
+    "true_count": 1211
+  },
+  {
+    "cutoff": 54,
+    "system": "A_sim",
+    "target": "burning",
+    "pr_auc": 0.1297468345389447,
+    "roc_auc": 0.6065038087285493,
+    "brier": 0.09797283419023137,
+    "expected_total": 325.035,
+    "true_count": 404
+  },
+  {
+    "cutoff": 54,
+    "system": "A_sim",
+    "target": "affected",
+    "pr_auc": 0.8519560340179451,
+    "roc_auc": 0.8463273913735476,
+    "brier": 0.16677733933161956,
+    "expected_total": 2090.99,
+    "true_count": 2060
+  },
+  {
+    "cutoff": 54,
+    "system": "B_sensors",
+    "target": "burning",
+    "pr_auc": 0.10737445836053783,
+    "roc_auc": 0.507507753787427,
+    "brier": 0.1137914724334525,
+    "expected_total": 237.23348492609819,
+    "true_count": 404
+  },
+  {
+    "cutoff": 54,
+    "system": "B_sensors",
+    "target": "affected",
+    "pr_auc": 0.7372603249012584,
+    "roc_auc": 0.7196343307337261,
+    "brier": 0.2573242966007519,
+    "expected_total": 1271.6694253210303,
+    "true_count": 2060
+  },
+  {
+    "cutoff": 54,
+    "system": "C_fused",
+    "target": "burning",
+    "pr_auc": 0.1405098905238888,
+    "roc_auc": 0.6097913577932664,
+    "brier": 0.09440147484654846,
+    "expected_total": 350.95639976966146,
+    "true_count": 404
+  },
+  {
+    "cutoff": 54,
+    "system": "C_fused",
+    "target": "affected",
+    "pr_auc": 0.90299671586673,
+    "roc_auc": 0.8796021009072099,
+    "brier": 0.1462338736237997,
+    "expected_total": 1951.7096656554374,
+    "true_count": 2060
+  },
+  {
+    "cutoff": 66,
+    "system": "A_sim",
+    "target": "burning",
+    "pr_auc": 0.12430568597672467,
+    "roc_auc": 0.6325477617180979,
+    "brier": 0.10325542416452442,
+    "expected_total": 347.56,
+    "true_count": 398
+  },
+  {
+    "cutoff": 66,
+    "system": "A_sim",
+    "target": "affected",
+    "pr_auc": 0.9097896775347101,
+    "roc_auc": 0.7845784493715577,
+    "brier": 0.15347962724935732,
+    "expected_total": 3108.38,
+    "true_count": 2920
+  },
+  {
+    "cutoff": 66,
+    "system": "B_sensors",
+    "target": "burning",
+    "pr_auc": 0.08563066732932204,
+    "roc_auc": 0.39166263735631196,
+    "brier": 0.1163542062862768,
+    "expected_total": 253.2150273979338,
+    "true_count": 398
+  },
+  {
+    "cutoff": 66,
+    "system": "B_sensors",
+    "target": "affected",
+    "pr_auc": 0.8747413636177135,
+    "roc_auc": 0.7070069552323118,
+    "brier": 0.3384509935760895,
+    "expected_total": 1377.573630379194,
+    "true_count": 2920
+  },
+  {
+    "cutoff": 66,
+    "system": "C_fused",
+    "target": "burning",
+    "pr_auc": 0.12161639607712989,
+    "roc_auc": 0.5939440904407489,
+    "brier": 0.09856901841967415,
+    "expected_total": 438.12858319449117,
+    "true_count": 398
+  },
+  {
+    "cutoff": 66,
+    "system": "C_fused",
+    "target": "affected",
+    "pr_auc": 0.9570381214565824,
+    "roc_auc": 0.8788804547380313,
+    "brier": 0.12298733074604502,
+    "expected_total": 3009.965922964633,
+    "true_count": 2920
+  }
+]
