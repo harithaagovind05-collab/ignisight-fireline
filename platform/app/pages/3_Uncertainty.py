@@ -69,14 +69,13 @@ player_data.require_items(str(ROOT), [f"results/burn_prob_{strategy}.npz"])
 
 # Load burn_prob for the active data_profile
 bp_rel = player.results_rel(cfg, f"burn_prob_{strategy}.npz")
-bp_path = ROOT / bp_rel
-if not bp_path.exists():
-    _owner_message(bp_rel)
+try:
+    bp_data = player_data.load_burn_prob(str(ROOT), strategy)
+except (player.MissingFileError, player.InvalidFileError) as exc:
+    st.error(str(exc))
     st.stop()
-
-z = np.load(bp_path, allow_pickle=True)
-burn_prob = z["burn_prob"]
-snap_steps = z["snapshot_steps"]
+burn_prob = bp_data["burn_prob"]
+snap_steps = bp_data["snapshot_steps"]
 
 # Hour slider
 hour_steps = sorted(set(int(s) for s in snap_steps))
@@ -129,9 +128,11 @@ st.caption(f"Snapshot step: {int(snap_steps[idx])} ({player.step_to_clock(int(sn
 # Optional overlay of unit targets from unit_actions
 if show_targets:
     run_rel = player.results_rel(cfg, f"{strategy}_{seed}.npz")
-    run_path = ROOT / run_rel
-    if run_path.exists():
-        run = np.load(run_path, allow_pickle=True)
+    try:
+        run = player_data.load_run(str(ROOT), strategy, seed)
+    except (player.MissingFileError, player.InvalidFileError) as exc:
+        st.error(str(exc))
+    else:
         actions = list(run["unit_actions"])
         # Show targets at the selected step
         targets = []
@@ -144,5 +145,3 @@ if show_targets:
                 st.caption(f"Unit {uid}: {action} at {target}")
         else:
             st.caption("No unit actions at this step.")
-    else:
-        _owner_message(run_rel)

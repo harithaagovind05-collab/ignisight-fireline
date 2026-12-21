@@ -181,7 +181,8 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
     # Mock only: each mock strategy is stronger than the one before it.
     # Phase 3 replaces this with the real agent engine.
     capacity = int(cfg["mock"]["capacity_by_strategy"][strategy])
-    cooldown = int(cfg["mock"]["cooldown_by_strategy"][strategy])
+    # Every mock strategy uses the same rest rule from config.yaml -> units.
+    cooldown = int(ucfg["cooldown_steps"])
     base_rate = float(cfg["mock"]["base_spread_rate"])
     fb_half = int(cfg["mock"]["firebreak_half_length"])
     jump_cells = int(cfg["mock"]["fire_jump_cells"])

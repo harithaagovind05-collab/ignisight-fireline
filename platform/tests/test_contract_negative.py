@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -212,6 +213,29 @@ def test_checker_catches_path_cost_speed_violation(tmp_path, mock_project):
     fails = failed(root)
     assert any("risk_7.npz" in name and ("speed" in detail.lower() or "path cost" in detail.lower())
                for name, detail in fails), fails
+
+
+def test_path_cost_rules_match_between_checker_and_fireline(monkeypatch):
+    """Same inputs through both cost rules: 3 straight OK, 2 diagonal OK, 3 diagonal rejected."""
+    import check_contract
+
+    monkeypatch.syspath_prepend(str(ROOT.parent))
+    from fireline.sim.units import _octile
+
+    speed = 3.0
+    cases = [
+        ((0, 3), True, "3 straight"),
+        ((2, 2), True, "2 diagonal"),
+        ((3, 3), False, "3 diagonal"),
+    ]
+    for (dr, dc), expected_ok, label in cases:
+        checker_cost = check_contract.path_cost_cells(dr, dc)
+        fireline_cost = _octile(0, 0, dr, dc)
+        assert checker_cost == pytest.approx(fireline_cost), label
+        assert (checker_cost <= speed + 1e-9) is expected_ok, (
+            f"{label}: checker cost {checker_cost:.3f} with speed {speed}")
+        assert (fireline_cost <= speed + 1e-9) is expected_ok, (
+            f"{label}: fireline cost {fireline_cost:.3f} with speed {speed}")
 
 
 def test_checker_catches_unit_teleport_and_speed_violation(tmp_path, mock_project):

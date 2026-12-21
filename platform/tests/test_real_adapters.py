@@ -303,7 +303,9 @@ def test_profile_switch_loads_right_folder(tmp_path):
     wind_real = player_data.load_wind(platform_str)
     assert wind_real.shape == (int(_config()["time"]["n_steps"]), 2)
     assert float(wind_real[0, 1]) == pytest.approx(90.0)
-    assert player.data_source_notice(platform) is None  # real flag: no MOCK banner
+    notice = player.data_source_notice(platform)
+    assert "PARTIAL REAL DATA: 27 items missing" in (notice or "")  # real flag with gaps
+    assert "MOCK DATA" not in (notice or "")
     text = player_data.load_text(platform_str, "docs/cleaning_log.md")
     assert "synthetic-data log" in text.lower()
 
@@ -335,6 +337,7 @@ def test_real_mode_pages_show_owner_messages_not_mock_numbers(tmp_path, monkeypa
     metric_values = [m.value for m in at.metric]
     assert "0.910" not in metric_values
     assert any("MOCK DATA" in w.value for w in at.warning) is False
+    assert any("PARTIAL REAL DATA" in w.value and "items missing" in w.value for w in at.warning)
 
     # Page 2: refuse to start with the missing run owner message.
     at = _run_page(platform, monkeypatch, "2_Simulation.py")

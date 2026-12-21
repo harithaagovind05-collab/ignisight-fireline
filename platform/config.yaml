@@ -119,5 +119,5 @@ mock:
   elevation_range_m: [350.0, 2450.0]
   wind_speed_noise: 0.10         # relative noise on wind speed
   # Mock only: make each strategy visibly stronger than the one before.
-  capacity_by_strategy: {none: 0, nearest: 2, risk: 3, risk_firebreak: 4}
-  cooldown_by_strategy: {none: 0, nearest: 2, risk: 1, risk_firebreak: 0}
+  capacity_by_strategy: {none: 0, nearest: 2, risk: 3, risk_firebreak: 5}
+  # All strategies use units.cooldown_steps (rest rule).

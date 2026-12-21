@@ -112,6 +112,24 @@ def test_units_respect_speed_limit_from_config(mock_project):
                 f"{strategy}_{seed}: metrics.distance {metrics['distance']} != sum of action distances {total:.1f}")
 
 
+def test_mock_actions_respect_config_cooldown_for_every_strategy(mock_project):
+    cfg = load_config(mock_project)
+    cooldown = int(cfg["units"]["cooldown_steps"])
+    for strategy in STRATEGIES:
+        for seed in cfg["runs"]["seeds"]:
+            run = load_run(mock_project, strategy, seed)
+            last_by_unit = {}
+            for a in run["unit_actions"]:
+                if a["action"] not in ("suppress", "firebreak"):
+                    continue
+                uid, step = int(a["unit_id"]), int(a["step"])
+                if uid in last_by_unit:
+                    assert step - last_by_unit[uid] > cooldown, (
+                        f"{strategy}_{seed}: unit {uid} acted at steps "
+                        f"{last_by_unit[uid]} and {step} with cooldown {cooldown}")
+                last_by_unit[uid] = step
+
+
 def test_move_target_matches_next_position(mock_project):
     cfg = load_config(mock_project)
     speed = float(cfg["units"]["speed_cells_per_step"])

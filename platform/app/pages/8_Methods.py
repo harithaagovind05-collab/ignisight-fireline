@@ -45,7 +45,11 @@ def _owner_message(rel: str) -> None:
 
 
 def _render_doc(rel: str) -> None:
-    text = player_data.load_text(str(ROOT), rel)
+    try:
+        text = player_data.load_text(str(ROOT), rel)
+    except player.InvalidFileError as exc:
+        st.error(str(exc))
+        return
     if not text or not text.strip():
         _owner_message(rel)
     else:
@@ -76,8 +80,16 @@ _render_doc("docs/cleaning_log.md")
 # 3. Model and validation (numbers from model_metrics.json)
 st.header("Model and validation")
 metrics_rel = player.processed_rel(cfg, "model_metrics.json")
-metrics = player_data.load_json(str(ROOT), metrics_rel)
-if not isinstance(metrics, dict):
+metrics_invalid = False
+try:
+    metrics = player_data.load_json(str(ROOT), metrics_rel)
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    metrics = None
+    metrics_invalid = True
+if metrics_invalid:
+    pass
+elif not isinstance(metrics, dict):
     _owner_message(metrics_rel)
 else:
     c1, c2, c3 = st.columns(3)

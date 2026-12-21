@@ -55,7 +55,11 @@ if not lb_path.exists():
     _owner_message(lb_rel)
     st.stop()
 
-lb = player_data.load_csv(str(ROOT), lb_rel)
+try:
+    lb = player_data.load_csv(str(ROOT), lb_rel)
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    st.stop()
 
 # Headline card
 pct = player.headline_percent(lb)
@@ -107,10 +111,13 @@ for strategy in player.STRATEGIES:
     try:
         burned_by_seed = []
         for seed in seeds:
-            run_path = ROOT / player.results_rel(cfg, f"{strategy}_{seed}.npz")
-            if not run_path.exists():
+            try:
+                run = player_data.load_run(str(ROOT), strategy, seed)
+            except player.MissingFileError:
                 continue
-            run = np.load(run_path, allow_pickle=True)
+            except player.InvalidFileError as exc:
+                st.error(str(exc))
+                continue
             fs = run["fire_state"]
             burned_counts = [(fs[t] == 2).sum() for t in range(fs.shape[0])]
             burned_by_seed.append(burned_counts)

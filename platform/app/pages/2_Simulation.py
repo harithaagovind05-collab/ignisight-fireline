@@ -30,6 +30,10 @@ except player.MissingFileError as exc:
     st.error(str(exc))
     st.stop()
 
+_notice = player.data_source_notice(root)
+if _notice:
+    st.warning(_notice)
+
 # --------------------------------------------------------------------------
 # Session state defaults (slider, play/pause, speed and widgets stay in sync)
 # --------------------------------------------------------------------------
@@ -97,6 +101,10 @@ try:
         if strategy not in runs:
             runs[strategy] = player_data.load_run(root_str, strategy, seed)
 except player.MissingFileError as exc:
+    st.title("Simulation player")
+    st.error(str(exc))
+    st.stop()
+except player.InvalidFileError as exc:
     st.title("Simulation player")
     st.error(str(exc))
     st.stop()
@@ -208,11 +216,18 @@ def render_explainability(step: int) -> None:
     with st.expander("Feature importance (same chart as Data and Risk)"):
         st.markdown("See the full model panel on the [Data and Risk page](Data_and_Risk).")
         metrics_rel = player.processed_rel(cfg, "model_metrics.json")
-        metrics = player_data.load_json(root_str, metrics_rel)
-        if metrics is None:
+        try:
+            metrics = player_data.load_json(root_str, metrics_rel)
+        except player.InvalidFileError as exc:
+            st.error(str(exc))
+            metrics = None
+            metrics_invalid = True
+        else:
+            metrics_invalid = False
+        if not metrics_invalid and metrics is None:
             owner = player.owner_for(cfg, metrics_rel)
             st.error(f"file missing: {metrics_rel} (owner: {owner})")
-        else:
+        elif not metrics_invalid:
             fig_fi = player_chart.build_feature_importance_figure(metrics)
             if fig_fi is None:
                 st.caption("No feature importance data in model_metrics.json.")
