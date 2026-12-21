@@ -9,10 +9,99 @@ The simulator owns movement, cooldown and action effects.
 """
 from __future__ import annotations
 
-import numpy as np
+import math
 
-from fireline.sim.state import BURNING
+import numpy as np
+from scipy.ndimage import binary_dilation
+from scipy.optimize import linear_sum_assignment
+
+from agents.layers import load_spread_prior
+from fireline.sim.spread import NEIGHBOUR_OFFSETS, slope_factor, wind_factor
+from fireline.sim.state import BURNING, UNBURNT
 from fireline.sim.strategy import BaseStrategy
+
+#: Axis 0 order of models/spread_prior.npy (see src/ml/spread_prior.py).
+PRIOR_DIRECTION_NAMES = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+#: Compass direction name -> (dr, dc) spread offset in (row, col) space.
+SPREAD_DIRECTION_OFFSETS = {
+    "N": (-1, 0),
+    "NE": (-1, 1),
+    "E": (0, 1),
+    "SE": (1, 1),
+    "S": (1, 0),
+    "SW": (1, -1),
+    "W": (0, -1),
+    "NW": (-1, -1),
+}
+
+
+def downwind_bearing(wind_dir_deg: float) -> float:
+    """Bearing the fire is pushed toward (wind direction is FROM)."""
+    return (float(wind_dir_deg) + 180.0) % 360.0
+
+
+def spread_prior_by_offset(prior_3d) -> dict[tuple[int, int], np.ndarray]:
+    """Map (8, n, n) prior axis 0 to NEIGHBOUR_OFFSETS by direction name."""
+    arr = np.asarray(prior_3d, dtype=float)
+    if arr.ndim != 3 or arr.shape[0] != 8:
+        raise ValueError(f"spread_prior must have shape (8, n, n), got {arr.shape}")
+    index_by_name = {name: i for i, name in enumerate(PRIOR_DIRECTION_NAMES)}
+    offset_to_name = {offset: name for name, offset in SPREAD_DIRECTION_OFFSETS.items()}
+    return {
+        offset: arr[index_by_name[offset_to_name[offset]]]
+        for offset in NEIGHBOUR_OFFSETS
+    }
+
+
+def _front_burning_cells(fire_state) -> list[tuple[int, int]]:
+    """Burning cells (code 1) that touch an unburnt cell; fallback all burning."""
+    burning = fire_state == BURNING
+    if not burning.any():
+        return []
+    unburnt = fire_state == UNBURNT
+    near_unburnt = binary_dilation(unburnt, structure=np.ones((3, 3), dtype=bool))
+    front = burning & near_unburnt
+    if not front.any():
+        front = burning
+    return [(int(r), int(c)) for r, c in np.argwhere(front)]
+
+
+def _fuel_factor(state: dict, cfg: dict, shape) -> np.ndarray:
+    """Normalised fuel spread factor from state vegetation via fuel_table.
+
+    State vegetation can be fuel class 0-4 (int, or integer-valued floats > 1)
+    or vegetation density 0-1 (float). Density is converted to fuel class
+    first; raw density is never used as a fuel class.
+    """
+    veg = np.asarray(state.get("vegetation", np.zeros(shape, dtype=int)))
+    if np.issubdtype(veg.dtype, np.integer):
+        fuel_classes = veg.astype(int)
+    else:
+        vegf = veg.astype(float)
+        integer_values = np.isfinite(vegf).all() and np.allclose(vegf, np.round(vegf))
+        if integer_values and (vegf.size == 0 or float(vegf.max()) > 1.0):
+            fuel_classes = np.rint(vegf).astype(int)
+        else:
+            density = np.clip(vegf, 0.0, 1.0)
+            fuel_classes = np.zeros(density.shape, dtype=int)
+            fuel_classes[(density >= 0.10) & (density < 0.50)] = 4
+            fuel_classes[(density >= 0.50) & (density < 0.70)] = 1
+            fuel_classes[(density >= 0.70) & (density < 0.95)] = 3
+            fuel_classes[density >= 0.95] = 2
+
+    table = cfg.get("fuel_table") or {}
+    if not table:
+        return np.where(fuel_classes != 0, 1.0, 0.0).astype(float)
+    max_cls = max(int(k) for k in table)
+    lookup = np.zeros(max_cls + 1, dtype=float)
+    for cls, row in table.items():
+        lookup[int(cls)] = float(row.get("spread_factor", 0.0))
+    raw = lookup[np.clip(fuel_classes, 0, max_cls)]
+    max_value = float(lookup.max())
+    if max_value <= 0.0:
+        return np.zeros_like(raw)
+    return np.clip(raw / max_value, 0.0, 1.0)
 
 
 class BaselineFirelineStrategy(BaseStrategy):
@@ -81,4 +170,160 @@ class BaselineFirelineStrategy(BaseStrategy):
             action = "suppress" if in_range else "hold"
             orders.append({"unit_id": uid, "target": cell, "action": action})
 
+        return {"orders": orders}
+
+
+class PriorityFirelineStrategy(BaseStrategy):
+    """Risk-priority dispatch for the FIRELINE simulator.
+
+    Fire-front cells (code 1) are scored by:
+
+        risk_map[cell] * spread_threat[cell] / max(travel_time, 1)
+
+    with ``travel_time = ceil(distance / unit speed)``. Ready units are
+    assigned to cells with scipy ``linear_sum_assignment``, so targets are
+    unique and no unit ever targets code 3. No firebreak or replanning yet.
+    """
+
+    name = "priority"
+
+    def __init__(self, cfg: dict):
+        self.cfg = cfg
+        actions = cfg.get("actions") or {}
+        agents = cfg.get("agents") or {}
+        suppress_radius = actions.get(
+            "suppress_radius", agents.get("suppress_radius", 1.5)
+        )
+        self.suppress_radius = float(suppress_radius)
+        # Load the 8-direction prior once; state may supply a 3D or 2D prior.
+        self.prior_3d = load_spread_prior()
+        self.prior_by_offset = spread_prior_by_offset(self.prior_3d)
+
+    def reset(self) -> None:
+        pass
+
+    def spread_threat(self, state: dict) -> np.ndarray:
+        """Per-cell threat from real layers, fuel_table, wind/slope and prior."""
+        fire_state = state["fire_state"]
+        n0, n1 = fire_state.shape
+        shape = (n0, n1)
+
+        # Local copies let sim helpers read defaults without editing state/cfg.
+        calc_state = dict(state)
+        calc_state.setdefault("elevation", np.zeros(shape, dtype=float))
+        calc_cfg = dict(self.cfg)
+        calc_cfg.setdefault("spread", {})
+
+        fuel = _fuel_factor(state, self.cfg, shape)
+        moisture = np.asarray(
+            state.get("moisture", np.zeros(shape, dtype=float)), dtype=float
+        )
+        weather = state.get("weather") or {}
+        weather_cfg = self.cfg.get("weather") or {}
+        wind_speed = float(
+            weather.get("wind_speed", weather_cfg.get("wind_speed_base", 0.0))
+        )
+        wind_dir = float(
+            weather.get("wind_dir_deg", weather_cfg.get("wind_dir_base_deg", 0.0))
+        )
+        moisture_scale = float(weather.get("moisture_scale", 1.0))
+        dry = 1.0 - np.clip(moisture * moisture_scale, 0.0, 1.0)
+
+        # Use the simulator's own slope_factor and wind_factor formulas.
+        slope_stack = np.stack(
+            [slope_factor(calc_state, calc_cfg, dr, dc) for dr, dc in NEIGHBOUR_OFFSETS]
+        )
+        slope_max = slope_stack.max(axis=0)
+        max_slope_factor = float(
+            (calc_cfg.get("spread") or {}).get("max_slope_factor", 4.0)
+        )
+        slope_norm = np.clip(slope_max / max(max_slope_factor, 1e-9), 0.0, 1.0)
+
+        wind_by_offset = {
+            offset: wind_factor(calc_state, calc_cfg, wind_speed, wind_dir, *offset)
+            for offset in NEIGHBOUR_OFFSETS
+        }
+        wind_max = max(wind_by_offset.values()) if wind_by_offset else 1.0
+
+        state_prior = state.get("spread_prior")
+        plain_prior = None
+        prior_offsets = self.prior_by_offset
+        if state_prior is not None:
+            arr = np.asarray(state_prior)
+            if arr.ndim == 3:
+                prior_offsets = spread_prior_by_offset(arr)
+            elif arr.ndim == 2:
+                plain_prior = np.clip(arr.astype(float), 0.0, 1.0)
+
+        # Directional prior weighted by wind and slope in each spread direction.
+        dir_score = np.zeros(shape, dtype=float)
+        for sdr, sdc in NEIGHBOUR_OFFSETS:
+            # Sim offset for spread in direction (sdr, sdc) is (-sdr, -sdc).
+            wf = wind_factor(calc_state, calc_cfg, wind_speed, wind_dir, -sdr, -sdc)
+            sf = slope_factor(calc_state, calc_cfg, -sdr, -sdc)
+            dir_score += prior_offsets[(sdr, sdc)] * wf * sf
+        dir_score /= float(len(NEIGHBOUR_OFFSETS))
+        dir_max = float(dir_score.max()) if dir_score.size else 0.0
+        prior_dir_norm = dir_score / dir_max if dir_max > 0.0 else np.zeros(shape)
+
+        plain_term = (
+            plain_prior if plain_prior is not None else np.zeros(shape, dtype=float)
+        )
+        threat = (
+            0.35 * fuel
+            + 0.20 * slope_norm
+            + 0.15 * dry
+            + 0.15 * plain_term
+            + 0.15 * np.clip(prior_dir_norm, 0.0, 1.0)
+        )
+        return np.clip(threat * wind_max, 0.0, 1.0)
+
+    def act(self, state: dict, t: int) -> dict:
+        fire_state = state["fire_state"]
+        units = state.get("units", []) or []
+        ready = [
+            unit
+            for unit in units
+            if int(unit.get("cooldown_remaining", 0)) <= 0
+        ]
+
+        target_by_unit: dict[str, tuple[int, int]] = {}
+        cells = _front_burning_cells(fire_state) if ready else []
+        if ready and cells:
+            threat = self.spread_threat(state)
+            risk = np.asarray(
+                state.get("risk_map", np.zeros_like(threat)), dtype=float
+            )
+            scores = np.zeros((len(ready), len(cells)), dtype=float)
+            for i, unit in enumerate(ready):
+                pr, pc = int(unit["pos"][0]), int(unit["pos"][1])
+                speed = float(unit.get("speed", 1.0))
+                if speed <= 0.0:
+                    speed = 1e-9
+                for j, (row, col) in enumerate(cells):
+                    distance = math.hypot(row - pr, col - pc)
+                    travel_time = math.ceil(distance / speed)
+                    denom = max(float(travel_time), 1.0)
+                    scores[i, j] = (
+                        float(risk[row, col]) * float(threat[row, col]) / denom
+                    )
+            rows, cols = linear_sum_assignment(-scores)
+            for i, j in zip(rows, cols):
+                target_by_unit[ready[int(i)]["id"]] = cells[int(j)]
+
+        orders = []
+        for unit in units:
+            uid = unit["id"]
+            if int(unit.get("cooldown_remaining", 0)) > 0:
+                orders.append({"unit_id": uid, "target": None, "action": "hold"})
+                continue
+            cell = target_by_unit.get(uid)
+            if cell is None:
+                orders.append({"unit_id": uid, "target": None, "action": "hold"})
+                continue
+            pos = (int(unit["pos"][0]), int(unit["pos"][1]))
+            row, col = cell
+            in_range = max(abs(pos[0] - row), abs(pos[1] - col)) <= self.suppress_radius
+            action = "suppress" if in_range else "hold"
+            orders.append({"unit_id": uid, "target": cell, "action": action})
         return {"orders": orders}

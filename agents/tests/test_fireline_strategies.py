@@ -3,7 +3,12 @@ import copy
 import numpy as np
 
 from agents.config import PROJECT_ROOT
-from agents.fireline_strategies import BaselineFirelineStrategy
+from agents.fireline_strategies import (
+    BaselineFirelineStrategy,
+    PriorityFirelineStrategy,
+    downwind_bearing,
+    spread_prior_by_offset,
+)
 
 VALID_ACTIONS = ("suppress", "firebreak", "hold")
 
@@ -137,6 +142,165 @@ def test_input_state_is_not_changed():
     before = copy.deepcopy(state)
     BaselineFirelineStrategy(cfg).act(state, 0)
     _assert_same(before, state)
+
+
+def _sim_cfg():
+    from fireline.sim.config import load_config as load_sim_config
+
+    return load_sim_config(PROJECT_ROOT / "fireline" / "config.yaml")
+
+
+def _priority_state(burning=(), units=None, vegetation=None, prior=None):
+    state = _state(burning, units)
+    state["elevation"] = np.zeros((64, 64), dtype=np.float32)
+    state["slope"] = np.zeros((64, 64), dtype=np.float32)
+    state["moisture"] = np.full((64, 64), 0.35, dtype=np.float32)
+    state["risk_map"] = np.full((64, 64), 0.5, dtype=np.float32)
+    state["vegetation"] = (
+        np.ones((64, 64), dtype=np.int32) if vegetation is None else vegetation
+    )
+    state["spread_prior"] = (
+        np.full((64, 64), 0.1, dtype=np.float32) if prior is None else prior
+    )
+    return state
+
+
+def _check_priority_orders(orders, state):
+    ids = {u["id"] for u in state["units"]}
+    targets = []
+    assert orders
+    for order in orders:
+        assert order["unit_id"] in ids
+        assert order["action"] in VALID_ACTIONS
+        target = order["target"]
+        if target is None:
+            assert order["action"] == "hold"
+            continue
+        assert isinstance(target, tuple) and len(target) == 2
+        row, col = target
+        assert 0 <= row < 64 and 0 <= col < 64
+        assert state["fire_state"][row, col] == 1
+        assert state["fire_state"][row, col] != 3
+        targets.append(target)
+    assert len(targets) == len(set(targets))
+
+
+def test_spread_prior_maps_axis0_to_offsets_by_direction_name():
+    prior = np.stack(
+        [np.full((64, 64), i + 1, dtype=float) for i in range(8)]
+    )
+    mapped = spread_prior_by_offset(prior)
+    expected = {
+        (-1, 0): 1,   # N
+        (-1, 1): 2,   # NE
+        (0, 1): 3,    # E
+        (1, 1): 4,    # SE
+        (1, 0): 5,    # S
+        (1, -1): 6,   # SW
+        (0, -1): 7,   # W
+        (-1, -1): 8,  # NW
+    }
+    assert set(mapped) == set(expected)
+    for offset, value in expected.items():
+        assert mapped[offset][5, 5] == value
+
+
+def test_downwind_bearing_wraps_from_wind_direction():
+    assert downwind_bearing(90.0) == 270.0   # from east -> blows west
+    assert downwind_bearing(270.0) == 90.0   # from west -> blows east
+    assert downwind_bearing(0.0) == 180.0    # from north -> blows south
+    assert downwind_bearing(180.0) == 0.0
+    assert downwind_bearing(350.0) == 170.0
+
+
+def test_priority_orders_valid_and_no_duplicate_targets():
+    cfg = _sim_cfg()
+    state = _priority_state(
+        burning=[(20, 20, 1), (20, 21, 1), (20, 22, 1), (30, 30, 3)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u3", "pos": (46, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u4", "pos": (46, 46), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    _check_priority_orders(orders, state)
+    assert sum(1 for o in orders if o["target"] is not None) == 3
+
+
+def test_priority_same_input_gives_same_output():
+    cfg = _sim_cfg()
+    state = _priority_state(burning=[(20, 20, 1), (20, 21, 1), (30, 30, 1)])
+    strategy = PriorityFirelineStrategy(cfg)
+    first = strategy.act(state, 0)
+    second = PriorityFirelineStrategy(cfg).act(copy.deepcopy(state), 0)
+    assert first == second
+
+
+def test_priority_input_state_is_not_changed():
+    cfg = _sim_cfg()
+    state = _priority_state(
+        burning=[(20, 20, 1), (21, 20, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (20, 19), "speed": 3.0, "cooldown_remaining": 1},
+        ],
+    )
+    before = copy.deepcopy(state)
+    PriorityFirelineStrategy(cfg).act(state, 0)
+    _assert_same(before, state)
+
+
+def test_priority_two_units_never_same_target():
+    cfg = _sim_cfg()
+    state = _priority_state(
+        burning=[(20, 20, 1), (30, 30, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u3", "pos": (46, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u4", "pos": (46, 46), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    _check_priority_orders(orders, state)
+    assert sum(1 for o in orders if o["target"] is not None) == 2
+
+
+def test_priority_prefers_higher_risk_cell():
+    cfg = _sim_cfg()
+    state = _priority_state(
+        burning=[(30, 28, 1), (32, 30, 1)],
+        units=[{"id": "u1", "pos": (30, 30), "speed": 3.0, "cooldown_remaining": 0}],
+        prior=np.full((8, 64, 64), 0.1, dtype=np.float32),
+    )
+    state["risk_map"][:] = 0.1
+    state["risk_map"][30, 28] = 0.9
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    assert orders[0]["target"] == (30, 28)
+
+
+def test_priority_handles_2d_and_3d_prior_and_both_vegetation_forms():
+    cfg = _sim_cfg()
+    strategy = PriorityFirelineStrategy(cfg)
+    priors = [
+        np.full((64, 64), 0.1, dtype=np.float32),
+        np.full((8, 64, 64), 0.1, dtype=np.float32),
+    ]
+    vegetation_arrays = [
+        np.ones((64, 64), dtype=np.int32),   # fuel class 1
+        np.full((64, 64), 0.6, dtype=np.float32),  # density -> fuel class 1
+    ]
+    for prior in priors:
+        for vegetation in vegetation_arrays:
+            state = _priority_state(
+                burning=[(20, 20, 1), (20, 21, 1)],
+                vegetation=vegetation,
+                prior=prior,
+            )
+            orders = strategy.act(state, 0)["orders"]
+            _check_priority_orders(orders, state)
 
 
 def test_runs_20_steps_in_fireline_simulate():
