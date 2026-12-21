@@ -55,3 +55,16 @@ The risk map is a calibrated probability *on the training distribution*. The pre
 - If the base-rate check **warns** (ratio above 2 or below 0.5), do **not** use the raw probability as an expected fire frequency or expected burned area. Use the map as a **rank** instead: pick the top-k share of cells, or normalise to quantiles, so the optimiser only relies on the relative ordering of cells.
 - In both cases the relative ordering is the part that transfers best to the simulator. The raw probability is only as good as the base rate and the calibration data; re-check the base rate when real historical fire data arrives.
 
+<!-- public_outputs:start -->
+## Public outputs (Nilgiris test area)
+
+- Risk source used: `heuristic` (config `risk.source: heuristic`)
+- Label: **not trained, no fire labels for this area**
+- Heuristic formula: `normalised(vegetation x (1 - moisture) x (1 + slope_factor))` with `slope_factor = slope_weight * slope_deg / slope_reference_deg` (config `risk.heuristic`: slope_weight=1.0, slope_reference_deg=30.0). It is a documented physics-style prior, **not trained, no fire labels for this area**.
+- Cells with `vegetation == 0` are non-burnable: risk = 0 and no spread prior points into them.
+- `model` option: the calibrated `random_forest` model (trained on synthetic data) expects 21 features. All 21 can be built from the public layers, scenario weather and scenario timestamps (temperature, humidity, wind speed and wind direction are one value per step for the whole grid; `dryness_index` is normalised over the full weather series; `elev_band` uses bins relative to the public elevation range). No fire labels exist for this area, so the model output is a synthetic-trained reference only (trained on synthetic data; no fire labels for this area).
+- Output files per scenario: `data/processed/public/outputs/<scenario>/risk_map_<source>.npy`, `vulnerability_map_<source>.npy`, `spread_prior_example_step.npy`, plus `outputs_meta.json`. The source-stamped file names record which source was used.
+<!-- public_outputs:end -->
+
+
+

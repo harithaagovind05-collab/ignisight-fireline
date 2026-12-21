@@ -180,6 +180,19 @@ def make_state(cfg: dict, seed: int | None = None) -> dict:
         if key in ("risk_map", "moisture", "vulnerability_map", "spread_prior"):
             state[key] = np.clip(state[key], 0.0, 1.0).astype(np.float32)
 
+    # Real data from the summit-expedition repo (when enabled in config).
+    from .realdata import load_repo_layers
+
+    real = load_repo_layers(cfg)
+    if real is not None:
+        for key, arr in real.items():
+            state[key] = arr.astype(state[key].dtype)
+
+    # Scenario moisture override replaces the moisture field.
+    override = cfg.get("_moisture_override")
+    if override is not None:
+        state["moisture"] = np.full((n, n), float(override), dtype=np.float32)
+
     return state
 
 
