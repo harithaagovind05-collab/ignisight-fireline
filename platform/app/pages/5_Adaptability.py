@@ -48,9 +48,6 @@ with st.sidebar:
     strategy_a = st.selectbox("Left strategy", player.STRATEGIES, index=1)
     strategy_b = st.selectbox("Right strategy", player.STRATEGIES, index=3)
 
-# Load leaderboard for headline
-lb = player_data.load_csv(str(ROOT), "results/leaderboard.csv")
-
 # Load burn_prob data if available
 bp_paths = {}
 for s in [strategy_a, strategy_b]:

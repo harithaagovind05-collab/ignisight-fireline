@@ -247,3 +247,40 @@ def test_shift_window_metrics_before_and_after():
     assert metrics["active_before"] == pytest.approx(1.0)
     assert metrics["active_after"] == pytest.approx(1.0 / 3.0)
     assert player.shift_window_metrics([], shift, n_steps) is None
+
+
+def test_last_unit_action_and_explanation_sentences():
+    actions = [
+        {"unit_id": 2, "step": 5, "action": "move", "target": [10, 12],
+         "risk_score": 0.806, "wind_alignment": 0.94, "distance": 300.0},
+        {"unit_id": 2, "step": 6, "action": "suppress", "target": [11, 13],
+         "risk_score": 0.5, "wind_alignment": 0.0, "distance": 0.0},
+        {"unit_id": 2, "step": 7, "action": "firebreak", "target": [12, 14],
+         "risk_score": 0.4, "wind_alignment": -0.5, "distance": 0.0},
+    ]
+    move = player.last_unit_action(actions, 2, 5)
+    assert move is actions[0]
+    assert player.last_unit_action(actions, 1, 5) is None
+    assert player.last_unit_action(actions, 2, 9) is None
+
+    assert player.explanation_sentence(move, 100.0, unit_id=2, step=5) == (
+        "Unit 2 went to (10,12): risk 0.81, wind alignment 0.9, 3 cells away."
+    )
+    suppress = player.explanation_sentence(actions[1], 100.0, unit_id=2, step=6)
+    assert suppress.startswith("Unit 2 went to (11,13) and suppressed:")
+    assert "0 cells away." in suppress
+    firebreak = player.explanation_sentence(actions[2], 100.0, unit_id=2, step=7)
+    assert firebreak.startswith("Unit 2 went to (12,14) and built a firebreak:")
+    assert "0 cells away." in firebreak
+
+
+def test_explanation_sentence_no_action_and_missing_field():
+    assert player.explanation_sentence(None, 100.0, unit_id=2, step=9) == (
+        "No action for unit 2 at step 9."
+    )
+    incomplete = {"unit_id": 2, "step": 5, "action": "move", "target": [10, 12],
+                  "risk_score": 0.8, "distance": 300.0}
+    sentence = player.explanation_sentence(incomplete, 100.0)
+    assert "incomplete" in sentence and "missing wind_alignment" in sentence
+    bad_target = dict(incomplete, wind_alignment=0.1, target=[10])
+    assert "invalid target" in player.explanation_sentence(bad_target, 100.0)

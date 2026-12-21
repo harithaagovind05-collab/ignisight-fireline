@@ -51,6 +51,7 @@ state.setdefault("sim_show_wind", True)
 state.setdefault("sim_show_paths", True)
 state.setdefault("sim_show_firebreaks", True)
 state.setdefault("sim_replan_jump", None)
+state.setdefault("sim_explain_unit", 0)
 
 # --------------------------------------------------------------------------
 # Sidebar: strategy, seed, layers, play speed
@@ -167,6 +168,61 @@ def render_grid(strategy: str, run: dict, chart_key: str) -> None:
         st.caption("Cooling down: " + ", ".join(f"unit {k}" for k in cooling))
 
 
+def render_explainability(step: int) -> None:
+    """Panel: selected unit's last decision at the current step, plus feature importance."""
+    st.header("Explainability")
+    if len(selected) > 1:
+        if st.session_state.get("sim_explain_strategy") not in selected:
+            st.session_state["sim_explain_strategy"] = selected[0]
+        explain_strategy = st.selectbox("Strategy to explain", selected, key="sim_explain_strategy")
+    else:
+        explain_strategy = selected[0]
+    n_units = int(cfg["units"]["n_units"])
+    if st.session_state.get("sim_explain_unit") not in list(range(n_units)):
+        st.session_state["sim_explain_unit"] = 0
+    unit_id = st.selectbox("Unit", list(range(n_units)), key="sim_explain_unit")
+    run = runs[explain_strategy]
+    action = player.last_unit_action(run["unit_actions"], unit_id, step)
+    sentence = player.explanation_sentence(action, cell_size_m, unit_id=unit_id, step=step)
+    st.markdown(f"**Last decision at step {step}, strategy `{explain_strategy}`**")
+    st.markdown(sentence)
+    if action is not None and all(
+        key in action and action.get(key) is not None for key in player.EXPLANATION_FIELDS
+    ):
+        try:
+            tr, tc = action["target"]
+            target_txt = f"({int(tr)},{int(tc)})"
+        except (TypeError, ValueError):
+            target_txt = "n/a"
+        details = (
+            f"action: **{action['action']}** | target: **{target_txt}** | "
+            f"risk_score: **{float(action['risk_score']):.2f}** | "
+            f"wind_alignment: **{float(action['wind_alignment']):.1f}** | "
+            f"distance: **{float(action['distance']):.0f} m**"
+        )
+        st.markdown(details)
+    elif action is not None:
+        missing = [key for key in player.EXPLANATION_FIELDS if key not in action or action.get(key) is None]
+        st.markdown("Missing fields: " + ", ".join(missing))
+
+    with st.expander("Feature importance (same chart as Data and Risk)"):
+        st.markdown("See the full model panel on the [Data and Risk page](Data_and_Risk).")
+        metrics_rel = player.processed_rel(cfg, "model_metrics.json")
+        metrics = player_data.load_json(root_str, metrics_rel)
+        if metrics is None:
+            owner = player.owner_for(cfg, metrics_rel)
+            st.error(f"file missing: {metrics_rel} (owner: {owner})")
+        else:
+            fig_fi = player_chart.build_feature_importance_figure(metrics)
+            if fig_fi is None:
+                st.caption("No feature importance data in model_metrics.json.")
+            else:
+                st.plotly_chart(
+                    fig_fi, use_container_width=True,
+                    config={"displayModeBar": False}, key="sim_feature_importance",
+                )
+
+
 st.title("Simulation player")
 
 delay_ms = player.play_delay_ms(cfg, str(state["sim_speed"]))
@@ -240,6 +296,8 @@ def player_body() -> None:
             render_grid(selected[0], runs[selected[0]], "sim_grid_left")
         with right:
             render_grid(selected[1], runs[selected[1]], "sim_grid_right")
+
+    render_explainability(step)
 
 
 player_body()

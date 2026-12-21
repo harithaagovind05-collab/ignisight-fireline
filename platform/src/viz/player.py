@@ -338,3 +338,63 @@ def shift_window_metrics(fire_states: list, shift_step: int, n_steps: int) -> di
         "active_before": float(mean_active[: before_end + 1].mean()),
         "active_after": float(mean_active[after_start: last + 1].mean()),
     }
+
+
+# --------------------------------------------------------------------------
+# Unit decision explainability
+# --------------------------------------------------------------------------
+EXPLANATION_FIELDS = ("action", "target", "risk_score", "wind_alignment", "distance")
+
+
+def last_unit_action(actions: list, unit_id: int, step: int) -> dict | None:
+    """Last action for one unit at one step, or None when the step has none."""
+    found = None
+    for action in actions or []:
+        if not isinstance(action, dict):
+            continue
+        try:
+            if int(action.get("unit_id")) == int(unit_id) and int(action.get("step")) == int(step):
+                found = action
+        except (TypeError, ValueError):
+            continue
+    return found
+
+
+def explanation_sentence(action: dict | None, cell_size_m: float, unit_id=None, step=None) -> str:
+    """Plain sentence for one unit decision. Never raises on missing fields."""
+    if action is None:
+        uid = "?" if unit_id is None else int(unit_id)
+        when = f" at step {int(step)}" if step is not None else " at this step"
+        return f"No action for unit {uid}{when}."
+
+    uid = action.get("unit_id", unit_id)
+    if uid is None:
+        uid = "?"
+    missing = [key for key in EXPLANATION_FIELDS if key not in action or action.get(key) is None]
+    if missing:
+        return f"Action data for unit {uid} is incomplete: missing {', '.join(missing)}."
+
+    try:
+        target = action["target"]
+        row, col = int(target[0]), int(target[1])
+    except (TypeError, ValueError, IndexError, KeyError):
+        return f"Action data for unit {uid} is incomplete: invalid target."
+
+    try:
+        risk = float(action["risk_score"])
+        alignment = float(action["wind_alignment"])
+        distance_m = float(action["distance"])
+        cells = int(round(distance_m / float(cell_size_m))) if float(cell_size_m) > 0 else 0
+    except (TypeError, ValueError, ZeroDivisionError):
+        return f"Action data for unit {uid} is incomplete: invalid numbers."
+
+    kind = str(action["action"]).lower()
+    if kind == "suppress":
+        lead = f"Unit {uid} went to ({row},{col}) and suppressed"
+    elif kind == "firebreak":
+        lead = f"Unit {uid} went to ({row},{col}) and built a firebreak"
+    else:
+        lead = f"Unit {uid} went to ({row},{col})"
+    return (
+        f"{lead}: risk {risk:.2f}, wind alignment {alignment:.1f}, {cells} cells away."
+    )

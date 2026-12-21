@@ -29,6 +29,7 @@ PAGES = {
     "4_Leaderboard": ROOT / "app" / "pages" / "4_Leaderboard.py",
     "5_Adaptability": ROOT / "app" / "pages" / "5_Adaptability.py",
     "6_Sensitivity": ROOT / "app" / "pages" / "6_Sensitivity.py",
+    "8_Methods": ROOT / "app" / "pages" / "8_Methods.py",
 }
 
 
@@ -60,6 +61,10 @@ def test_owner_message_shows_path_and_owner():
     assert owner2 == "Agents lead"
     owner3 = player.owner_for(cfg, "config.yaml")
     assert owner3 == "Integration"
+    owner4 = player.owner_for(cfg, "docs/cleaning_log.md")
+    assert owner4 == "ML lead"
+    owner5 = player.owner_for(cfg, "docs/assumptions.md")
+    assert owner5 == "Integration"
 
 
 def test_missing_file_shows_path_and_owner_role(mock_project, monkeypatch, tmp_path):
@@ -218,3 +223,33 @@ def test_cached_loaders_return_new_data_after_file_change(mock_project, tmp_path
     os.utime(run_path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
     run_after = player_data.load_run(str(root), "nearest", 7)
     assert int(run_after["metrics"]["burned_cells"]) == int(new_metrics["burned_cells"])
+
+
+def test_methods_missing_docs_show_path_and_owner(mock_project, monkeypatch):
+    at = _run_page(mock_project, monkeypatch, PAGES["8_Methods"])
+    assert not at.exception, [e.message for e in at.exception]
+    errors = " ".join(e.value for e in at.error)
+    assert "docs/cleaning_log.md" in errors
+    assert "ML lead" in errors
+    assert "docs/assumptions.md" in errors
+    assert "docs/limitations.md" in errors
+    assert "docs/datasets.md" in errors
+    assert "Integration" in errors
+
+
+def test_methods_page_renders_docs_and_model_metrics(mock_project, monkeypatch, tmp_path):
+    root = tmp_path / "methods_docs"
+    shutil.copytree(mock_project, root)
+    (root / "docs").mkdir()
+    for name in ("cleaning_log.md", "assumptions.md", "limitations.md", "datasets.md"):
+        shutil.copy(ROOT / "docs" / name, root / "docs" / name)
+    at = _run_page(root, monkeypatch, PAGES["8_Methods"])
+    assert not at.exception, [e.message for e in at.exception]
+    assert not at.error, [e.value for e in at.error]
+    md = " ".join(m.value for m in at.markdown)
+    assert "Cleaning log" in md
+    assert "Assumptions" in md
+    assert "Limitations" in md
+    assert "Core datasets" in md and "Supplementary datasets" in md
+    assert "Unit model and strategies" in md or any("Unit model and strategies" in h.value for h in at.header)
+    assert "0.910" in [m.value for m in at.metric]

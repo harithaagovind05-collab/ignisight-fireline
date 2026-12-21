@@ -192,6 +192,25 @@ def build_grid_figure(
     return fig
 
 
+def build_feature_importance_figure(metrics: dict | None) -> go.Figure | None:
+    """Feature importance bar chart from model_metrics.json (None if missing)."""
+    fi = (metrics or {}).get("feature_importance") or {}
+    if not isinstance(fi, dict) or not fi:
+        return None
+    features = list(fi.keys())
+    values = [float(fi[key]) for key in features]
+    fig = go.Figure(go.Bar(x=features, y=values, marker_color="#0072B2"))
+    fig.update_layout(
+        height=300,
+        margin=dict(l=10, r=10, t=30, b=10),
+        paper_bgcolor="white",
+        plot_bgcolor="white",
+        xaxis_title="Feature",
+        yaxis_title="Importance",
+    )
+    return fig
+
+
 def build_replan_timeline(events: list, n_steps: int, current_step: int, height_px: int = 70) -> go.Figure:
     """Mini timeline under the slider: replan markers plus the current step line."""
     n_steps = int(n_steps)

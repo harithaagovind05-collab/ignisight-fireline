@@ -1,5 +1,136 @@
-"""Methods page (placeholder, built in Phase 2)."""
+"""Methods page (Phase 4).
+
+Offline summary of pipeline, data cleaning, model validation, simulation
+assumptions, unit model, limitations and datasets. Missing docs show their
+path and owner role instead of a blank section.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
 import streamlit as st
 
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.viz import player, player_chart, player_data  # noqa: E402
+
+ROOT = player.project_root()
+
+PIPELINE_TEXT = """Raw data (core + supplementary)
+        |
+        v
+Cleaning and layers  ->  data/processed/*.npy, model_metrics.json
+        |
+        v
+Risk model  ->  risk_map.npy, feature importance
+        |
+        v
+Simulation engine  ->  wind_schedule.npy, results/{strategy}_{seed}.npz
+        |
+        v
+Agents and strategies  ->  results/leaderboard.csv, results/sensitivity.csv
+        |
+        v
+Dashboard  ->  pages 1-8 (offline Streamlit)
+"""
+
+
+def _owner_message(rel: str) -> None:
+    cfg = player_data.load_config(str(ROOT))
+    owner = player.owner_for(cfg, rel)
+    st.error(f"file missing: {rel} (owner: {owner})")
+
+
+def _render_doc(rel: str) -> None:
+    text = player_data.load_text(str(ROOT), rel)
+    if not text or not text.strip():
+        _owner_message(rel)
+    else:
+        st.markdown(text)
+
+
+st.set_page_config(page_title="Methods", page_icon="📚", layout="wide")
 st.title("Methods")
-st.info("This page is built in Phase 2.")
+
+notice = player.data_source_notice(ROOT)
+if notice:
+    st.warning(notice)
+
+try:
+    cfg = player_data.load_config(str(ROOT))
+except player.MissingFileError as exc:
+    st.error(str(exc))
+    st.stop()
+
+# 1. Pipeline diagram (text, offline)
+st.header("Pipeline")
+st.code(PIPELINE_TEXT, language=None)
+
+# 2. Data and cleaning summary
+st.header("Data and cleaning summary")
+_render_doc("docs/cleaning_log.md")
+
+# 3. Model and validation (numbers from model_metrics.json)
+st.header("Model and validation")
+metrics_rel = player.processed_rel(cfg, "model_metrics.json")
+metrics = player_data.load_json(str(ROOT), metrics_rel)
+if not isinstance(metrics, dict):
+    _owner_message(metrics_rel)
+else:
+    c1, c2, c3 = st.columns(3)
+    for col, label, key in (
+        (c1, "ROC-AUC", "roc_auc"),
+        (c2, "Precision", "precision"),
+        (c3, "Recall", "recall"),
+    ):
+        value = metrics.get(key)
+        try:
+            shown = f"{float(value):.3f}"
+        except (TypeError, ValueError):
+            shown = "n/a"
+        col.metric(label, shown)
+
+    cm = metrics.get("confusion_matrix")
+    st.subheader("Confusion matrix")
+    if isinstance(cm, list) and len(cm) == 2 and all(isinstance(row, list) and len(row) == 2 for row in cm):
+        st.text(str([[str(v) for v in row] for row in cm]))
+    else:
+        st.caption("Confusion matrix not available in model_metrics.json.")
+
+    st.subheader("Feature importance")
+    fig_fi = player_chart.build_feature_importance_figure(metrics)
+    if fig_fi is None:
+        st.caption("No feature importance data in model_metrics.json.")
+    else:
+        st.plotly_chart(fig_fi, use_container_width=True)
+    st.caption("Precision and recall are checked against the confusion matrix by check_contract.py.")
+
+# 4. Simulation rules and assumptions
+st.header("Simulation rules and assumptions")
+_render_doc("docs/assumptions.md")
+
+# 5. Unit model and strategies
+st.header("Unit model and strategies")
+ucfg = cfg.get("units", {})
+st.markdown(f"- Units: **{ucfg.get('n_units')}**")
+st.markdown(f"- Speed: **{ucfg.get('speed_cells_per_step')}** cells per step (Chebyshev distance)")
+st.markdown(f"- Capacity: **{ucfg.get('capacity_cells_per_step')}** burning cells per suppress action")
+st.markdown(f"- Cooldown: **{ucfg.get('cooldown_steps')}** steps between suppress and firebreak actions")
+st.markdown(f"- Start position (row, col): **{ucfg.get('start_position')}**")
+st.markdown("- Strategies: " + ", ".join(f"`{strategy}`" for strategy in player.STRATEGIES))
+st.markdown(
+    "`none` takes no action. `nearest` moves to the nearest burning cell. "
+    "`risk` targets high-risk burning cells. `risk_firebreak` suppresses nearby "
+    "fire or builds a firebreak ahead of the fire."
+)
+
+# 6. Limitations
+st.header("Limitations")
+_render_doc("docs/limitations.md")
+
+# 7. Datasets used (core vs supplementary)
+st.header("Datasets used")
+_render_doc("docs/datasets.md")

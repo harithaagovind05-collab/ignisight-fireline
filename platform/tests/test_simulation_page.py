@@ -134,3 +134,28 @@ def test_missing_config_shows_integration_owner(tmp_path, monkeypatch):
     text = " ".join(e.value for e in at.error)
     assert "config.yaml" in text
     assert "Integration" in text
+
+
+def test_explainability_panel_shows_unit_decision_at_step(mock_project, monkeypatch):
+    at = _app(
+        mock_project, monkeypatch,
+        sim_strategy="risk_firebreak", sim_seed=7, sim_step=0, sim_explain_unit=1,
+    )
+    assert not at.exception, [e.message for e in at.exception]
+    assert not at.error, [e.value for e in at.error]
+    md = " ".join(m.value for m in at.markdown)
+    assert "Last decision at step 0" in md
+    assert "Unit 1 went to" in md
+    assert "risk " in md and "wind alignment" in md and "cells away" in md
+    for field in ("action:", "target:", "risk_score:", "wind_alignment:", "distance:"):
+        assert field in md
+
+
+def test_explainability_panel_no_action_message(mock_project, monkeypatch):
+    at = _app(
+        mock_project, monkeypatch,
+        sim_strategy="none", sim_step=0, sim_explain_unit=0,
+    )
+    assert not at.exception, [e.message for e in at.exception]
+    md = " ".join(m.value for m in at.markdown)
+    assert "No action for unit 0 at step 0." in md

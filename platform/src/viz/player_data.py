@@ -9,6 +9,7 @@ pipeline rerun shows new data without restarting the app.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -47,6 +48,32 @@ def load_csv(root_str: str, rel: str) -> pd.DataFrame:
     if not path.exists():
         return pd.DataFrame()
     return _load_csv_cached(str(path), file_mtime_ns(path))
+
+
+@st.cache_data(show_spinner=False)
+def _load_json_cached(path_str: str, mtime_ns: int):
+    return json.loads(Path(path_str).read_text(encoding="utf-8"))
+
+
+def load_json(root_str: str, rel: str):
+    """Cached JSON loader keyed on the file mtime. Missing file -> None."""
+    path = Path(root_str) / rel
+    if not path.exists():
+        return None
+    return _load_json_cached(str(path), file_mtime_ns(path))
+
+
+@st.cache_data(show_spinner=False)
+def _load_text_cached(path_str: str, mtime_ns: int) -> str:
+    return Path(path_str).read_text(encoding="utf-8")
+
+
+def load_text(root_str: str, rel: str) -> str | None:
+    """Cached text loader keyed on the file mtime. Missing file -> None."""
+    path = Path(root_str) / rel
+    if not path.exists():
+        return None
+    return _load_text_cached(str(path), file_mtime_ns(path))
 
 
 @st.cache_data(show_spinner=False)

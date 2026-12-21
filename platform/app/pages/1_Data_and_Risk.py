@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_data  # noqa: E402
+from src.viz import player, player_chart, player_data  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -126,10 +126,9 @@ if metrics_path.exists():
     fi = metrics.get("feature_importance", {})
     if fi:
         st.subheader("Feature importance")
-        df_fi = pd.DataFrame({"feature": list(fi.keys()), "importance": list(fi.values())})
-        fig = go.Figure(go.Bar(x=df_fi["feature"], y=df_fi["importance"]))
-        fig.update_layout(height=300, margin=dict(l=10, r=10, t=30, b=10))
-        st.plotly_chart(fig, use_container_width=True)
+        fig = player_chart.build_feature_importance_figure(metrics)
+        if fig is not None:
+            st.plotly_chart(fig, use_container_width=True)
 else:
     _owner_message("data/processed/model_metrics.json")
 
