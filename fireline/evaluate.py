@@ -24,6 +24,8 @@ from sim.strategy import NearestBurningStrategy, NoOpStrategy
 
 METRICS = (
     "burned_area_cells",
+    "burned_fraction_grid",
+    "burned_fraction_burnable",
     "containment_step",
     "resources_used_total",
     "distance_travelled_total",
@@ -58,10 +60,20 @@ def run_experiment(strategies: dict, seeds: list[int], cfg: dict,
             strategy = factory() if callable(factory) else factory
             res = simulate(state, strategy, seed=s, cfg=cfg)
             raw_c = res["containment_step"]
+            veg = np.asarray(state["vegetation"])
+            n_grid = int(veg.size)
+            n_burnable = int((veg != 0).sum())
+            burned = int(res["burned_area_cells"])
             per_seed.append(
                 {
                     "seed": s,
-                    "burned_area_cells": int(res["burned_area_cells"]),
+                    "burned_area_cells": burned,
+                    "burned_fraction_grid": (
+                        burned / float(n_grid) if n_grid else 0.0
+                    ),
+                    "burned_fraction_burnable": (
+                        burned / float(n_burnable) if n_burnable else 0.0
+                    ),
                     "containment_step": int(raw_c) if raw_c is not None else None,
                     "containment_step_effective": (
                         int(raw_c) if raw_c is not None else max_steps
@@ -92,7 +104,8 @@ def run_experiment(strategies: dict, seeds: list[int], cfg: dict,
 
 def _print_table(results: dict) -> None:
     header = (
-        f"{'strategy':<18} {'burned_area':>18} {'containment':>18} "
+        f"{'strategy':<18} {'burned_area':>18} {'frac_burnable':>18} "
+        f"{'frac_grid':>18} {'containment':>18} "
         f"{'% not cont.':>11} {'resources':>18} {'distance':>18}"
     )
     print(header)
@@ -100,9 +113,11 @@ def _print_table(results: dict) -> None:
     for name, data in results["strategies"].items():
         s = data["summary"]
         def cell(m: str) -> str:
-            return f"{s[m]['mean']:.2f} +/- {s[m]['std']:.2f}"
+            return f"{s[m]['mean']:.3f} +/- {s[m]['std']:.3f}"
         print(
             f"{name:<18} {cell('burned_area_cells'):>18} "
+            f"{cell('burned_fraction_burnable'):>18} "
+            f"{cell('burned_fraction_grid'):>18} "
             f"{cell('containment_step'):>18} "
             f"{s['pct_not_contained']:>10.1f}% "
             f"{cell('resources_used_total'):>18} "
@@ -116,8 +131,10 @@ def _save(results: dict, out_dir: Path, stem: str = "results") -> None:
         writer = csv.writer(f)
         writer.writerow(
             [
-                "strategy", "seed", "burned_area_cells", "containment_step",
-                "contained", "resources_used_total", "distance_travelled_total",
+                "strategy", "seed", "burned_area_cells",
+                "burned_fraction_grid", "burned_fraction_burnable",
+                "containment_step", "contained", "resources_used_total",
+                "distance_travelled_total",
             ]
         )
         for name, data in results["strategies"].items():
@@ -127,6 +144,8 @@ def _save(results: dict, out_dir: Path, stem: str = "results") -> None:
                         name,
                         row["seed"],
                         row["burned_area_cells"],
+                        row["burned_fraction_grid"],
+                        row["burned_fraction_burnable"],
                         row["containment_step"],
                         row["contained"],
                         row["resources_used_total"],

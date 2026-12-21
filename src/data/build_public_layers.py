@@ -66,6 +66,12 @@ def load_config(config_path: str = "config.yaml") -> dict:
 
 
 def _load_openmeteo_elevation(path: Path, bounds, grid_size: int, n: int) -> np.ndarray:
+    """Load Open-Meteo elevation JSON samples and return a row-0 = north grid.
+
+    The API points and the interpolated grid are ordered south to north, so the
+    result is flipped vertically to match the public-layer convention
+    (row 0 = north, high-latitude row first).
+    """
     data = json.loads(path.read_text())
     lats = np.asarray(data['lats'], dtype=float)
     lons = np.asarray(data['lons'], dtype=float)
@@ -76,11 +82,19 @@ def _load_openmeteo_elevation(path: Path, bounds, grid_size: int, n: int) -> np.
         raise ValueError(
             f"Elevation file has {len(lats)} samples; expected {n}x{n} = {n * n}: {path}"
         )
-    return grid_points_to_grid(lats, lons, values, bounds, grid_size, method='cubic')
+    south_to_north = grid_points_to_grid(
+        lats, lons, values, bounds, grid_size, method='cubic'
+    )
+    # grid_points_to_grid returns row 0 = south; flip so row 0 = north.
+    return np.flipud(south_to_north).astype(np.float32)
 
 
 def _load_elevation(source_dir: Path, bounds, grid_size: int, config: dict):
     """Load elevation (native Copernicus COG window or Open-Meteo fallback) as 64x64.
+
+    Both paths return row 0 = north (high-latitude row first). The Open-Meteo
+    samples are ordered south to north; _load_openmeteo_elevation flips its
+    interpolated grid vertically to match the COG path.
 
     Returns (elevation_array, used_source, used_filename).
     """

@@ -177,12 +177,40 @@ def test_build_public_layers_openmeteo_cubic_spline(tmp_path):
     assert elevation.shape == (64, 64)
     assert np.isfinite(elevation).all()
     assert elevation.min() >= 1000.0 - 1e-3 and elevation.max() <= 1050.0 + 1e-3
-    # Linear north-south ramp: cubic spline should stay monotonic along y
+    # Linear north-south ramp: cubic spline should stay monotonic along y,
+    # with row 0 = north (high latitude, higher elevation) first
     col = elevation[:, 32]
-    assert np.all(np.diff(col) >= -1e-4)
+    assert np.all(np.diff(col) <= 1e-4)
     meta = json.loads((out / 'layers_meta.json').read_text())
     assert meta['elevation_source'] == 'openmeteo'
     assert meta['elevation_file'] == 'elevation_openmeteo_4x4.json'
+
+
+def test_openmeteo_fallback_row0_is_north(tmp_path):
+    """Open-Meteo API points ordered south to north must give row 0 = north."""
+    config_path, out, bounds = _make_inputs(tmp_path, elevation_source='openmeteo')
+    west, south, east, north = bounds
+    payload = json.loads(
+        (tmp_path / 'supp' / 'elevation_openmeteo_4x4.json').read_text()
+    )
+    lats = np.asarray(payload['lats'], dtype=float)
+    # Fixture points run south -> north (ascending latitude, 4 rows of 4)
+    assert lats[0] == pytest.approx(south, abs=1e-6)
+    assert lats[-1] == pytest.approx(north, abs=1e-6)
+    assert np.all(np.diff(lats[0::4]) > 0)
+    # Elevation rises 50 m south -> north (1000 m south, 1050 m north)
+    assert payload['elevation'][0] == pytest.approx(1000.0)
+    assert payload['elevation'][-1] == pytest.approx(1050.0)
+
+    build_public_layers(config_path)
+    elevation = np.load(out / 'elevation.npy')
+    assert elevation.shape == (64, 64)
+    # Row 0 must be the northern (high-latitude) row: higher elevation
+    top_row = float(elevation[0, :].mean())
+    bottom_row = float(elevation[-1, :].mean())
+    assert top_row > bottom_row
+    assert top_row == pytest.approx(1050.0, abs=1.0)
+    assert bottom_row == pytest.approx(1000.0, abs=1.0)
 
 
 def test_build_public_layers_rejects_unknown_elevation_resampling(tmp_path):

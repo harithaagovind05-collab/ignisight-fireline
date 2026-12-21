@@ -708,14 +708,14 @@ def plot_public_outputs(config_path: str = "config.yaml",
     fig, axes = plt.subplots(1, 3, figsize=(18, 6), constrained_layout=True)
 
     ax = axes[0]
-    im = ax.imshow(risk, origin='lower', extent=extent, cmap='YlOrRd', vmin=0, vmax=1)
+    im = ax.imshow(risk, origin='upper', extent=extent, cmap='YlOrRd', vmin=0, vmax=1)
     ax.set_title(f'Risk map ({source})')
     ax.set_xlabel('east (km)')
     ax.set_ylabel('north (km)')
     fig.colorbar(im, ax=ax, shrink=0.85, label='risk (0 to 1)')
 
     ax = axes[1]
-    im = ax.imshow(vuln, origin='lower', extent=extent, cmap='magma', vmin=0, vmax=1)
+    im = ax.imshow(vuln, origin='upper', extent=extent, cmap='magma', vmin=0, vmax=1)
     ax.set_title(f'Vulnerability map ({scenario}, mean wind)')
     ax.set_xlabel('east (km)')
     fig.colorbar(im, ax=ax, shrink=0.85, label='vulnerability (0 to 1)')

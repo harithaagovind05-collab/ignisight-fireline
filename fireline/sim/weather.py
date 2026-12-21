@@ -41,7 +41,11 @@ def weather_at(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
 
             series = weather_series_path(cfg)
             if series is not None:
-                return series_weather_at(t, series)
+                window = None
+                name = w.get("window")
+                if name:
+                    window = (w.get("scenarios_real") or {}).get(name)
+                return series_weather_at(t, series, window=window)
 
     if w.get("wind_shifts_enabled", True):
         for shift in w.get("wind_shifts", []) or []:

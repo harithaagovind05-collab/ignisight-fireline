@@ -136,10 +136,14 @@ with `dist` 1 orthogonal, sqrt(2) diagonal;
 max_slope_factor)`. Uphill > 1, downhill < 1; one (64, 64) array per offset.
 
 **Weather.** `weather_at(t, cfg, rng=None) -> (wind_speed, wind_dir_deg,
-moisture_scale)`. Supports `wind_shifts` (`{t_step, new_dir_deg, optional
-new_speed}`), a daily moisture cycle (driest in the afternoon ~15:00,
-`moisture_daily_amplitude`), and optional seeded gusts (`weather.gust_std`,
-default 0).
+moisture_scale)`. With the real repo weather series it reads the series at
+step `t`. `weather.scenarios_real` holds named windows
+`{start_step, length}` (calm, windy, dry); `weather.window` selects one and
+the series index is `start_step + (t % length)`, clamped inside the series.
+Without a window the whole series wraps. Supports `wind_shifts`
+(`{t_step, new_dir_deg, optional new_speed}`), a daily moisture cycle
+(driest in the afternoon ~15:00, `moisture_daily_amplitude`), and optional
+seeded gusts (`weather.gust_std`, default 0).
 
 ## Config keys
 
@@ -155,7 +159,9 @@ default 0).
   `firebreak_cooldown_extra`.
 - `layers_refresh`: `enabled`, `moisture_change_threshold`,
   `wind_change_threshold_deg`.
-- `weather`: `wind_speed_base`, `wind_dir_base_deg` (FROM direction),
+- `weather`: `scenarios_real` (named `{start_step, length}` windows in the
+  repo weather series), `window` (window name to use, null = full series),
+  `wind_speed_base`, `wind_dir_base_deg` (FROM direction),
   `wind_shifts_enabled` (false disables all shifts), `wind_shifts`,
   `moisture_daily_amplitude`, `gust_std`. The default shift at step 20
   rotates the wind by 90 degrees.
@@ -164,20 +170,26 @@ default 0).
   `layers_dir`, `models_dir`, `weather` (use the real time series),
   `weather_file`. When a scenario overrides wind or moisture, the config
   overrides apply instead of the repo weather/moisture.
-- `scenarios`: name -> overrides for `ignition`, `wind_dir_base_deg`,
-  `wind_speed_base`, `wind_shifts`, `moisture`, `num_units`. Shipped
-  scenarios: `calm`, `windy_shift`, `dry_multi_ignition`.
+- `scenarios`: name -> overrides for `weather_window`, `ignition`,
+  `wind_dir_base_deg`, `wind_speed_base`, `wind_shifts`, `moisture`,
+  `num_units`. Shipped scenarios: `calm`, `windy_shift`,
+  `dry_multi_ignition`; each picks a real weather window, and explicit wind
+  or moisture overrides still replace the real window.
   `sim.config.apply_scenario(cfg, name)` returns a copy of the config with
   the overrides applied (`name=None` returns a plain copy).
 
 ## Scripts
 
-- `python calibrate.py` — 30-seed NoOp `burned_fraction` mean/min/max, mean
-  `containment_step`, plus NearestBurning mean burned cells.
+- `python calibrate.py` — 30-seed NoOp burned fraction over the whole grid
+  AND over burnable cells (mean/min/max), mean `containment_step`, plus
+  NearestBurning mean burned cells and burnable fraction.
 - `python evaluate.py --n 30` — compares NoOp vs NearestBurning on identical
   states and seeds; prints a table and writes `results.csv`, `results.json`.
-  Add `--scenario NAME` for one scenario or `--all-scenarios` to print one
-  table per scenario and write `results_<scenario>.csv` / `.json`.
+  Tables and output files include `burned_fraction_burnable` (fraction of
+  cells with vegetation != 0) and `burned_fraction_grid` (fraction of all
+  grid cells). Add `--scenario NAME` for one scenario or `--all-scenarios`
+  to print one table per scenario and write `results_<scenario>.csv` /
+  `.json`.
 - `sim.montecarlo.burn_probability(state, cfg, n_runs, horizon_steps, seed)`
   — burn probability map from NoOp runs resumed from `state`.
 - `pytest` — run all tests from `fireline/`.
