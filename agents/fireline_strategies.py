@@ -107,10 +107,12 @@ def _fuel_factor(state: dict, cfg: dict, shape) -> np.ndarray:
 class BaselineFirelineStrategy(BaseStrategy):
     """Nearest-burning-cell baseline for the FIRELINE simulator.
 
-    Each ready unit goes to its nearest burning cell (fire_state == 1) that
-    no other unit has claimed this step. Units with cooldown get a hold order
-    with no target. Targets are chosen deterministically: ties break by
-    distance, then row, then col.
+    Each ready unit gets its nearest burning cell (fire_state == 1). Repeats
+    are allowed: multiple units can target the same cell. This is the same
+    target rule as ``NearestBurningStrategy`` (row-major tie-break). Orders
+    always use action ``suppress``: the simulator moves the unit and acts in
+    the same step when it reaches the target. Units with cooldown get a hold
+    order with no target.
     """
 
     name = "baseline"
@@ -129,28 +131,20 @@ class BaselineFirelineStrategy(BaseStrategy):
         pass
 
     @staticmethod
-    def _nearest_burning(fire_state, pos, taken):
-        """Nearest untaken cell with code 1; ties by (distance, row, col)."""
-        rows, cols = np.nonzero(fire_state == BURNING)
-        if rows.size == 0:
+    def _nearest_burning(fire_state, pos):
+        """Nearest cell with code 1; row-major tie-break like the fixture."""
+        burning = np.argwhere(fire_state == BURNING)
+        if burning.size == 0:
             return None
-        keep = np.array(
-            [(int(r), int(c)) not in taken for r, c in zip(rows, cols)],
-            dtype=bool,
-        )
-        if not keep.any():
-            return None
-        rows, cols = rows[keep], cols[keep]
         pr, pc = int(pos[0]), int(pos[1])
-        dist = np.hypot(rows - pr, cols - pc)
-        idx = int(np.lexsort((cols, rows, dist))[0])
-        return (int(rows[idx]), int(cols[idx]))
+        dist2 = (burning[:, 0] - pr) ** 2 + (burning[:, 1] - pc) ** 2
+        idx = int(np.argmin(dist2))
+        return (int(burning[idx, 0]), int(burning[idx, 1]))
 
     def act(self, state: dict, t: int) -> dict:
         fire_state = state["fire_state"]
         units = state.get("units", []) or []
         orders = []
-        taken: set[tuple[int, int]] = set()
 
         for unit in units:
             uid = unit["id"]
@@ -159,16 +153,12 @@ class BaselineFirelineStrategy(BaseStrategy):
                 continue
 
             pos = (int(unit["pos"][0]), int(unit["pos"][1]))
-            cell = self._nearest_burning(fire_state, pos, taken)
+            cell = self._nearest_burning(fire_state, pos)
             if cell is None:
                 orders.append({"unit_id": uid, "target": None, "action": "hold"})
                 continue
 
-            taken.add(cell)
-            row, col = cell
-            in_range = max(abs(pos[0] - row), abs(pos[1] - col)) <= self.suppress_radius
-            action = "suppress" if in_range else "hold"
-            orders.append({"unit_id": uid, "target": cell, "action": action})
+            orders.append({"unit_id": uid, "target": cell, "action": "suppress"})
 
         return {"orders": orders}
 
@@ -245,11 +235,15 @@ class PriorityFirelineStrategy(BaseStrategy):
         self.prior_by_offset = spread_prior_by_offset(self.prior_3d)
         self.targets: dict[str, tuple[str, tuple[int, int]]] = {}
         self.target_changes: dict[str, int] = {}
+        self.forced_changes: dict[str, int] = {}
+        self.voluntary_switches: dict[str, int] = {}
 
     def reset(self) -> None:
         """Clear target memory and per-unit change counts for a new episode."""
         self.targets = {}
         self.target_changes = {}
+        self.forced_changes = {}
+        self.voluntary_switches = {}
 
     def spread_threat(self, state: dict) -> np.ndarray:
         """Per-cell threat from real layers, fuel_table, wind/slope and prior."""
@@ -406,6 +400,8 @@ class PriorityFirelineStrategy(BaseStrategy):
         unit_by_id = {unit["id"]: unit for unit in units}
         for unit in units:
             self.target_changes.setdefault(unit["id"], 0)
+            self.forced_changes.setdefault(unit["id"], 0)
+            self.voluntary_switches.setdefault(unit["id"], 0)
         ready = [
             unit
             for unit in units
@@ -454,6 +450,7 @@ class PriorityFirelineStrategy(BaseStrategy):
         )
         margin = self.replan_margin if self.hysteresis else 1.0
         open_ids: set[str] = set()
+        voluntary_ids: set[str] = set()
         old_scores: dict[str, float] = {}
 
         if self.use_replanning and self.commitment and is_replan and threat is not None:
@@ -498,6 +495,7 @@ class PriorityFirelineStrategy(BaseStrategy):
                     new_score = float(scores[int(i), int(j)])
                     if new_score > old_scores[uid] * margin:
                         new_targets[uid] = ("suppress", cell)
+                        voluntary_ids.add(uid)
                     # else keep the old target already in new_targets
                 else:
                     new_targets[uid] = ("suppress", cell)
@@ -530,6 +528,20 @@ class PriorityFirelineStrategy(BaseStrategy):
                     for i, j in zip(rows, cols):
                         uid = free_units[int(i)]["id"]
                         new_targets[uid] = ("firebreak", chosen[int(j)])
+        else:
+            # Spare units reuse the best-scored burning cell.
+            free_units = [unit for unit in ready if unit["id"] not in new_targets]
+            if free_units and threat is not None and front_cells:
+                for unit in free_units:
+                    best_cell = max(
+                        front_cells,
+                        key=lambda cell: (
+                            suppress_score(unit, cell),
+                            -cell[0],
+                            -cell[1],
+                        ),
+                    )
+                    new_targets[unit["id"]] = ("suppress", best_cell)
 
         new_targets = {
             uid: target for uid, target in new_targets.items() if uid in unit_by_id
@@ -538,9 +550,24 @@ class PriorityFirelineStrategy(BaseStrategy):
             uid = unit["id"]
             old_target = self.targets.get(uid)
             new_target = new_targets.get(uid)
-            if old_target is not None and new_target != old_target:
-                self.target_changes[uid] = self.target_changes.get(uid, 0) + 1
             self.target_changes.setdefault(uid, 0)
+            self.forced_changes.setdefault(uid, 0)
+            self.voluntary_switches.setdefault(uid, 0)
+            if old_target is not None and new_target is not None and new_target != old_target:
+                old_kind, old_cell = old_target
+                old_row, old_col = old_cell
+                old_valid = (
+                    old_kind == "suppress"
+                    and fire_state[old_row, old_col] == BURNING
+                ) or (
+                    old_kind == "firebreak"
+                    and fire_state[old_row, old_col] == UNBURNT
+                )
+                if not old_valid:
+                    self.forced_changes[uid] += 1
+                else:
+                    self.voluntary_switches[uid] += 1
+                self.target_changes[uid] += 1
         self.targets = new_targets
 
         orders = []
@@ -557,9 +584,5 @@ class PriorityFirelineStrategy(BaseStrategy):
             if kind == "firebreak":
                 orders.append({"unit_id": uid, "target": cell, "action": "firebreak"})
                 continue
-            pos = (int(unit["pos"][0]), int(unit["pos"][1]))
-            row, col = cell
-            in_range = max(abs(pos[0] - row), abs(pos[1] - col)) <= self.suppress_radius
-            action = "suppress" if in_range else "hold"
-            orders.append({"unit_id": uid, "target": cell, "action": action})
+            orders.append({"unit_id": uid, "target": cell, "action": "suppress"})
         return {"orders": orders}

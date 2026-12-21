@@ -6,8 +6,10 @@ import pandas as pd
 from agents.config import load_config, resolve_path
 from agents.run_fireline_experiments import (
     build_npz_scenario_cfg,
+    baseline_fixture_mismatches,
     build_scenario_cfg,
     make_strategy,
+    paired_vs_baseline,
     run_all_fireline,
     run_fireline_experiments,
 )
@@ -86,20 +88,50 @@ def test_run_fireline_experiments_and_run_all_fireline_return_dataframe():
     runs, summary = run_fireline_experiments(seeds=[0], scenarios=["calm"])
     assert isinstance(runs, pd.DataFrame)
     assert isinstance(summary, pd.DataFrame)
-    assert len(runs) == 6
+    assert len(runs) == 7
     assert set(runs["variant"]) == {
         "baseline",
         "+priority",
         "+firebreaks",
-        "+replanning",
+        "+priority+replanning",
+        "+all",
         "sim_fixture",
         "noop",
     }
-    assert {"scenario", "seed", "burned_area_cells", "containment_step"} <= set(
-        runs.columns
+    assert {
+        "scenario",
+        "seed",
+        "burned_area_cells",
+        "containment_step",
+        "stopped_small",
+        "forced_changes",
+        "voluntary_switches",
+    } <= set(runs.columns)
+    assert "target_changes" not in runs.columns
+    assert {"median", "stopped_small_pct", "ended_naturally_or_contained"} <= set(
+        summary.columns
     )
-    assert summary["pct_contained"].notna().all()
+    assert summary["ended_naturally_or_contained"].notna().all()
+    assert summary["stopped_small_pct"].notna().all()
+    burned = summary[summary["metric"] == "burned_area_cells"]
+    assert burned["median"].notna().all()
+
+    paired = paired_vs_baseline(runs)
+    assert {
+        "scenario",
+        "variant",
+        "metric",
+        "n",
+        "mean_diff_vs_baseline",
+        "ci95_low",
+        "ci95_high",
+    } <= set(paired.columns)
+    assert "baseline" not in set(paired["variant"])
+    assert len(paired) == 1 * (7 - 1) * 6
+    burned_paired = paired[paired["metric"] == "burned_area_cells"]
+    assert burned_paired["n"].eq(1).all()
+    assert baseline_fixture_mismatches(runs).empty
 
     df = run_all_fireline(seeds=[0], scenarios=["calm"], save=False)
     assert isinstance(df, pd.DataFrame)
-    assert len(df) == 6
+    assert len(df) == 7

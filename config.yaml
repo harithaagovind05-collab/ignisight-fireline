@@ -246,6 +246,7 @@ agents:
   seed_start: 0
   max_steps: 60
   confidence_level: 0.95
+  stopped_small_frac: 0.05  # stopped_small: burned area < frac * grid cells
 
   # Stub simulator tunables (used only when use_stub is true)
   stub:

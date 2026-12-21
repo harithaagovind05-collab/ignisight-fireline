@@ -4,14 +4,16 @@ Usage:
     python -m agents.run_fireline_experiments --seeds 5
 
 Variants (same seeds for every variant):
-    baseline, +priority, +firebreaks, +replanning, sim_fixture, noop
+    baseline, +priority, +firebreaks, +priority+replanning, +all,
+    sim_fixture, noop
 
 Scenarios:
     data/processed/public/scenarios/*.npz  (calm_baseline, wind_shift, windy_dry)
     fireline/config.yaml presets           (calm, windy_shift, dry_multi_ignition)
 
 Outputs in config agents.results_dir:
-    fireline_runs.csv, fireline_summary.csv, ablation_fireline.png
+    fireline_runs.csv, fireline_summary.csv, fireline_paired.csv,
+    ablation_fireline.png
 """
 from __future__ import annotations
 
@@ -51,7 +53,8 @@ VARIANTS = (
     "baseline",
     "+priority",
     "+firebreaks",
-    "+replanning",
+    "+priority+replanning",
+    "+all",
     "sim_fixture",
     "noop",
 )
@@ -60,7 +63,8 @@ VARIANTS = (
 PRIORITY_TOGGLES = {
     "+priority": (False, False),
     "+firebreaks": (True, False),
-    "+replanning": (True, True),
+    "+priority+replanning": (False, True),
+    "+all": (True, True),
 }
 
 METRICS = (
@@ -68,7 +72,8 @@ METRICS = (
     "containment_step",
     "resources_used_total",
     "distance_travelled_total",
-    "target_changes",
+    "forced_changes",
+    "voluntary_switches",
 )
 
 
@@ -187,6 +192,9 @@ def run_fireline_experiments(
         seeds = list(range(start, start + int(root_agents.get("seed_count", 30))))
     else:
         seeds = [int(s) for s in seeds]
+    grid_size = int(base_cfg.get("grid_size", 64))
+    stopped_small_frac = float(root_agents.get("stopped_small_frac", 0.05))
+    stopped_small_threshold = stopped_small_frac * grid_size * grid_size
 
     scenario_cfgs = {
         name: build_scenario_cfg(
@@ -210,10 +218,12 @@ def run_fireline_experiments(
                 state = make_state(run_cfg, seed=seed)
                 res = simulate(state, strategy, seed=seed, cfg=run_cfg)
                 raw_c = res["containment_step"]
-                target_changes = (
-                    int(sum(getattr(strategy, "target_changes", {}).values()))
-                    if variant == "+replanning"
-                    else 0
+                burned_area = int(res["burned_area_cells"])
+                forced_changes = int(
+                    sum(getattr(strategy, "forced_changes", {}).values())
+                )
+                voluntary_switches = int(
+                    sum(getattr(strategy, "voluntary_switches", {}).values())
                 )
                 rows.append(
                     {
@@ -223,42 +233,67 @@ def run_fireline_experiments(
                         ),
                         "variant": variant,
                         "seed": seed,
-                        "burned_area_cells": int(res["burned_area_cells"]),
+                        "burned_area_cells": burned_area,
                         "containment_step": None if raw_c is None else int(raw_c),
                         "contained": raw_c is not None,
+                        "stopped_small": burned_area < stopped_small_threshold,
                         "resources_used_total": int(res["resources_used_total"]),
                         "distance_travelled_total": float(
                             res["distance_travelled_total"]
                         ),
-                        "target_changes": target_changes,
+                        "forced_changes": forced_changes,
+                        "voluntary_switches": voluntary_switches,
                         "runtime_seconds": float(res.get("runtime_seconds", 0.0)),
                     }
                 )
 
     runs = pd.DataFrame(rows)
     confidence = float(root_agents.get("confidence_level", 0.95))
-    summary = summarize_fireline(runs, confidence=confidence)
+    summary = summarize_fireline(
+        runs,
+        confidence=confidence,
+        grid_size=grid_size,
+        stopped_small_frac=stopped_small_frac,
+    )
     return runs, summary
 
 
-def summarize_fireline(runs: pd.DataFrame, confidence: float = 0.95) -> pd.DataFrame:
-    """Mean, 95% CI and % contained per scenario, variant and metric."""
+def summarize_fireline(
+    runs: pd.DataFrame,
+    confidence: float = 0.95,
+    grid_size: int = 64,
+    stopped_small_frac: float = 0.05,
+) -> pd.DataFrame:
+    """Mean, median, 95% CI and stop rates per scenario, variant and metric."""
     rows = []
+    threshold = stopped_small_frac * grid_size * grid_size
     for (scenario, variant), group in runs.groupby(
         ["scenario", "variant"], sort=False
     ):
         n_runs = len(group)
-        pct_contained = (
+        ended_pct = (
             100.0 * float(group["contained"].astype(bool).mean()) if n_runs else 0.0
         )
+        if "stopped_small" in group:
+            small_pct = (
+                100.0 * float(group["stopped_small"].astype(bool).mean())
+                if n_runs
+                else 0.0
+            )
+        else:
+            burned = pd.to_numeric(group["burned_area_cells"], errors="coerce")
+            small_pct = (
+                100.0 * float((burned < threshold).mean()) if n_runs else 0.0
+            )
         for metric in METRICS:
             vals = pd.to_numeric(group[metric], errors="coerce").dropna()
             values = vals.to_numpy(dtype=float)
             n = len(values)
             if n == 0:
-                mean = ci_low = ci_high = float("nan")
+                mean = median = ci_low = ci_high = float("nan")
             else:
                 mean = float(values.mean())
+                median = float(np.median(values))
                 if n > 1:
                     sd = float(values.std(ddof=1))
                     half = float(
@@ -278,12 +313,86 @@ def summarize_fireline(runs: pd.DataFrame, confidence: float = 0.95) -> pd.DataF
                     "n": int(n),
                     "n_runs": int(n_runs),
                     "mean": mean,
+                    "median": median,
                     "ci95_low": ci_low,
                     "ci95_high": ci_high,
-                    "pct_contained": pct_contained,
+                    "ended_naturally_or_contained": ended_pct,
+                    "stopped_small_pct": small_pct,
                 }
             )
     return pd.DataFrame(rows)
+
+
+def paired_vs_baseline(
+    runs: pd.DataFrame, confidence: float = 0.95
+) -> pd.DataFrame:
+    """Paired mean difference (variant - baseline) and 95% CI per scenario.
+
+    Pairs use the same scenario and seed for variant and baseline.
+    """
+    rows = []
+    for scenario, group in runs.groupby("scenario", sort=False):
+        base = group[group["variant"] == "baseline"].set_index("seed")
+        for variant in VARIANTS:
+            if variant == "baseline":
+                continue
+            sub = group[group["variant"] == variant].set_index("seed")
+            for metric in METRICS:
+                base_vals = pd.to_numeric(base[metric], errors="coerce")
+                sub_vals = pd.to_numeric(sub[metric], errors="coerce")
+                joined = pd.concat(
+                    [sub_vals.rename("variant"), base_vals.rename("baseline")],
+                    axis=1,
+                    join="inner",
+                ).dropna()
+                diffs = (
+                    joined["variant"].to_numpy(dtype=float)
+                    - joined["baseline"].to_numpy(dtype=float)
+                )
+                n = len(diffs)
+                if n == 0:
+                    mean_diff = ci_low = ci_high = float("nan")
+                else:
+                    mean_diff = float(diffs.mean())
+                    if n > 1:
+                        sd = float(diffs.std(ddof=1))
+                        half = float(
+                            stats.t.ppf(0.5 + confidence / 2.0, n - 1)
+                            * sd
+                            / math.sqrt(n)
+                        )
+                    else:
+                        half = 0.0
+                    ci_low = mean_diff - half
+                    ci_high = mean_diff + half
+                rows.append(
+                    {
+                        "scenario": scenario,
+                        "variant": variant,
+                        "metric": metric,
+                        "n": int(n),
+                        "mean_diff_vs_baseline": mean_diff,
+                        "ci95_low": ci_low,
+                        "ci95_high": ci_high,
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def baseline_fixture_mismatches(runs: pd.DataFrame) -> pd.DataFrame:
+    """Seeds where baseline and sim_fixture burned area differ (sanity row)."""
+    keys = ["scenario", "seed"]
+    base = runs[runs["variant"] == "baseline"].set_index(keys)[
+        "burned_area_cells"
+    ]
+    fix = runs[runs["variant"] == "sim_fixture"].set_index(keys)[
+        "burned_area_cells"
+    ]
+    both = pd.concat(
+        [base.rename("baseline"), fix.rename("sim_fixture")], axis=1, join="inner"
+    )
+    diff = both[both["baseline"] != both["sim_fixture"]].reset_index()
+    return diff
 
 
 def plot_ablation_fireline(summary: pd.DataFrame, output_path) -> None:
@@ -328,11 +437,17 @@ def plot_ablation_fireline(summary: pd.DataFrame, output_path) -> None:
 def save_fireline_outputs(
     runs: pd.DataFrame, summary: pd.DataFrame, config: dict
 ) -> Path:
-    """Write fireline_runs.csv, fireline_summary.csv, ablation_fireline.png."""
+    """Write runs, summary, paired comparison and plot outputs."""
     out_dir = resolve_path((config.get("agents") or {}).get("results_dir", "agents/results"))
     out_dir.mkdir(parents=True, exist_ok=True)
     runs.to_csv(out_dir / "fireline_runs.csv", index=False)
     summary.to_csv(out_dir / "fireline_summary.csv", index=False)
+    confidence = float(
+        (config.get("agents") or {}).get("confidence_level", 0.95)
+    )
+    paired_vs_baseline(runs, confidence=confidence).to_csv(
+        out_dir / "fireline_paired.csv", index=False
+    )
     plot_ablation_fireline(summary, out_dir / "ablation_fireline.png")
     return out_dir
 
@@ -387,6 +502,19 @@ def main() -> None:
 
     burned = summary[summary["metric"] == "burned_area_cells"]
     print(burned.to_string(index=False))
+    paired = paired_vs_baseline(
+        runs, confidence=float(root_agents.get("confidence_level", 0.95))
+    )
+    print("\nPaired difference vs baseline (burned_area_cells):")
+    print(
+        paired[paired["metric"] == "burned_area_cells"].to_string(index=False)
+    )
+    mismatches = baseline_fixture_mismatches(runs)
+    if mismatches.empty:
+        print("\nbaseline == sim_fixture burned area for every scenario/seed.")
+    else:
+        print("\nWARNING: baseline != sim_fixture burned area on these rows:")
+        print(mismatches.to_string(index=False))
     print(f"\nSeeds: {list(runs['seed'].unique())}")
     print(f"Runs: {len(runs)}")
     print(f"Total runtime: {elapsed:.2f} s")

@@ -87,10 +87,10 @@ def test_orders_are_valid_and_targets_are_in_grid(tmp_path=None):
             assert state["fire_state"][row, col] == 1
 
 
-def test_no_duplicate_targets_and_cooldown_gets_hold_without_target():
+def test_baseline_repeats_nearest_target_and_cooldown_gets_hold():
     cfg = _cfg(None)
     state = _state(
-        burning=[(20, 20, 1), (30, 30, 1)],
+        burning=[(20, 20, 1), (50, 50, 1)],
         units=[
             {"id": "u1", "pos": (20, 19), "cooldown_remaining": 0},
             {"id": "u2", "pos": (20, 21), "cooldown_remaining": 0},
@@ -99,12 +99,12 @@ def test_no_duplicate_targets_and_cooldown_gets_hold_without_target():
     )
     orders = BaselineFirelineStrategy(cfg).act(state, 0)["orders"]
     by_id = {order["unit_id"]: order for order in orders}
-    targets = [order["target"] for order in orders if order["target"] is not None]
-    assert len(targets) == len(set(targets))
+    assert by_id["u1"]["target"] == (20, 20)
+    assert by_id["u2"]["target"] == (20, 20)
     assert by_id["u3"] == {"unit_id": "u3", "target": None, "action": "hold"}
 
 
-def test_suppress_in_range_else_hold_with_target():
+def test_ready_units_always_suppress_with_target():
     cfg = _cfg(None)
     state = _state(
         burning=[(20, 20, 1), (55, 55, 1)],
@@ -115,10 +115,32 @@ def test_suppress_in_range_else_hold_with_target():
     )
     orders = BaselineFirelineStrategy(cfg).act(state, 0)["orders"]
     by_id = {order["unit_id"]: order for order in orders}
-    assert by_id["near"]["action"] == "suppress"
-    assert by_id["near"]["target"] == (20, 20)
-    assert by_id["far"]["action"] == "hold"
-    assert by_id["far"]["target"] == (55, 55)
+    assert by_id["near"] == {
+        "unit_id": "near",
+        "target": (20, 20),
+        "action": "suppress",
+    }
+    assert by_id["far"] == {
+        "unit_id": "far",
+        "target": (55, 55),
+        "action": "suppress",
+    }
+
+
+def test_baseline_repeats_nearest_when_units_exceed_cells():
+    cfg = _cfg(None)
+    state = _state(
+        burning=[(20, 20, 1), (50, 50, 1)],
+        units=[
+            {"id": "u1", "pos": (19, 19), "cooldown_remaining": 0},
+            {"id": "u2", "pos": (19, 19), "cooldown_remaining": 0},
+            {"id": "u3", "pos": (19, 19), "cooldown_remaining": 0},
+        ],
+    )
+    orders = BaselineFirelineStrategy(cfg).act(state, 0)["orders"]
+    assert all(order["action"] == "suppress" for order in orders)
+    assert all(order["target"] is not None for order in orders)
+    assert {order["target"] for order in orders} == {(20, 20)}
 
 
 def test_same_input_gives_same_output():
@@ -165,7 +187,7 @@ def _priority_state(burning=(), units=None, vegetation=None, prior=None):
     return state
 
 
-def _check_priority_orders(orders, state):
+def _check_priority_orders(orders, state, allow_duplicates=False):
     ids = {u["id"] for u in state["units"]}
     targets = []
     assert orders
@@ -182,7 +204,8 @@ def _check_priority_orders(orders, state):
         assert state["fire_state"][row, col] in (0, 1)
         assert state["fire_state"][row, col] != 3
         targets.append(target)
-    assert len(targets) == len(set(targets))
+    if not allow_duplicates:
+        assert len(targets) == len(set(targets))
 
 
 def test_spread_prior_maps_axis0_to_offsets_by_direction_name():
@@ -213,7 +236,7 @@ def test_downwind_bearing_wraps_from_wind_direction():
     assert downwind_bearing(350.0) == 170.0
 
 
-def test_priority_orders_valid_and_no_duplicate_targets():
+def test_priority_orders_valid_and_spare_reuses_cells():
     cfg = _sim_cfg()
     state = _priority_state(
         burning=[(20, 20, 1), (20, 21, 1), (20, 22, 1), (30, 30, 3)],
@@ -225,8 +248,10 @@ def test_priority_orders_valid_and_no_duplicate_targets():
         ],
     )
     orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
-    _check_priority_orders(orders, state)
-    assert sum(1 for o in orders if o["target"] is not None) == 3
+    _check_priority_orders(orders, state, allow_duplicates=True)
+    targets = [o["target"] for o in orders if o["target"] is not None]
+    assert len(targets) == 4
+    assert len(set(targets)) == 3
 
 
 def test_priority_same_input_gives_same_output():
@@ -252,7 +277,7 @@ def test_priority_input_state_is_not_changed():
     _assert_same(before, state)
 
 
-def test_priority_two_units_never_same_target():
+def test_priority_spare_units_reuse_best_scored_cell():
     cfg = _sim_cfg()
     state = _priority_state(
         burning=[(20, 20, 1), (30, 30, 1)],
@@ -264,8 +289,10 @@ def test_priority_two_units_never_same_target():
         ],
     )
     orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
-    _check_priority_orders(orders, state)
-    assert sum(1 for o in orders if o["target"] is not None) == 2
+    _check_priority_orders(orders, state, allow_duplicates=True)
+    targets = [o["target"] for o in orders if o["target"] is not None]
+    assert len(targets) == 4
+    assert set(targets) == {(20, 20), (30, 30)}
 
 
 def test_priority_prefers_higher_risk_cell():
@@ -489,6 +516,8 @@ def test_replanning_switches_only_above_margin():
     state["risk_map"][20, 22] = 0.8
     assert strategy.act(state, 4)["orders"][0]["target"] == (20, 22)
     assert strategy.target_changes["u1"] == 1
+    assert strategy.voluntary_switches["u1"] == 1
+    assert strategy.forced_changes["u1"] == 0
 
 
 def test_replanning_invalid_target_gets_new_target_on_non_replan_step():
@@ -502,6 +531,22 @@ def test_replanning_invalid_target_gets_new_target_on_non_replan_step():
     second = strategy.act(state, 1)["orders"]
     assert second[0]["target"] == (20, 22)
     assert strategy.target_changes["u1"] == 1
+    assert strategy.forced_changes["u1"] == 1
+    assert strategy.voluntary_switches["u1"] == 0
+
+
+def test_replanning_target_to_none_is_not_counted():
+    cfg = _replan_cfg(n=2)
+    state = _replan_state(0.6, 0.3)
+    strategy = PriorityFirelineStrategy(cfg)
+    assert strategy.act(state, 0)["orders"][0]["target"] == (20, 18)
+
+    state["fire_state"][:] = 0
+    orders = strategy.act(state, 1)["orders"]
+    assert orders[0]["target"] is None
+    assert strategy.target_changes["u1"] == 0
+    assert strategy.forced_changes["u1"] == 0
+    assert strategy.voluntary_switches["u1"] == 0
 
 
 def test_replanning_memory_resets_at_t0_and_reset():
@@ -519,6 +564,8 @@ def test_replanning_memory_resets_at_t0_and_reset():
     strategy.reset()
     assert strategy.targets == {}
     assert strategy.target_changes == {}
+    assert strategy.forced_changes == {}
+    assert strategy.voluntary_switches == {}
 
 
 def test_replanning_same_input_same_output_and_state_unchanged():
@@ -556,84 +603,74 @@ def test_replanning_targets_stay_distinct():
         _check_priority_orders(orders, state)
 
 
-def _load_priority_strategy_at(commit):
-    import subprocess
-    import types
+def _ready_units(*positions):
+    return [
+        {
+            "id": f"u{i + 1}",
+            "pos": pos,
+            "speed": 3.0,
+            "capacity": 8,
+            "cooldown": 2,
+            "cooldown_remaining": 0,
+            "distance_travelled": 0.0,
+            "resources_used": 0,
+        }
+        for i, pos in enumerate(positions)
+    ]
 
-    source = subprocess.check_output(
-        ["git", "show", f"{commit}:agents/fireline_strategies.py"],
-        cwd=PROJECT_ROOT,
-        text=True,
-    )
-    module = types.ModuleType("old_fireline_strategies")
-    exec(compile(source, f"{commit}:agents/fireline_strategies.py", "exec"), module.__dict__)
-    return module.PriorityFirelineStrategy
 
+def test_baseline_orders_equal_fixture_when_cells_ge_units():
+    from fireline.sim.strategy import NearestBurningStrategy
 
-def test_priority_matches_3a_when_firebreaks_and_replanning_off():
-    cfg = _sim_cfg()
-    cfg["agents"] = {"use_replanning": False, "use_firebreaks": False}
-    old_cls = _load_priority_strategy_at("ac3db75")
-    new_cls = PriorityFirelineStrategy
+    cfg = _cfg(None)
+    fixture = NearestBurningStrategy()
 
-    states = []
-    states.append(
-        _priority_state(
-            burning=[(20, 20, 1), (20, 21, 1), (30, 30, 3)],
-            units=[
-                {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
-                {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
-                {"id": "u3", "pos": (46, 18), "speed": 3.0, "cooldown_remaining": 2},
+    states = [
+        _state(
+            burning=[(12, 12, 1), (30, 30, 1), (50, 50, 1)],
+            units=_ready_units((10, 10)),
+        ),
+        _state(
+            burning=[(12, 12, 1), (48, 48, 1)],
+            units=_ready_units((10, 10), (50, 50)),
+        ),
+        _state(
+            burning=[(11, 11, 1), (12, 12, 1), (49, 49, 1), (50, 50, 1), (20, 20, 3)],
+            units=_ready_units((10, 10), (50, 50)),
+        ),
+        _state(
+            burning=[
+                (12, 12, 1),
+                (12, 48, 1),
+                (48, 12, 1),
+                (30, 30, 1),
+                (50, 50, 1),
             ],
-        )
-    )
-    state = _priority_state(
-        burning=[(20, 20, 1), (30, 30, 1)],
-        units=[
-            {"id": "u1", "pos": (20, 22), "speed": 3.0, "cooldown_remaining": 0},
-            {"id": "u2", "pos": (50, 50), "speed": 3.0, "cooldown_remaining": 0},
-        ],
-    )
-    state["weather"]["wind_dir_deg"] = 270.0
-    states.append(state)
-    states.append(
-        _priority_state(
-            burning=[(20, 20, 1), (20, 21, 1)],
-            units=[
-                {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
-                {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 0},
+            units=_ready_units((10, 10), (10, 50), (50, 10)),
+        ),
+        _state(
+            burning=[
+                (12, 12, 1),
+                (12, 48, 1),
+                (48, 12, 1),
+                (48, 48, 1),
+                (30, 30, 1),
             ],
-            vegetation=np.full((64, 64), 0.6, dtype=np.float32),
-            prior=np.full((8, 64, 64), 0.1, dtype=np.float32),
-        )
-    )
-    states.append(
-        _priority_state(
-            burning=[(20, 20, 1), (21, 20, 1), (22, 20, 1), (23, 20, 1), (24, 20, 1)],
-            units=[
-                {"id": "u1", "pos": (10, 10), "speed": 3.0, "cooldown_remaining": 0},
-                {"id": "u2", "pos": (40, 40), "speed": 2.0, "cooldown_remaining": 0},
-            ],
-        )
-    )
-    states.append(
-        _priority_state(
-            burning=[(20, 20, 3), (30, 30, 2)],
-            units=[
-                {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
-                {"id": "u2", "pos": (45, 45), "speed": 3.0, "cooldown_remaining": 1},
-            ],
-        )
-    )
+            units=_ready_units((10, 10), (10, 50), (50, 10), (50, 50)),
+        ),
+    ]
 
     for state in states:
-        old_strategy = old_cls(copy.deepcopy(cfg))
-        new_strategy = new_cls(
-            copy.deepcopy(cfg), use_replanning=False, use_firebreaks=False
-        )
-        old_orders = old_strategy.act(copy.deepcopy(state), 0)["orders"]
-        new_orders = new_strategy.act(copy.deepcopy(state), 0)["orders"]
-        assert new_orders == old_orders
+        ready_units = [
+            u for u in state["units"] if int(u.get("cooldown_remaining", 0)) <= 0
+        ]
+        burning_cells = int((state["fire_state"] == 1).sum())
+        assert burning_cells >= len(ready_units)
+        baseline_orders = BaselineFirelineStrategy(cfg).act(
+            copy.deepcopy(state), 0
+        )["orders"]
+        fixture_orders = fixture.act(copy.deepcopy(state), 0)["orders"]
+        assert baseline_orders == fixture_orders
 
 
 def test_runs_20_steps_in_fireline_simulate():
@@ -648,7 +685,8 @@ def test_runs_20_steps_in_fireline_simulate():
     res = simulate(state, strategy, seed=1, cfg=cfg, max_steps=20)
     steps = len(res["burning_cells_per_step"])
     assert 1 <= steps <= 20
-    assert res["burned_area_cells"] > 0
+    assert res["burned_area_cells"] >= 0
+    assert res["resources_used_total"] > 0
     assert res["runtime_seconds"] >= 0.0
     assert len(res["actions_log"]) == steps
     positions = np.asarray(res["unit_positions"])
