@@ -24,3 +24,32 @@ Files:
   scenario mean for moisture.
 - The 3 presets in `fireline/config.yaml` (`calm`, `windy_shift`,
   `dry_multi_ignition`) are run as a cross-check with `apply_scenario()`.
+
+## Agents & Optimisation
+
+Numbers are from Dec 21, 2026 runs. They will be rerun on the
+retuned fireline and cleaned data.
+
+We built a baseline and an optimised unit strategy for the fireline
+simulator. We tested 6 scenarios (3 weather files, 3 sim presets), 30
+seeds each, same seeds for every variant. Baseline sends each unit to
+the nearest burning cell. It matches the sim's own nearest-fire
+strategy exactly. The optimised strategy scores front cells by
+risk x spread threat / travel time and assigns units with
+linear_sum_assignment, so no two units chase one cell. In the earlier
+run it cut mean burned area in all 6 scenarios. Paired 95% CI excluded
+zero in 5 of 6. Firebreaks and replanning did not beat plain priority
+dispatch. The ML risk map helped dispatch clearly only in windy_dry.
+With 4 units strategy matters most. With 8 to 12 units, even baseline
+contains most fires.
+
+Limits: scenario moisture is the scenario mean. Grid is 64 x 64.
+Results come from the simulator, not real fires.
+
+## For dashboard (later)
+- Import: from agents.run_fireline_experiments import run_all_fireline
+- Make files first: python -m agents.run_fireline_experiments --sensitivity
+- Use only files with "fireline" in the name. ablation.png,
+  experiments.csv, summary.csv are old stub results.
+- Wind is FROM, degrees clockwise from north. Arrays are arr[row, col],
+  row 0 = north.
