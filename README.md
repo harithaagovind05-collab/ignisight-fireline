@@ -60,9 +60,25 @@ pip install -r requirements.txt
 python verify_setup.py                 # checks that all libraries import
 python -m src.ml.run_pipeline          # raw data -> models -> ML output arrays
 python -m src.ml.api                   # prints the three outputs and timing
-pytest tests -q                        # runs the test suite
+pytest -q                              # project test suite (pytest.ini: testpaths = tests)
 streamlit run app/main.py              # dashboard at http://localhost:8501
 ```
+
+Other test suites live in their own folders and run separately from the project suite:
+
+```powershell
+# fireline simulation suite
+cd fireline
+python -m pytest
+cd ..
+
+# platform suite
+cd platform
+python -m pytest
+cd ..
+```
+
+At the repository root, plain `pytest` runs only `tests/` because `pytest.ini` sets `testpaths = tests`.
 
 Requirements: Python 3.10+ (developed on 3.13), CPU only (no GPU needed).
 
@@ -98,6 +114,8 @@ summit-expedition/
 
 - Grid: **64 x 64**, **100 m** per cell, **10 minutes** per step.
 - Spatial layers are `float32` arrays of shape `(64, 64)`: `elevation`, `slope`, `vegetation`, `moisture`, `wind_u`, `wind_v`.
+- Orientation: spatial layers in `data/processed/public/` use **row 0 = north** (row 63 = south), column 0 = west, east = +col. This was checked against the source rasters. The fireline exports in `data/processed/public/fireline_inputs/` use the same orientation (row 0 = north).
+- Plots: `docs/public_layers.png`, `docs/public_outputs.png` and `docs/worldcover_source.png` draw all 64x64 layers with `origin='upper'` and `extent=[0, 6.4, 0, 6.4]`, so row 0 (north) is at the top. Wind arrows point toward where the wind blows.
 - Time-varying weather: shape `(T, 64, 64)`, or `(T,)` when uniform over the grid.
 - Fire state codes: `0` unburnt, `1` burning, `2` burnt, `3` firebreak/protected.
 - Every tunable number lives in `config.yaml`. Every random call uses the seed from `config.yaml`.
@@ -147,6 +165,19 @@ python -m src.ml.public_outputs                         # saves static outputs f
 - The risk source is set by `risk.source` in `config.yaml`. `heuristic` (default) is `normalised(vegetation x (1 - moisture) x (1 + slope_factor))` with coefficients in `risk.heuristic`; it is **not trained, no fire labels for this area**. Because moisture is one value for the whole grid, the min-max normalisation removes the moisture level from the spatial pattern, so the heuristic risk map has the same shape in all three scenarios. `model` uses the calibrated model trained on synthetic data (all 21 of its features can be built from the public layers, scenario weather and timestamps). File names state the source, e.g. `risk_map_heuristic.npy`.
 - Per-scenario static files live in `data/processed/public/outputs/<scenario>/`: `risk_map.npy` and `vulnerability_map.npy` (built at the scenario mean wind), one `spread_prior_example_step.npy`, and `outputs_meta.json`. **Spread priors are not saved for every step** (that would be tens of MB). The simulator should call `src.ml.public_outputs.compute_spread_prior` each step (about 10 ms on the 64x64 grid), or only when the wind changes by more than `outputs.wind_change_threshold_mps` (0.5 m/s).
 - Cells with `vegetation == 0` are non-burnable: risk is 0 and no spread prior points into them.
+
+**Fireline-ready exports (row 0 = north):**
+
+```powershell
+python -m src.data.export_for_fireline
+```
+
+- Writes `data/processed/public/fireline_inputs/`: `elevation.npy`, `slope.npy`, `aspect.npy`, `fuel_class.npy`, `moisture.npy`, and `<scenario>/risk_map.npy` plus `<scenario>/vulnerability_map.npy` for `calm_baseline`, `wind_shift` and `windy_dry`. It does not change the original files.
+- Orientation: exported files are **row 0 = north**, east = +col, the same as fireline. No vertical flip is applied because the public layers are already row 0 = north (checked against the source rasters); a flip would make them south-up. `orient_to_row0_north()` supports `source_row0="south"` for other inputs.
+- `fuel_class.npy` (int8, fireline key `vegetation`) is mapped from ESA WorldCover 2021 with NEAREST resampling and `public_data.fuel_class_map` in `config.yaml`: tree cover (10) -> 2, shrubland (20) -> 4, grassland (30) -> 1, cropland (40) -> 1 (tea estates fall here; change the table entry to 3 if a plantation class is wanted), built-up (50), bare (60), snow (70), water (80), wetlands (90) -> 0, mangroves (95) -> 2, moss/lichen (100) -> 1. **Class 3 is unused** because WorldCover has no species split.
+- `aspect.npy` (float32) is the downslope direction, 0 = north, clockwise degrees; flat cells are set to 0.0 explicitly. The current fireline spread rule does not use aspect (it uses elevation differences).
+- `moisture.npy` is the time-mean moisture proxy (uniform in space) as a placeholder layer. Per-scenario `risk_map.npy` and `vulnerability_map.npy` come from `data/processed/public/outputs/<scenario>/`; cells with `fuel_class == 0` have zero risk and zero vulnerability.
+- `fireline_inputs/meta.json` records orientation, units, dtype, source, fuel-class fractions and the aspect convention. `docs/fireline_inputs.md` has the ready-to-paste `layers:` YAML snippet for `fireline/config.yaml`. `spread_prior` is not exported as a static layer because it is per step and has 8 directions per cell.
 
 ---
 

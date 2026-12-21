@@ -1,0 +1,53 @@
+{
+  "source_folder": "data\\raw\\core_reference",
+  "output_folder": "data\\processed\\core",
+  "grid_size": 64,
+  "cell_size_m": 100.0,
+  "orientation": "DATASET orientation: row 0 = south edge, +row = north, +col = east. Engine orientation (row 0 = north) is obtained by applying to_engine_orientation (np.flipud) to each array.",
+  "dataset_orientation": "row 0 = south edge",
+  "engine_orientation": "row 0 = north",
+  "conversion_to_engine": "np.flipud (to_engine_orientation)",
+  "land_cover_codes": {
+    "forest": 0,
+    "grass": 1,
+    "rock": 2,
+    "shrub": 3
+  },
+  "hours": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23
+  ],
+  "layer_files": {
+    "elevation": "data\\processed\\core\\elevation.npy",
+    "slope": "data\\processed\\core\\slope.npy",
+    "fuel_density": "data\\processed\\core\\fuel_density.npy",
+    "fuel_moisture": "data\\processed\\core\\fuel_moisture.npy",
+    "burnable": "data\\processed\\core\\burnable.npy",
+    "land_cover_code": "data\\processed\\core\\land_cover_code.npy",
+    "wind_u": "data\\processed\\core\\wind_u.npy",
+    "wind_v": "data\\processed\\core\\wind_v.npy",
+    "wind_hourly": "data\\processed\\core\\wind_hourly.npz"
+  }
+}

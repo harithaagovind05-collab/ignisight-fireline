@@ -14,10 +14,14 @@ something looks wrong (elevation outside the Nilgiris range, too many
 non-burnable cells, constant layers, wind speed outside 0-25 m/s).
 
 Orientation note (north-up):
-    Row 0 of every layer is the SOUTHERNMOST row (smallest latitude); row 63
-    is the northernmost. All map panels use imshow(..., origin='lower'), which
-    puts row 0 at the bottom, so north is at the top of the figure (north-up).
-    Quiver arrows use east = +x (columns) and north = +y (rows).
+    Data files in data/processed/public/ (elevation, slope, vegetation, moisture,
+    wind_u, wind_v) use row 0 = NORTH (northernmost row), row 63 = south, and
+    column 0 = west, east = +col. This was checked against the source rasters
+    (public elevation matches a north-up reprojection with correlation 0.9995;
+    mapped WorldCover vegetation matches north-up exactly). The fireline exports
+    in data/processed/public/fireline_inputs/ use the same orientation. All map
+    panels use imshow(..., origin='upper'), so row 0 is at the top of the figure
+    (north-up). Quiver arrows use east = +x (columns) and north = +y (up).
 """
 import argparse
 from pathlib import Path
@@ -104,6 +108,12 @@ def check_public_layer_warnings(layers: dict, wind_speed: np.ndarray = None) -> 
     return warnings
 
 
+def draw_layer(ax, arr, extent, cmap, vmin=None, vmax=None):
+    """Draw a spatial layer with row 0 = north at the top of the axes."""
+    return ax.imshow(arr, origin='upper', extent=extent, cmap=cmap,
+                     vmin=vmin, vmax=vmax)
+
+
 def plot_public_layers(config_path: str = "config.yaml",
                        output_path: str = "docs/public_layers.png") -> str:
     """Build the 2x3 figure from data/processed/public and save it."""
@@ -144,20 +154,19 @@ def plot_public_layers(config_path: str = "config.yaml",
 
     # 1. Elevation
     ax = axes[0, 0]
-    im = ax.imshow(layers['elevation'], origin='lower', extent=extent, cmap='terrain')
+    im = draw_layer(ax, layers['elevation'], extent, 'terrain')
     ax.set_title('Elevation (m)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
     # 2. Slope
     ax = axes[0, 1]
-    im = ax.imshow(layers['slope'], origin='lower', extent=extent, cmap='magma')
+    im = draw_layer(ax, layers['slope'], extent, 'magma')
     ax.set_title('Slope (deg)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
     # 3. Vegetation
     ax = axes[0, 2]
-    im = ax.imshow(layers['vegetation'], origin='lower', extent=extent,
-                   cmap='Greens', vmin=0, vmax=1)
+    im = draw_layer(ax, layers['vegetation'], extent, 'Greens', vmin=0, vmax=1)
     ax.set_title('Vegetation (0-1)')
     fig.colorbar(im, ax=ax, shrink=0.85)
 
@@ -273,12 +282,96 @@ def plot_public_layers(config_path: str = "config.yaml",
     return str(output_path)
 
 
+def plot_worldcover_source(config_path: str = "config.yaml",
+                           output_path: str = "docs/worldcover_source.png") -> str:
+    """Plot the WorldCover source window and the 64x64 vegetation layer, north up.
+
+    Both panels use extent [0, box_km, 0, box_km] and origin='upper' so row 0
+    (north) is at the top. Also prints the share of 64x64 cells that match a
+    nearest resample of the source raster.
+    """
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    import rasterio
+    from src.ml.gridding import grid_raster_to_grid
+    from src.data.build_public_layers import DEFAULT_VEGETATION_CLASSES
+    from src.data.export_for_fireline import get_bounds
+
+    config = load_config(config_path)
+    cfg = config.get('public_data', {})
+    source_dir = Path(cfg.get('output_dir', 'data/supplementary'))
+    layers_dir = Path(cfg.get('layers_dir', 'data/processed/public'))
+    grid_size = int(config.get('prediction', {}).get('grid_size', 64))
+    box_km = float(cfg.get('box_km', 6.4))
+    extent = [0, box_km, 0, box_km]
+
+    tif = source_dir / 'landcover_worldcover.tif'
+    if not tif.exists():
+        raise FileNotFoundError(f"Missing land cover file: {tif}. Run python -m src.data.fetch_public first.")
+    with rasterio.open(tif) as src:
+        band = src.read(1)
+        transform = src.transform
+        crs = src.crs
+        nodata = src.nodata
+
+    mapping_raw = cfg.get('vegetation_classes', DEFAULT_VEGETATION_CLASSES) or DEFAULT_VEGETATION_CLASSES
+    mapping = {int(k): float(v) for k, v in mapping_raw.items()}
+    default = float(cfg.get('vegetation_default', 0.0))
+
+    source_codes = np.rint(band).astype(int)
+    source_veg = np.full(source_codes.shape, default, dtype=float)
+    for code, value in mapping.items():
+        source_veg[source_codes == code] = value
+
+    resampled_codes = np.rint(grid_raster_to_grid(
+        band, transform, crs, get_bounds(config), grid_size,
+        resampling='nearest', nodata=nodata)).astype(int)
+    resampled_veg = np.full(resampled_codes.shape, default, dtype=float)
+    for code, value in mapping.items():
+        resampled_veg[resampled_codes == code] = value
+
+    veg_path = layers_dir / 'vegetation.npy'
+    public_veg = np.load(veg_path) if veg_path.exists() else resampled_veg
+    match_pct = float(np.mean(np.isclose(public_veg, resampled_veg)))
+    flipped_pct = float(np.mean(np.isclose(public_veg, resampled_veg[::-1])))
+    print(f"WorldCover nearest resample matches public vegetation on "
+          f"{match_pct * 100:.1f}% of cells (flipped: {flipped_pct * 100:.1f}%)")
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 6), constrained_layout=True)
+    ax = axes[0]
+    im = draw_layer(ax, source_veg, extent, 'Greens', vmin=0, vmax=1)
+    ax.set_title('WorldCover source window (row 0 = north, top)')
+    fig.colorbar(im, ax=ax, shrink=0.85)
+    ax = axes[1]
+    im = draw_layer(ax, public_veg, extent, 'Greens', vmin=0, vmax=1)
+    ax.set_title('Public vegetation layer, 64x64 (row 0 = north, top)')
+    fig.colorbar(im, ax=ax, shrink=0.85)
+    for ax in axes:
+        ax.set_xlabel('x / east (km)')
+        ax.set_ylabel('y / north (km)')
+    fig.suptitle(
+        'WorldCover vegetation orientation check - match as-is '
+        f'{match_pct * 100:.1f}%, flipped {flipped_pct * 100:.1f}%',
+        fontsize=12, fontweight='bold',
+    )
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(output_path, dpi=150, facecolor='white')
+    plt.close(fig)
+    print(f"Saved {output_path}")
+    return str(output_path)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Plot public-data layers and check sanity')
     parser.add_argument('--config', default='config.yaml', help='Config file path')
     parser.add_argument('--output', default='docs/public_layers.png', help='Output figure path')
+    parser.add_argument('--worldcover-output', default='docs/worldcover_source.png',
+                        help='WorldCover source comparison figure path')
     args = parser.parse_args()
     plot_public_layers(args.config, args.output)
+    plot_worldcover_source(args.config, args.worldcover_output)
 
 
 if __name__ == '__main__':

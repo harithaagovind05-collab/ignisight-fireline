@@ -36,30 +36,30 @@ fuel_table:
     burn_steps: 0
   1:
     name: grass
-    spread_factor: 1.2
-    burn_steps: 18
+    spread_factor: 1.0
+    burn_steps: 16
   2:
     name: shola_forest
-    spread_factor: 0.8
-    burn_steps: 22
+    spread_factor: 0.6
+    burn_steps: 20
   3:
     name: eucalyptus_pine_plantation
     spread_factor: 1.0
-    burn_steps: 20
+    burn_steps: 16
   4:
     name: scrub
-    spread_factor: 0.6
-    burn_steps: 20
+    spread_factor: 0.7
+    burn_steps: 16
 
 # Fire spread rule:
 #   p = base_prob * fuel_spread_factor * wind_factor * slope_factor
 #       * (1 - moisture_weight * moisture_effective) * (1 + risk_alpha * risk_map)
 #       * (1 + prior_beta * spread_prior)
 spread:
-  base_prob: 0.30             # base ignition probability per neighbour per step
-  wind_strength: 0.5          # strength of wind effect (used by wind_factor)
+  base_prob: 0.054            # base ignition probability per neighbour per step
+  wind_strength: 0.35         # strength of wind effect (used by wind_factor)
   slope_strength: 0.5         # strength of slope effect (used by slope_factor)
-  moisture_weight: 0.6        # how much moisture lowers ignition (0..1)
+  moisture_weight: 0.35       # how much moisture lowers ignition (0..1)
   risk_alpha: 0.8             # how much risk_map raises ignition (0 = ignore risk)
   prior_beta: 0.5             # how much spread_prior raises ignition (0 = ignore prior)
   wind_speed_ref: 10.0        # m/s used to normalise wind speed in wind_factor
@@ -72,10 +72,10 @@ spread:
 #   cooldown_steps:       idle steps after an action
 #   start:                [row, col] start position
 units:
-  - {id: u1, speed_cells_per_step: 3.0, capacity_cells: 8, cooldown_steps: 2, start: [18, 18]}
-  - {id: u2, speed_cells_per_step: 3.0, capacity_cells: 8, cooldown_steps: 2, start: [18, 46]}
-  - {id: u3, speed_cells_per_step: 3.0, capacity_cells: 8, cooldown_steps: 2, start: [46, 18]}
-  - {id: u4, speed_cells_per_step: 3.0, capacity_cells: 8, cooldown_steps: 2, start: [46, 46]}
+  - {id: u1, speed_cells_per_step: 1.0, capacity_cells: 1, cooldown_steps: 10, start: [18, 18]}
+  - {id: u2, speed_cells_per_step: 1.0, capacity_cells: 1, cooldown_steps: 10, start: [18, 46]}
+  - {id: u3, speed_cells_per_step: 1.0, capacity_cells: 1, cooldown_steps: 10, start: [46, 18]}
+  - {id: u4, speed_cells_per_step: 1.0, capacity_cells: 1, cooldown_steps: 10, start: [46, 46]}
 
 # Unit action parameters
 actions:
@@ -94,6 +94,18 @@ layers_refresh:
 
 # Weather over time
 weather:
+  # Real weather windows (start_step, length) inside weather_10min.npz.
+  # Chosen with sim.realdata.find_weather_windows(length=144):
+  #   calm  step 8909: mean wind 0.85 m/s, RH 82.5% (wet, calm)
+  #   windy step 10507: mean wind 3.13 m/s, RH 46.5%
+  #   dry   step 9453: RH 45.9%, no rain, mean wind 1.78 m/s
+  # A scenario picks one with weather_window: <name>. Explicit wind/moisture
+  # keys in a scenario still override the real window.
+  scenarios_real:
+    calm: {start_step: 8909, length: 144}
+    windy: {start_step: 10507, length: 144}
+    dry: {start_step: 9453, length: 144}
+  window: null                # default: full real series from step 0
   wind_speed_base: 3.0        # m/s
   wind_dir_base_deg: 90.0     # degrees; direction the wind blows FROM (meteorological, 0=N, 90=E)
   wind_shifts_enabled: true   # set false to disable all wind shifts (use wind_dir_base_deg all run)
@@ -108,6 +120,7 @@ weather:
 moisture_base: 0.35
 
 # Named scenarios. Each entry overrides keys in the default config above:
+#   weather_window:      real weather window name from weather.scenarios_real
 #   ignition:            list of [row, col] ignition cells
 #   wind_dir_base_deg:   wind FROM direction (degrees)
 #   wind_speed_base:     wind speed (m/s)
@@ -116,27 +129,16 @@ moisture_base: 0.35
 #   num_units:           use only the first N units from units above
 scenarios:
   calm:
+    weather_window: calm
     ignition: [[32, 32]]
-    wind_dir_base_deg: 90.0
-    wind_speed_base: 1.0
-    wind_shifts: []
-    moisture: 0.35
     num_units: 3
   windy_shift:
+    weather_window: windy
     ignition: [[32, 32]]
-    wind_dir_base_deg: 90.0
-    wind_speed_base: 6.0
-    wind_shifts:
-      - {t_step: 20, new_dir_deg: 180.0}
-    moisture: 0.30
     num_units: 4
   dry_multi_ignition:
+    weather_window: dry
     ignition: [[28, 28], [36, 34], [44, 30]]
-    wind_dir_base_deg: 90.0
-    wind_speed_base: 4.0
-    wind_shifts:
-      - {t_step: 20, new_dir_deg: 180.0}
-    moisture: 0.18
     num_units: 4
 
 # Default seed for make_state() and simulate() when none is given

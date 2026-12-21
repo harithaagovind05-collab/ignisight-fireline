@@ -1,0 +1,261 @@
+{
+  "grid_size": 64,
+  "cell_size_m": 100.0,
+  "bounds": {
+    "west": 76.63026569978689,
+    "south": 11.4154695597371,
+    "east": 76.68892383555112,
+    "north": 11.472961474936524
+  },
+  "orientation": {
+    "row0": "north",
+    "row63": "south",
+    "col0": "west",
+    "col63": "east",
+    "east": "+col",
+    "public_layers_row0": "north",
+    "vertical_flip_applied": false,
+    "note": "Public layers in data/processed/public/ were checked against the source rasters and are already row 0 = north, the same as fireline. No vertical flip was needed. orient_to_row0_north() supports source_row0=\"south\" for other inputs."
+  },
+  "aspect_convention": {
+    "meaning": "downslope direction (direction the slope faces)",
+    "units": "degrees clockwise from north (0 = north, 90 = east, 180 = south, 270 = west)",
+    "range": [
+      0.0,
+      360.0
+    ],
+    "flat_cells": "aspect = 0.0",
+    "flat_cell_count": 22,
+    "note": "Aspect is stored by fireline but is not used by its current spread rule (slope_factor uses elevation differences directly)."
+  },
+  "layers": {
+    "elevation": {
+      "file": "elevation.npy",
+      "fireline_key": "elevation",
+      "dtype": "float32",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "metres above sea level",
+      "source": "data/processed/public/elevation.npy",
+      "min": 1669.9105224609375,
+      "max": 2409.612060546875
+    },
+    "slope": {
+      "file": "slope.npy",
+      "fireline_key": "slope",
+      "dtype": "float32",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "degrees",
+      "source": "data/processed/public/slope.npy",
+      "min": 0.0,
+      "max": 45.51765060424805
+    },
+    "moisture": {
+      "file": "moisture.npy",
+      "fireline_key": "moisture",
+      "dtype": "float32",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "0..1 (1 = very wet), time-mean moisture proxy, uniform in space (placeholder)",
+      "source": "data/processed/public/moisture.npy",
+      "min": 0.5919129848480225,
+      "max": 0.5919129848480225
+    },
+    "aspect": {
+      "file": "aspect.npy",
+      "fireline_key": "aspect",
+      "dtype": "float32",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "degrees clockwise from north (0 = north, 90 = east, 180 = south, 270 = west); downslope direction",
+      "source": "computed from data/processed/public/fireline_inputs/elevation.npy",
+      "min": 0.0,
+      "max": 359.9836120605469,
+      "flat_cell_count": 22,
+      "flat_cell_value": 0.0
+    },
+    "fuel_class": {
+      "file": "fuel_class.npy",
+      "fireline_key": "vegetation",
+      "dtype": "int8",
+      "shape": [
+        64,
+        64
+      ],
+      "units": "fireline fuel class id 0-4 (0 = non-burnable); mapped from ESA WorldCover 2021",
+      "source": "data/supplementary/landcover_worldcover.tif (nearest resampling to 64x64)",
+      "min": 0,
+      "max": 2,
+      "classes": {
+        "0": {
+          "name": "bare_rock",
+          "spread_factor": 0.0,
+          "burn_steps": 0,
+          "count": 318,
+          "fraction": 0.07763671875
+        },
+        "1": {
+          "name": "grass",
+          "spread_factor": 1.2,
+          "burn_steps": 18,
+          "count": 1602,
+          "fraction": 0.39111328125
+        },
+        "2": {
+          "name": "shola_forest",
+          "spread_factor": 0.8,
+          "burn_steps": 22,
+          "count": 2176,
+          "fraction": 0.53125
+        },
+        "3": {
+          "name": "eucalyptus_pine_plantation",
+          "spread_factor": 1.0,
+          "burn_steps": 20,
+          "count": 0,
+          "fraction": 0.0
+        },
+        "4": {
+          "name": "scrub",
+          "spread_factor": 0.6,
+          "burn_steps": 20,
+          "count": 0,
+          "fraction": 0.0
+        }
+      },
+      "unused_class": 3,
+      "unused_class_reason": "WorldCover has no species split, so class 3 (eucalyptus_pine_plantation) is not assigned",
+      "source_worldcover_codes": [
+        10,
+        30,
+        40,
+        50,
+        60,
+        80
+      ],
+      "notes": [
+        "Tea estates are WorldCover cropland (40) and map to fuel class 1 (grass); change public_data.fuel_class_map[40] to 3 if a plantation class is wanted.",
+        "WorldCover codes 50, 60, 70, 80 and 90 map to fuel class 0 (non-burnable)."
+      ]
+    }
+  },
+  "scenarios": {
+    "calm_baseline": {
+      "risk_map": {
+        "file": "calm_baseline/risk_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4522303342819214,
+        "source": "data/processed/public/outputs/calm_baseline/risk_map.npy",
+        "masked_non_burnable_cells": 100
+      },
+      "vulnerability_map": {
+        "file": "calm_baseline/vulnerability_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4200817942619324,
+        "source": "data/processed/public/outputs/calm_baseline/vulnerability_map.npy",
+        "masked_non_burnable_cells": 100
+      }
+    },
+    "wind_shift": {
+      "risk_map": {
+        "file": "wind_shift/risk_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4522303342819214,
+        "source": "data/processed/public/outputs/wind_shift/risk_map.npy",
+        "masked_non_burnable_cells": 100
+      },
+      "vulnerability_map": {
+        "file": "wind_shift/vulnerability_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4205816984176636,
+        "source": "data/processed/public/outputs/wind_shift/vulnerability_map.npy",
+        "masked_non_burnable_cells": 100
+      }
+    },
+    "windy_dry": {
+      "risk_map": {
+        "file": "windy_dry/risk_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.4522303342819214,
+        "source": "data/processed/public/outputs/windy_dry/risk_map.npy",
+        "masked_non_burnable_cells": 100
+      },
+      "vulnerability_map": {
+        "file": "windy_dry/vulnerability_map.npy",
+        "dtype": "float32",
+        "shape": [
+          64,
+          64
+        ],
+        "range": [
+          0.0,
+          1.0
+        ],
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.42118576169013977,
+        "source": "data/processed/public/outputs/windy_dry/vulnerability_map.npy",
+        "masked_non_burnable_cells": 100
+      }
+    }
+  }
+}

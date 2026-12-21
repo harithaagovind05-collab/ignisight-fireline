@@ -110,8 +110,10 @@ def apply_scenario(cfg: dict, name: str | None = None) -> dict:
         out["moisture_base"] = float(sc["moisture"])
         out["_moisture_override"] = float(sc["moisture"])
     if any(k in sc for k in ("wind_dir_base_deg", "wind_speed_base", "wind_shifts")):
-        # Scenario wind settings replace the repo weather series.
+        # Explicit scenario wind settings replace the repo weather window.
         out["_wind_override"] = True
+    if "weather_window" in sc:
+        weather["window"] = sc["weather_window"]
     if "num_units" in sc:
         count = max(0, int(sc["num_units"]))
         out["units"] = copy.deepcopy((out.get("units") or [])[:count])

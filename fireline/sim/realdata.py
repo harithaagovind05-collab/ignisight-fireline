@@ -122,11 +122,13 @@ def _load_weather_series(path: str) -> dict:
             0.0,
             1.0,
         ).astype(np.float32)
+        precipitation = z["precipitation"].astype(np.float32)
     return {
         "wind_speed": speed,
         "wind_dir_deg": direction,
         "moisture": m,
         "moisture_mean": float(m.mean()) if m.size else 1.0,
+        "precipitation": precipitation,
     }
 
 
@@ -146,15 +148,68 @@ def weather_series_path(cfg: dict) -> str | None:
     return None
 
 
-def series_weather_at(t: int, path: str) -> tuple[float, float, float]:
+def find_weather_windows(path: str, length: int = 144) -> dict:
+    """Pick calm, windy and dry windows from the weather series.
+
+    Returns ``{name: {"start_step": int, "length": int}}``:
+      calm  - low wind speed and high humidity (high moisture)
+      windy - high mean wind speed
+      dry   - low humidity (low moisture) and no rain, away from the
+              windy window so the three windows are distinct.
+    """
+    s = _load_weather_series(path)
+    ws = s["wind_speed"].astype(np.float64)
+    m = s["moisture"].astype(np.float64)
+    rain = (s["precipitation"] > 0).astype(np.float64)
+    n = len(ws)
+    length = max(1, min(int(length), n))
+
+    def _window_sums(score: np.ndarray) -> np.ndarray:
+        cs = np.concatenate([[0.0], np.cumsum(score)])
+        return cs[length:] - cs[:-length]
+
+    def _best(score: np.ndarray, mode: str, banned: set[int] | None = None) -> int:
+        sums = _window_sums(score)
+        order = np.argsort(sums) if mode == "min" else np.argsort(-sums)
+        for i in order:
+            i = int(i)
+            if not banned or all(abs(i - b) >= length for b in banned):
+                return i
+        return int(order[0])
+
+    windy = _best(ws, "max")
+    calm = _best(ws - 2.0 * m, "min")
+    dry_score = m + 10.0 * rain  # rain adds a big penalty
+    dry = _best(dry_score, "min", banned={windy, calm})
+    return {
+        "calm": {"start_step": calm, "length": length},
+        "windy": {"start_step": windy, "length": length},
+        "dry": {"start_step": dry, "length": length},
+    }
+
+
+def series_weather_at(t: int, path: str, window: dict | None = None
+                      ) -> tuple[float, float, float]:
     """Weather at step ``t`` from the 10-minute repo series.
+
+    ``window`` is an optional ``{start_step, length}`` dict. Step ``t`` maps
+    to ``start_step + (t % length)`` so the window repeats and always stays
+    inside the series. Without a window the whole series wraps.
 
     Returns (wind_speed, wind_dir_deg FROM, moisture_scale). The scale
     multiplies the mean moisture field, so the result equals the series
     moisture at step ``t``.
     """
     s = _load_weather_series(path)
-    i = int(t) % len(s["wind_speed"])
+    n = len(s["wind_speed"])
+    if window:
+        start = int(window.get("start_step", 0))
+        start = max(0, min(start, n - 1))
+        length = int(window.get("length", n - start))
+        length = max(1, min(length, n - start))
+        i = start + (int(t) % length)
+    else:
+        i = int(t) % n
     mean = s["moisture_mean"] or 1.0
     return (
         float(s["wind_speed"][i]),
