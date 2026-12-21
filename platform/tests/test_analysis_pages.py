@@ -351,3 +351,23 @@ def test_methods_page_renders_docs_and_model_metrics(mock_project, monkeypatch, 
     assert "Core datasets" in md and "Supplementary datasets" in md
     assert "Unit model and strategies" in md or any("Unit model and strategies" in h.value for h in at.header)
     assert "0.910" in [m.value for m in at.metric]
+
+
+def test_page5_reads_wind_shift_step_from_config(mock_project, monkeypatch, tmp_path):
+    import shutil
+    import yaml
+
+    root = tmp_path / "page5_config"
+    shutil.copytree(mock_project, root)
+    cfg_path = root / "config.yaml"
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    cfg.setdefault("scenario", {})
+    cfg["scenario"]["wind_shift_step"] = 123
+    cfg["scenario"]["wind_shift_deg"] = 45
+    cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+
+    at = _run_page(root, monkeypatch, PAGES["5_Adaptability"])
+    assert not at.exception, [e.message for e in at.exception]
+    captions = " ".join(c.value for c in at.caption)
+    assert "Shift step: 123" in captions
+    assert "injected wind shift" in captions

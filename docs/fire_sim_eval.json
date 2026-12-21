@@ -1,0 +1,201 @@
+{
+  "uncalibrated": {
+    "18": {
+      "sim_affected_count": 193.64999999999998,
+      "sim_burning_count": 104.595,
+      "truth_affected_count": 170,
+      "truth_burning_count": 94,
+      "roc_auc_affected": 0.989511385199241,
+      "brier_affected": 0.01739032133676093,
+      "pr_auc_burning": 0.3194378062390497,
+      "pr_auc_new3": 0.1133725691028498,
+      "pr_auc_new6": 0.20147584718727815,
+      "truth_centroid": [
+        29.070588235294117,
+        27.88235294117647
+      ],
+      "sim_centroid": [
+        29.663439194422935,
+        30.754531371030215
+      ]
+    },
+    "30": {
+      "sim_affected_count": 645.68,
+      "sim_burning_count": 216.875,
+      "truth_affected_count": 569,
+      "truth_burning_count": 209,
+      "roc_auc_affected": 0.9581885313092537,
+      "brier_affected": 0.06293286632390746,
+      "pr_auc_burning": 0.19464875578917828,
+      "pr_auc_new3": 0.11415965368262801,
+      "pr_auc_new6": 0.20787590206397644,
+      "truth_centroid": [
+        30.24780316344464,
+        26.51493848857645
+      ],
+      "sim_centroid": [
+        30.477806343699672,
+        32.023208090695086
+      ]
+    },
+    "42": {
+      "sim_affected_count": 1360.645,
+      "sim_burning_count": 339.375,
+      "truth_affected_count": 1211,
+      "truth_burning_count": 338,
+      "roc_auc_affected": 0.92460242969988,
+      "brier_affected": 0.11088176735218508,
+      "pr_auc_burning": 0.15100116962985202,
+      "pr_auc_new3": 0.09294723744714631,
+      "pr_auc_new6": 0.14463597852905863,
+      "truth_centroid": [
+        34.51527663088357,
+        26.33195706028076
+      ],
+      "sim_centroid": [
+        31.08864178385986,
+        31.9796126101959
+      ]
+    },
+    "54": {
+      "sim_affected_count": 2356.275,
+      "sim_burning_count": 437.255,
+      "truth_affected_count": 2060,
+      "truth_burning_count": 404,
+      "roc_auc_affected": 0.8468921428192477,
+      "brier_affected": 0.18160845115681234,
+      "pr_auc_burning": 0.1286210866015779,
+      "pr_auc_new3": 0.06984057596471421,
+      "pr_auc_new6": 0.12669133549262626,
+      "truth_centroid": [
+        35.05242718446602,
+        25.724271844660194
+      ],
+      "sim_centroid": [
+        30.69669075129176,
+        31.97998323625214
+      ]
+    },
+    "66": {
+      "sim_affected_count": 3452.37,
+      "sim_burning_count": 432.675,
+      "truth_affected_count": 2920,
+      "truth_burning_count": 398,
+      "roc_auc_affected": 0.7146285835333993,
+      "brier_affected": 0.18726471722365037,
+      "pr_auc_burning": 0.12830768993930516,
+      "pr_auc_new3": 0.09028724665942346,
+      "pr_auc_new6": 0.1652188518842092,
+      "truth_centroid": [
+        32.06506849315068,
+        27.086986301369862
+      ],
+      "sim_centroid": [
+        31.916612356149543,
+        31.957866624956193
+      ]
+    }
+  },
+  "calibrated": {
+    "18": {
+      "sim_affected_count": 171.435,
+      "sim_burning_count": 76.82,
+      "truth_affected_count": 170,
+      "truth_burning_count": 94,
+      "roc_auc_affected": 0.9873711258697027,
+      "brier_affected": 0.01880169023136247,
+      "pr_auc_burning": 0.3065080602183809,
+      "pr_auc_new3": 0.12489481383187331,
+      "pr_auc_new6": 0.23007956223054882,
+      "truth_centroid": [
+        29.070588235294117,
+        27.88235294117647
+      ],
+      "sim_centroid": [
+        29.51868054947939,
+        31.105871029836383
+      ]
+    },
+    "30": {
+      "sim_affected_count": 549.895,
+      "sim_burning_count": 151.59500000000003,
+      "truth_affected_count": 569,
+      "truth_burning_count": 209,
+      "roc_auc_affected": 0.963357745274387,
+      "brier_affected": 0.05474016066838046,
+      "pr_auc_burning": 0.18418263610851554,
+      "pr_auc_new3": 0.11362269459798091,
+      "pr_auc_new6": 0.20001650294583187,
+      "truth_centroid": [
+        30.24780316344464,
+        26.51493848857645
+      ],
+      "sim_centroid": [
+        29.822293346911685,
+        31.521435910492002
+      ]
+    },
+    "42": {
+      "sim_affected_count": 1182.23,
+      "sim_burning_count": 245.285,
+      "truth_affected_count": 1211,
+      "truth_burning_count": 338,
+      "roc_auc_affected": 0.9229498232113306,
+      "brier_affected": 0.10411284061696659,
+      "pr_auc_burning": 0.176679104493831,
+      "pr_auc_new3": 0.1047731723808326,
+      "pr_auc_new6": 0.15189792643281957,
+      "truth_centroid": [
+        34.51527663088357,
+        26.33195706028076
+      ],
+      "sim_centroid": [
+        30.427941263544316,
+        31.419969041557056
+      ]
+    },
+    "54": {
+      "sim_affected_count": 2090.4800000000005,
+      "sim_burning_count": 324.9,
+      "truth_affected_count": 2060,
+      "truth_burning_count": 404,
+      "roc_auc_affected": 0.8476451005358374,
+      "brier_affected": 0.16578866323907454,
+      "pr_auc_burning": 0.12911917355911062,
+      "pr_auc_new3": 0.07213631251788515,
+      "pr_auc_new6": 0.13544130715494326,
+      "truth_centroid": [
+        35.05242718446602,
+        25.724271844660194
+      ],
+      "sim_centroid": [
+        30.249452278902446,
+        31.36912575102368
+      ]
+    },
+    "66": {
+      "sim_affected_count": 3064.6800000000003,
+      "sim_burning_count": 312.57,
+      "truth_affected_count": 2920,
+      "truth_burning_count": 398,
+      "roc_auc_affected": 0.7972382078802429,
+      "brier_affected": 0.14862627249357327,
+      "pr_auc_burning": 0.12537929413555948,
+      "pr_auc_new3": 0.0884820678615327,
+      "pr_auc_new6": 0.17790917050723626,
+      "truth_centroid": [
+        32.06506849315068,
+        27.086986301369862
+      ],
+      "sim_centroid": [
+        31.423807705861623,
+        31.55201032407951
+      ]
+    }
+  },
+  "params": {
+    "K": 5,
+    "logit_offset": 0.0,
+    "wind_scale": 0.5
+  }
+}

@@ -383,3 +383,16 @@ def test_run_all_real_prints_coverage_and_exits_2_while_missing(tmp_path, monkey
     assert "results_real/sensitivity.csv" in flag["missing"]
     mock_flag = json.loads((platform / "results" / "data_source.json").read_text(encoding="utf-8"))
     assert mock_flag == {"source": "mock"}
+
+
+# --------------------------------------------------------------------------
+# run_all --mc
+# --------------------------------------------------------------------------
+def test_run_all_mc_missing_exporter_exits_2(tmp_path, monkeypatch, capsys):
+    platform, info = make_real_project(tmp_path)
+    monkeypatch.setattr(run_all, "ROOT", platform)
+    code = run_all.main(["--mc", "3"])
+    out = capsys.readouterr().out
+    assert code == 2
+    assert "exporter missing" in out
+    assert "data" in out
