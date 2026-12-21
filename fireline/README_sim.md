@@ -139,8 +139,10 @@ max_slope_factor)`. Uphill > 1, downhill < 1; one (64, 64) array per offset.
 moisture_scale)`. With the real repo weather series it reads the series at
 step `t`. `weather.scenarios_real` holds named windows
 `{start_step, length}` (calm, windy, dry); `weather.window` selects one and
-the series index is `start_step + (t % length)`, clamped inside the series.
-Without a window the whole series wraps. Supports `wind_shifts`
+the series index is `start_step + (t % length)` inside that window. A window
+with `start_step < 0`, `length <= 0` or `start_step + length > series
+length` raises `ValueError` (no silent clamping). Without a window the whole
+series wraps. Supports `wind_shifts`
 (`{t_step, new_dir_deg, optional new_speed}`), a daily moisture cycle
 (driest in the afternoon ~15:00, `moisture_daily_amplitude`), and optional
 seeded gusts (`weather.gust_std`, default 0).
@@ -192,4 +194,7 @@ seeded gusts (`weather.gust_std`, default 0).
   `.json`.
 - `sim.montecarlo.burn_probability(state, cfg, n_runs, horizon_steps, seed)`
   — burn probability map from NoOp runs resumed from `state`.
-- `pytest` — run all tests from `fireline/`.
+- `pytest` — run the fast test set from `fireline/` (skips tests marked
+  `slow`).
+- `pytest -m slow` — run the full set, including the heavy real-data and
+  multi-seed simulation tests.

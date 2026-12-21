@@ -193,8 +193,10 @@ def series_weather_at(t: int, path: str, window: dict | None = None
     """Weather at step ``t`` from the 10-minute repo series.
 
     ``window`` is an optional ``{start_step, length}`` dict. Step ``t`` maps
-    to ``start_step + (t % length)`` so the window repeats and always stays
-    inside the series. Without a window the whole series wraps.
+    to ``start_step + (t % length)`` so the window repeats inside the series.
+    A window that is outside the series or has a bad length raises
+    ``ValueError`` (no silent clamping). Without a window the whole series
+    wraps.
 
     Returns (wind_speed, wind_dir_deg FROM, moisture_scale). The scale
     multiplies the mean moisture field, so the result equals the series
@@ -204,9 +206,12 @@ def series_weather_at(t: int, path: str, window: dict | None = None
     n = len(s["wind_speed"])
     if window:
         start = int(window.get("start_step", 0))
-        start = max(0, min(start, n - 1))
         length = int(window.get("length", n - start))
-        length = max(1, min(length, n - start))
+        if start < 0 or length <= 0 or start + length > n:
+            raise ValueError(
+                f"Weather window {window!r} is outside the series "
+                f"(length {n}); need 0 <= start_step and start_step + length <= {n}."
+            )
         i = start + (int(t) % length)
     else:
         i = int(t) % n

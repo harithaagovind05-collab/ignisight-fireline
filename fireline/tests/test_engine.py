@@ -120,6 +120,7 @@ def test_history_shape_and_dtype(cfg, state):
     assert result["containment_step"] is None or isinstance(result["containment_step"], int)
 
 
+@pytest.mark.slow
 def test_higher_risk_increases_burned_area(cfg, state):
     short = _short_cfg(cfg, steps=40)
     assert short["spread"]["risk_weight_alpha"] > 0

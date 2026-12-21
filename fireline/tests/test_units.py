@@ -152,6 +152,7 @@ def test_invalid_orders_do_not_crash_and_are_logged(base_cfg):
     assert np.all(res["unit_positions"][:, 0, 0] == 32)
 
 
+@pytest.mark.slow
 def test_nearest_burning_lowers_burned_area(base_cfg):
     cfg = copy.deepcopy(base_cfg)
     cfg["max_steps"] = 72

@@ -106,7 +106,7 @@ def _print_table(results: dict) -> None:
     header = (
         f"{'strategy':<18} {'burned_area':>18} {'frac_burnable':>18} "
         f"{'frac_grid':>18} {'containment':>18} "
-        f"{'% not cont.':>11} {'resources':>18} {'distance':>18}"
+        f"{'% not cont.':>11} {'cells_treated':>18} {'distance_m':>18}"
     )
     print(header)
     print("-" * len(header))
