@@ -1,23 +1,103 @@
 {
-  "roc_auc": 0.91,
-  "precision": 0.809,
-  "recall": 0.79,
+  "roc_auc": 0.8768888206388207,
+  "pr_auc": 0.5075623824918276,
+  "brier": 0.07239647097868863,
+  "precision": 0.5,
+  "recall": 0.5765765765765766,
+  "f1": 0.5355648535564854,
+  "threshold": 0.28,
   "confusion_matrix": [
     [
-      820,
-      63
+      816,
+      64
     ],
     [
-      71,
-      267
+      47,
+      64
     ]
   ],
+  "confusion_counts": {
+    "TP": 64,
+    "FP": 64,
+    "TN": 816,
+    "FN": 47
+  },
   "feature_importance": {
-    "vegetation": 0.31,
-    "moisture": 0.24,
-    "slope": 0.17,
-    "elevation": 0.12,
-    "wind_speed": 0.09,
-    "wind_alignment": 0.07
-  }
+    "dryness_index": 0.20144188558171552,
+    "wind_dryness": 0.16079448985931355,
+    "temperature": 0.10383794070481725,
+    "humidity": 0.09136994134736226,
+    "vegetation": 0.0779704989186631,
+    "wind_speed": 0.05892340742294041,
+    "temp_humidity_ratio": 0.05814176695763788,
+    "wind_u": 0.03151965539214662,
+    "wind_v": 0.03023869686783214,
+    "veg_density": 0.02908361715720026,
+    "wind_direction": 0.028059817908123404,
+    "elevation": 0.026254203544840822,
+    "slope": 0.025827395854842453,
+    "month_num": 0.01576539439058353,
+    "month_sin": 0.012469917143552058,
+    "day_num": 0.010451777339917633,
+    "month_cos": 0.010145454752008719,
+    "day_sin": 0.010063315799369314,
+    "elev_band": 0.007672941574235147,
+    "day_cos": 0.007041409236412292,
+    "fire_season": 0.002926472246485555
+  },
+  "best_model": "random_forest",
+  "calibration_method": "isotonic",
+  "threshold_metric": "f1",
+  "cv_table": {
+    "logistic_regression": {
+      "pr_auc_mean": 0.420941460814625,
+      "pr_auc_std": 0.05363637273571226,
+      "roc_auc_mean": 0.8807719205974444,
+      "roc_auc_std": 0.018460985618459613,
+      "brier_mean": 0.14453888623928518,
+      "brier_std": 0.0069516825091346796,
+      "recall_mean": 0.8174003795066414,
+      "recall_std": 0.05602289614073011,
+      "f1_mean": 0.4366791259695262,
+      "f1_std": 0.03674490144034299
+    },
+    "random_forest": {
+      "pr_auc_mean": 0.4792221211359168,
+      "pr_auc_std": 0.03833071020313637,
+      "roc_auc_mean": 0.8881115124079054,
+      "roc_auc_std": 0.013214212589770798,
+      "brier_mean": 0.08358459676481003,
+      "brier_std": 0.002146527696622364,
+      "recall_mean": 0.6087158915631901,
+      "recall_std": 0.03262549620393618,
+      "f1_mean": 0.5160272596127371,
+      "f1_std": 0.035226779445752456
+    },
+    "xgboost": {
+      "pr_auc_mean": 0.45093639994124324,
+      "pr_auc_std": 0.03730765576366527,
+      "roc_auc_mean": 0.8797512415387617,
+      "roc_auc_std": 0.013395449089830863,
+      "brier_mean": 0.0785112202167511,
+      "brier_std": 0.002187438080874107,
+      "recall_mean": 0.4868734349049939,
+      "recall_std": 0.035876301404566054,
+      "f1_mean": 0.48954756648781184,
+      "f1_std": 0.0329672390055638
+    }
+  },
+  "test_set": {
+    "size": 991,
+    "positives": 111,
+    "split": "spatial_train_test_split(test_size=config data.test_size, random_state=config data.random_seed)",
+    "confusion_matrix_order": "[[TN, FP], [FN, TP]] at y_prob >= threshold"
+  },
+  "source_files": {
+    "training_results": "docs/training_results.json",
+    "calibration_results": "docs/calibration_results.json",
+    "feature_importance": "models/feature_importance.csv",
+    "features_csv": "data\\processed\\synthetic\\features.csv",
+    "calibrated_model": "models/random_forest_calibrated.joblib"
+  },
+  "data_source": "synthetic/tabular training data, no Nilgiris fire labels"
 }
