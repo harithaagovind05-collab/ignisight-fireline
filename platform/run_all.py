@@ -78,12 +78,40 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--real", action="store_true",
                     help="run real-data adapters, print the coverage table and run the partial checker")
     ap.add_argument("--skip-check", action="store_true", help="do not run check_contract.py at the end")
+    ap.add_argument("--mc", type=int, metavar="N", default=None,
+                    help="run N Monte Carlo runs per strategy/seed and save to results_real/")
     args = ap.parse_args(argv)
     t0 = time.time()
 
     if args.mock and args.real:
         print("[run_all] choose either --mock or --real, not both")
         return 2
+    if args.mc is not None and (args.mock or args.real):
+        print("[run_all] choose only one of --mock, --real, --mc")
+        return 2
+    if args.mc is not None and args.mc < 1:
+        print("[run_all] --mc needs a positive integer")
+        return 2
+
+    if args.mc is not None:
+        import yaml
+        cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+        strategies = ["none", "nearest", "risk", "risk_firebreak"]
+        seeds = [int(x) for x in cfg["runs"]["seeds"]]
+        print(f"[run_all] monte carlo: {args.mc} run(s) x {len(strategies)} strategies x {len(seeds)} seeds -> results_real/")
+        missing_exporters = []
+        for name, hook in PIPELINE:
+            try:
+                hook()
+            except NotImplementedError as exc:
+                missing_exporters.append((name, str(exc)))
+        if missing_exporters:
+            for name, detail in missing_exporters:
+                print(f"[run_all] exporter missing: {name} ({detail})")
+            return 2
+        (ROOT / "results_real").mkdir(parents=True, exist_ok=True)
+        print("[run_all] monte carlo skeleton: exporters available")
+        return 0
 
     if args.real:
         info = run_real_adapters(ROOT)

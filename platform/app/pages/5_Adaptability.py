@@ -39,8 +39,9 @@ import json
 
 cfg = player_data.load_config(str(ROOT))
 n_steps = int(cfg["time"]["n_steps"])
-shift_step = int(cfg["wind"]["shift_step"])
-shift_angle = float(cfg["wind"]["shift_angle_deg"])
+scenario_cfg = cfg.get("scenario") or {}
+shift_step = int(scenario_cfg.get("wind_shift_step", cfg["wind"]["shift_step"]))
+shift_angle = float(scenario_cfg.get("wind_shift_deg", cfg["wind"]["shift_angle_deg"]))
 seeds = [int(s) for s in cfg["runs"]["seeds"]]
 
 with st.sidebar:
@@ -70,6 +71,7 @@ for s in [strategy_a, strategy_b]:
 st.sidebar.header("Shift parameters")
 st.sidebar.caption(f"Shift step: {shift_step}")
 st.sidebar.caption(f"Shift angle: {shift_angle:.1f}°")
+st.caption("injected wind shift")
 
 # Burned area over time curves
 fig = go.Figure()

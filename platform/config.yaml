@@ -32,6 +32,11 @@ wind:
   shift_ramp_steps: 3            # steps to ramp from old to new direction
   speed_after_shift_factor: 1.25
 
+scenario:
+  wind_shift_step: 72
+  wind_shift_deg: 90
+
+
 runs:
   seeds: [7, 13, 21, 42, 99]     # seeds for the run files in results/
 
