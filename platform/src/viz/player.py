@@ -273,3 +273,16 @@ def jump_to_replan(events: list, label: str | None) -> int | None:
         if option["label"] == label:
             return int(option["step"])
     return None
+
+def headline_percent(lb: "pd.DataFrame") -> float | None:
+    """Compute headline percent: risk_firebreak cut burned area by X% vs nearest."""
+    import pandas as pd
+    try:
+        nearest_mean = float(lb[lb["strategy"] == "nearest"]["burned_cells_mean"].iloc[0])
+        rf_mean = float(lb[lb["strategy"] == "risk_firebreak"]["burned_cells_mean"].iloc[0])
+    except (KeyError, IndexError, ValueError):
+        return None
+    if nearest_mean == 0:
+        return None
+    pct = (nearest_mean - rf_mean) / nearest_mean * 100.0
+    return pct
