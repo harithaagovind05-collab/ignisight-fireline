@@ -1,0 +1,442 @@
+"""Export FIRELINE runs in the platform data contract format.
+
+Source of truth: ``platform/docs/contract.md`` (sections 5-7) and
+``platform/check_contract.py``.
+
+Output layout under ``--out`` (default ``fireline/export/``)::
+
+    results/{strategy}_{seed}.npz      section 5
+    results/burn_prob_{strategy}.npz   section 6
+    results/leaderboard.csv            section 7
+    data/processed/wind_schedule.npy   section 3
+
+The exporter never writes into ``platform/``.
+
+Usage:
+    python export_contract.py --scenario windy_shift --strategies none,nearest \
+        --seeds 0-4 --out fireline/export/
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import math
+from pathlib import Path
+
+import numpy as np
+
+from sim.config import apply_scenario, load_config
+from sim.engine import simulate
+from sim.state import make_state
+from sim.strategy import NearestBurningStrategy, NoOpStrategy
+
+ROOT = Path(__file__).resolve().parent
+SQRT2 = math.sqrt(2.0)
+STRATEGY_ORDER = ("none", "nearest", "risk", "risk_firebreak")
+LEADERBOARD_COLS = [
+    "strategy", "n_seeds",
+    "burned_cells_mean", "burned_cells_std",
+    "containment_step_mean", "containment_step_std",
+    "units_used_mean", "units_used_std",
+    "distance_mean", "distance_std",
+]
+STRATEGY_REGISTRY = {
+    "none": NoOpStrategy,
+    "nearest": NearestBurningStrategy,
+}
+_NAME_MAP = {
+    "noop": "none",
+    "noopstrategy": "none",
+    "none": "none",
+    "nearest": "nearest",
+    "nearestburning": "nearest",
+    "nearestburningstrategy": "nearest",
+}
+
+
+def normalize_strategy_name(name) -> str:
+    """Map NoOp -> none, NearestBurning -> nearest; keep other names."""
+    raw = name.__name__ if isinstance(name, type) else str(name)
+    return _NAME_MAP.get(raw.strip().lower(), raw.strip())
+
+
+def _octile_cells(before, after) -> float:
+    """Contract distance in cells: 1 orthogonal, sqrt(2) diagonal."""
+    dr = abs(int(before[0]) - int(after[0]))
+    dc = abs(int(before[1]) - int(after[1]))
+    return min(dr, dc) * SQRT2 + (max(dr, dc) - min(dr, dc))
+
+
+def _cosine(v, w) -> float:
+    nv = math.hypot(float(v[0]), float(v[1]))
+    nw = math.hypot(float(w[0]), float(w[1]))
+    if nv == 0.0 or nw == 0.0:
+        return 0.0
+    c = (float(v[0]) * float(w[0]) + float(v[1]) * float(w[1])) / (nv * nw)
+    return float(max(-1.0, min(1.0, c)))
+
+
+def _wind_toward(wind_dir_from_deg: float) -> float:
+    return (float(wind_dir_from_deg) + 180.0) % 360.0
+
+
+def _wind_vector_grid(wind_dir_toward_deg: float) -> tuple[float, float]:
+    """Contract grid wind vector for a TOWARD direction: (-cos, sin)."""
+    rad = math.radians(float(wind_dir_toward_deg))
+    return (-math.cos(rad), math.sin(rad))
+
+
+def _timeline(result: dict, n_steps: int) -> tuple[np.ndarray, np.ndarray]:
+    """(fire_state, unit_positions) on the 145-frame contract timeline."""
+    init_fs = np.asarray(result["initial_fire_state"], dtype=np.int8)
+    size = init_fs.shape[0]
+    hist = np.asarray(result["fire_history"], dtype=np.int8)
+    t_run = min(int(hist.shape[0]), int(n_steps))
+    fs = np.empty((n_steps + 1, size, size), dtype=np.int8)
+    fs[0] = init_fs
+    if t_run > 0:
+        fs[1:1 + t_run] = hist[:t_run]
+    if t_run < n_steps:
+        fs[1 + t_run:] = fs[t_run]  # repeat last frame after early stop
+
+    init_up = np.asarray(result["initial_unit_positions"], dtype=np.int16)
+    n_units = int(init_up.shape[0])
+    up = np.empty((n_steps + 1, n_units, 2), dtype=np.int16)
+    up[0] = init_up.reshape(n_units, 2)
+    if n_units > 0:
+        pos = np.asarray(result["unit_positions"], dtype=np.int16).reshape(-1, n_units, 2)
+        if t_run > 0:
+            up[1:1 + t_run] = pos[:t_run]
+    if t_run < n_steps:
+        up[1 + t_run:] = up[t_run]
+    return fs, up
+
+
+def _unit_id_map(cfg: dict, result: dict) -> dict:
+    units = cfg.get("units", []) or []
+    ids = [str(spec.get("id", f"u{i + 1}")) for i, spec in enumerate(units)]
+    mapping = {uid: i for i, uid in enumerate(ids)}
+    n_units = int(np.asarray(result["initial_unit_positions"]).shape[0])
+    for ev in result.get("unit_events", []) or []:
+        uid = str(ev.get("unit_id"))
+        if uid not in mapping and len(mapping) < n_units:
+            mapping[uid] = len(mapping)
+    return mapping
+
+
+def _risk_map_for(cfg: dict, seed: int) -> np.ndarray:
+    state = make_state(cfg, seed=seed)
+    return np.asarray(state["risk_map"], dtype=np.float64)
+
+
+def _wind_at(result: dict, step: int) -> tuple[float, float]:
+    weather = result.get("weather_used") or result.get("weather_history") or []
+    if not weather:
+        return 0.0, 0.0
+    w = weather[min(max(int(step), 0), len(weather) - 1)]
+    if "wind_dir_from_deg" in w:
+        return float(w["wind_speed"]), float(w["wind_dir_from_deg"])
+    return float(w.get("wind_speed", 0.0)), float(w.get("wind_dir_deg", 0.0))
+
+
+def _build_actions(result: dict, cfg: dict, up: np.ndarray,
+                   risk_map: np.ndarray) -> tuple[list[dict], list[dict]]:
+    """Build contract unit_actions from engine unit_events.
+
+    A fireline unit can move and act in the same engine step. The contract
+    cannot show a suppress/firebreak with a position change, so the move is
+    recorded at step t and the action is placed at the next step where the
+    unit stays in place (normally t+1, during cooldown). Actions with no
+    such step (for example at the last step) are returned as ``dropped``.
+    """
+    n_steps = up.shape[0] - 1
+    cell_m = float(cfg.get("cell_size_m", 100.0))
+    uid_map = _unit_id_map(cfg, result)
+    actions: list[dict] = []
+    dropped: list[dict] = []
+    occupied: set[tuple[int, int]] = set()
+
+    def _base(uid: int, step: int, kind: str, target, distance: float,
+              alignment: float) -> dict:
+        tr, tc = int(target[0]), int(target[1])
+        return {
+            "unit_id": int(uid),
+            "step": int(step),
+            "action": kind,
+            "target": [tr, tc],
+            "risk_score": float(risk_map[tr, tc]),
+            "wind_alignment": float(alignment),
+            "distance": float(distance),
+        }
+
+    events = sorted(
+        result.get("unit_events", []) or [],
+        key=lambda e: (int(e.get("step", 0)), uid_map.get(str(e.get("unit_id")), 0)),
+    )
+    for ev in events:
+        kind = ev.get("kind", "idle")
+        if kind == "idle":
+            continue
+        step = int(ev["step"])
+        uid = uid_map.get(str(ev.get("unit_id")))
+        if uid is None or not (0 <= step < n_steps):
+            continue
+        target = ev.get("target")
+        if target is None:
+            continue
+        before = [int(v) for v in ev["from"]]
+        after = [int(v) for v in ev["to"]]
+        moved = before != after
+
+        if moved:
+            _ws, wd_from = _wind_at(result, step)
+            wvec = _wind_vector_grid(_wind_toward(wd_from))
+            vec = (after[0] - before[0], after[1] - before[1])
+            dist_m = _octile_cells(before, after) * cell_m
+            actions.append(_base(uid, step, "move", target, dist_m, _cosine(vec, wvec)))
+            occupied.add((step, uid))
+
+        if kind in ("suppress", "firebreak"):
+            if not moved:
+                act_step = step
+                pos = before
+            else:
+                act_step = None
+                pos = after
+                for s in range(step + 1, n_steps):
+                    if (s, uid) in occupied:
+                        continue
+                    if np.array_equal(up[s, uid], up[s + 1, uid]):
+                        act_step = s
+                        pos = [int(v) for v in up[s, uid]]
+                        break
+                if act_step is None:
+                    dropped.append(dict(ev))
+                    continue
+            _ws, wd_from = _wind_at(result, act_step)
+            wvec = _wind_vector_grid(_wind_toward(wd_from))
+            tvec = (int(target[0]) - int(pos[0]), int(target[1]) - int(pos[1]))
+            actions.append(_base(uid, act_step, kind, target, 0.0, _cosine(tvec, wvec)))
+            occupied.add((act_step, uid))
+
+    actions.sort(key=lambda a: (a["step"], a["unit_id"],
+                                0 if a["action"] == "move" else 1))
+    return actions, dropped
+
+
+def _metrics_from(actions: list[dict], fs: np.ndarray) -> dict:
+    n_steps = fs.shape[0] - 1
+    burned = int((fs[n_steps] == 2).sum())
+    containment = -1
+    for t in range(1, n_steps + 1):
+        if int((fs[t] == 1).sum()) == 0:
+            containment = int(t)
+            break
+    units_used = len({int(a["unit_id"]) for a in actions})
+    distance = float(sum(float(a["distance"]) for a in actions))
+    return {
+        "burned_cells": int(burned),
+        "containment_step": int(containment),
+        "units_used": int(units_used),
+        "distance": float(distance),
+    }
+
+
+def _object_array(items: list) -> np.ndarray:
+    arr = np.empty(len(items), dtype=object)
+    for i, item in enumerate(items):
+        arr[i] = item
+    return arr
+
+
+def export_run(result: dict, cfg: dict, strategy_name: str, seed: int,
+               out_dir: str | Path) -> Path:
+    """Write ``results/{strategy}_{seed}.npz`` per contract section 5."""
+    name = normalize_strategy_name(strategy_name)
+    out = Path(out_dir)
+    results_dir = out / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    n_steps = int(cfg.get("max_steps", 144))
+    fs, up = _timeline(result, n_steps)
+    risk_map = _risk_map_for(cfg, int(seed))
+    actions, dropped = _build_actions(result, cfg, up, risk_map)
+    if dropped:
+        print(f"warning: dropped {len(dropped)} action(s) with no stable step")
+    metrics = _metrics_from(actions, fs)
+
+    metrics_arr = np.empty((), dtype=object)
+    metrics_arr[()] = metrics
+    path = results_dir / f"{name}_{int(seed)}.npz"
+    np.savez(
+        path,
+        fire_state=fs.astype(np.int8),
+        unit_positions=up.astype(np.int16),
+        unit_actions=_object_array(actions),
+        replan_events=np.empty(0, dtype=object),
+        metrics=metrics_arr,
+    )
+    return path
+
+
+def export_wind_schedule(result: dict, out_dir: str | Path,
+                         n_steps: int = 144) -> Path:
+    """Write ``data/processed/wind_schedule.npy`` per contract section 3."""
+    out = Path(out_dir)
+    proc = out / "data" / "processed"
+    proc.mkdir(parents=True, exist_ok=True)
+    weather = result.get("weather_used") or result.get("weather_history") or []
+    rows = []
+    for w in weather:
+        from_deg = float(w["wind_dir_from_deg"] if "wind_dir_from_deg" in w
+                         else w.get("wind_dir_deg", 0.0))
+        rows.append([
+            float(w.get("wind_speed", 0.0)) * 3.6,
+            (from_deg + 180.0) % 360.0,
+        ])
+    if not rows:
+        rows = [[0.0, 0.0]]
+    while len(rows) < n_steps:
+        rows.append(rows[-1])
+    arr = np.asarray(rows[:n_steps], dtype=np.float32)
+    path = proc / "wind_schedule.npy"
+    np.save(path, arr)
+    return path
+
+
+def export_burn_prob(strategy, state: dict, cfg: dict, n_runs: int,
+                     out_dir: str | Path, strategy_obj=None,
+                     seed_base: int | None = None,
+                     snapshot_every: int | None = None) -> Path:
+    """Write ``results/burn_prob_{strategy}.npz`` per contract section 6."""
+    name = normalize_strategy_name(strategy)
+    if strategy_obj is None:
+        if name not in STRATEGY_REGISTRY:
+            raise KeyError(
+                f"No strategy class for {name!r}; pass strategy_obj=..."
+            )
+        strategy_obj = STRATEGY_REGISTRY[name]
+    out = Path(out_dir)
+    results_dir = out / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    n_steps = int(cfg.get("max_steps", 144))
+    every = int(snapshot_every if snapshot_every is not None else cfg.get("snapshot_every", 6))
+    snapshots = np.arange(0, n_steps + 1, every)
+    if seed_base is None:
+        seed_base = int(cfg.get("rng_default_seed", 0))
+    counts = np.zeros((len(snapshots), int(cfg.get("grid_size", 64)),
+                       int(cfg.get("grid_size", 64))), dtype=np.int64)
+    for i in range(int(n_runs)):
+        result = simulate(state, strategy_obj(), seed=int(seed_base) + i, cfg=cfg)
+        fs, _up = _timeline(result, n_steps)
+        counts += (fs[snapshots] == 2)
+    bp = (counts / float(max(1, int(n_runs)))).astype(np.float32)
+    path = results_dir / f"burn_prob_{name}.npz"
+    np.savez(
+        path,
+        burn_prob=bp,
+        snapshot_steps=snapshots.astype(np.int64),
+    )
+    return path
+
+
+def export_leaderboard(runs: dict, seeds: list[int], out_dir: str | Path,
+                       cfg: dict) -> Path:
+    """Write ``results/leaderboard.csv`` per contract section 7.
+
+    ``runs`` maps strategy name -> list of simulate() result dicts, one per
+    seed in ``seeds``. Only strategies present in ``runs`` get a row, in the
+    canonical order none, nearest, risk, risk_firebreak.
+    """
+    out = Path(out_dir)
+    results_dir = out / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    named = {}
+    for key, res_list in runs.items():
+        named[normalize_strategy_name(key)] = res_list
+    order = [s for s in STRATEGY_ORDER if s in named]
+    order += [s for s in named if s not in order]
+    rows = []
+    for name in order:
+        metrics = []
+        for seed, res in zip(seeds, named[name]):
+            fs, up = _timeline(res, int(cfg.get("max_steps", 144)))
+            actions, _dropped = _build_actions(res, cfg, up,
+                                               _risk_map_for(cfg, int(seed)))
+            metrics.append(_metrics_from(actions, fs))
+        row = {"strategy": name, "n_seeds": len(metrics)}
+        for key in ("burned_cells", "containment_step", "units_used", "distance"):
+            vals = np.asarray([m[key] for m in metrics], dtype=np.float64)
+            row[f"{key}_mean"] = float(vals.mean()) if vals.size else 0.0
+            row[f"{key}_std"] = float(vals.std(ddof=1)) if vals.size > 1 else 0.0
+        rows.append(row)
+    path = results_dir / "leaderboard.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=LEADERBOARD_COLS)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: row[k] for k in LEADERBOARD_COLS})
+    return path
+
+
+def _parse_seeds(text: str) -> list[int]:
+    seeds: list[int] = []
+    for part in str(text).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            lo, hi = part.split("-", 1)
+            seeds.extend(range(int(lo), int(hi) + 1))
+        else:
+            seeds.append(int(part))
+    return seeds
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Export FIRELINE runs in the contract format.")
+    ap.add_argument("--scenario", default=None, help="scenario name from config.yaml")
+    ap.add_argument("--strategies", default="none,nearest",
+                    help="comma list: none, nearest (aliases NoOp, NearestBurning)")
+    ap.add_argument("--seeds", default="0-4", help="seeds, e.g. 0-4 or 0,1,2")
+    ap.add_argument("--out", default=str(ROOT / "export"),
+                    help="output root folder (default fireline/export/)")
+    ap.add_argument("--config", default=str(ROOT / "config.yaml"))
+    ap.add_argument("--burn-prob-runs", type=int, default=0,
+                    help="number of runs for burn_prob_*.npz (0 = skip)")
+    args = ap.parse_args(argv)
+
+    base_cfg = load_config(args.config)
+    cfg = apply_scenario(base_cfg, args.scenario)
+    seeds = _parse_seeds(args.seeds)
+    out = Path(args.out)
+    runs: dict[str, list[dict]] = {}
+    for label in [s.strip() for s in args.strategies.split(",") if s.strip()]:
+        name = normalize_strategy_name(label)
+        if name not in STRATEGY_REGISTRY:
+            raise SystemExit(
+                f"unknown strategy {label!r}; known: {sorted(STRATEGY_REGISTRY)}"
+            )
+        cls = STRATEGY_REGISTRY[name]
+        runs[name] = []
+        for seed in seeds:
+            state = make_state(cfg, seed=seed)
+            result = simulate(state, cls(), seed=seed, cfg=cfg)
+            export_run(result, cfg, name, seed, out)
+            runs[name].append(result)
+        if args.burn_prob_runs > 0:
+            state0 = make_state(cfg, seed=seeds[0])
+            export_burn_prob(name, state0, cfg, args.burn_prob_runs, out,
+                             strategy_obj=cls)
+        print(f"exported {name}: {len(seeds)} run file(s)")
+
+    first = next(iter(runs.values()))
+    if first:
+        export_wind_schedule(first[0], out)
+    export_leaderboard(runs, seeds, out, cfg)
+    print(f"wrote {out / 'results'} and {out / 'data' / 'processed'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

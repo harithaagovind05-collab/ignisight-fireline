@@ -25,6 +25,8 @@ repo_data:
   models_dir: "models"
   weather: true
   weather_file: "data/processed/public/weather_10min.npz"
+  scenarios_dir: "data/processed/public/scenarios"
+  outputs_dir: "data/processed/public/outputs"
 
 # Fuel classes. 0 = bare rock: never burns.
 #   spread_factor: multiplier on ignition probability (0..~1.5)
@@ -115,6 +117,13 @@ weather:
     windy: {start_step: 10507, length: 144}
     dry: {start_step: 9453, length: 144}
   window: null                # default: full real series from step 0
+  source: "weather_10min"     # default: weather_10min windows; "scenario_npz" loads
+                              # data/processed/public/scenarios/<name>.npz and the
+                              # matching outputs/<name>/ risk, vulnerability, prior
+  scenario_aliases:           # fireline scenario -> platform scenario file name
+    calm: calm_baseline
+    windy_shift: wind_shift
+    dry_multi_ignition: windy_dry
   wind_speed_base: 3.0        # m/s
   wind_dir_base_deg: 90.0     # degrees; direction the wind blows FROM (meteorological, 0=N, 90=E)
   wind_shifts_enabled: true   # set false to disable all wind shifts (use wind_dir_base_deg all run)

@@ -61,6 +61,12 @@ builds uniform terrain for tests. `simulate()` never changes its input state.
 | `resources_used_total` / `_per_unit` | int / dict | cells treated |
 | `actions_log` | list[dict] | raw strategy dict per step plus `rejected_orders` |
 | `runtime_seconds` | float | wall time |
+| `initial_fire_state` | int8 array (N, N) | state after ignition, before step 1 |
+| `initial_unit_positions` | int array (U, 2) | unit `(row, col)` before step 1 |
+| `unit_events` | list[dict] | per step per unit: `unit_id`, `step`, `kind` (`move`/`suppress`/`firebreak`/`idle`), `from`, `to`, `target`, `distance_cells`, `cells_treated` |
+| `weather_used` | list[dict] | per step: `wind_speed` (m/s), `wind_dir_from_deg`, `moisture_scale` |
+| `ignition_cells` | list[[int, int]] | run ignition cells (empty when `start_t > 0`) |
+| `scenario` | str or None | scenario name from `apply_scenario` |
 
 Deterministic: one `np.random.default_rng(seed)` is passed down.
 `max_steps` is the number of steps to run (default `cfg["max_steps"]`).
@@ -137,7 +143,16 @@ max_slope_factor)`. Uphill > 1, downhill < 1; one (64, 64) array per offset.
 
 **Weather.** `weather_at(t, cfg, rng=None) -> (wind_speed, wind_dir_deg,
 moisture_scale)`. With the real repo weather series it reads the series at
-step `t`. `weather.scenarios_real` holds named windows
+step `t`. `weather.source` selects the source: `weather_10min` (default,
+existing windows in `weather_10min.npz`) or `scenario_npz`, which reads
+`data/processed/public/scenarios/<name>.npz` (wind_speed m/s,
+wind_direction FROM degrees, moisture 0..1) and loads the matching
+`outputs/<name>/risk_map.npy`, `vulnerability_map.npy` and mean
+`spread_prior_example_step.npy`; the moisture layer is set to 1.0 because
+the scenario moisture is absolute. `weather.scenario_aliases` maps fireline
+scenario names to platform names (`calm` -> `calm_baseline`, `windy_shift` ->
+`wind_shift`, `dry_multi_ignition` -> `windy_dry`); `apply_scenario` accepts
+either name. `weather.scenarios_real` holds named windows
 `{start_step, length}` (calm, windy, dry); `weather.window` selects one and
 the series index is `start_step + (t % length)` inside that window. A window
 with `start_step < 0`, `length <= 0` or `start_step + length > series
@@ -194,6 +209,16 @@ seeded gusts (`weather.gust_std`, default 0).
   `.json`.
 - `sim.montecarlo.burn_probability(state, cfg, n_runs, horizon_steps, seed)`
   — burn probability map from NoOp runs resumed from `state`.
+- `python export_contract.py --scenario NAME --strategies none,nearest --seeds 0-4 --out export/`
+  — writes platform-contract files: `results/{strategy}_{seed}.npz`,
+  `results/burn_prob_{strategy}.npz` (with `--burn-prob-runs N`),
+  `results/leaderboard.csv` and `data/processed/wind_schedule.npy`
+  under `--out` (default `fireline/export/`). Names: NoOp -> `none`,
+  NearestBurning -> `nearest`.
+- `python scenario_benchmark.py --n 30` — 30-seed NoOp / NearestBurning
+  comparison on the platform scenario files (`calm_baseline`, `wind_shift`,
+  `windy_dry`) with `weather.source: "scenario_npz"`; writes
+  `outputs/scenario_alignment.json`.
 - `python wind_risk_report.py` — 30-seed NoOp wind sweep (`wind_speed_ref`
   10/6/4), calibration for the chosen `wind_speed_ref` (4.0), the risk/prior
   handshake (four `(risk_alpha, prior_beta)` settings) and pitch visuals.

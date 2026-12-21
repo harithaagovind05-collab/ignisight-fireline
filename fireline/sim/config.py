@@ -61,6 +61,7 @@ def load_config(path: str | Path = "config.yaml") -> dict:
     refresh.setdefault("wind_change_threshold_deg", 20)
 
     cfg["weather"].setdefault("wind_shifts_enabled", True)
+    cfg["weather"].setdefault("source", "weather_10min")
     # Snapshot of the default wind settings. weather_at uses the real repo
     # weather series only while these settings are unchanged (a scenario or
     # test that overrides the wind gets the config-driven weather instead).
@@ -91,9 +92,24 @@ def apply_scenario(cfg: dict, name: str | None = None) -> dict:
     if name is None:
         return out
     scenarios = cfg.get("scenarios", {}) or {}
-    if name not in scenarios:
+    resolved = name
+    if resolved not in scenarios and name is not None:
+        # Platform scenario names are aliases of the fireline scenario names
+        # (weather.scenario_aliases: fireline name -> platform name).
+        aliases = (cfg.get("weather", {}) or {}).get("scenario_aliases") or {}
+        for key, alias in aliases.items():
+            if alias == name and key in scenarios:
+                resolved = key
+                break
+        else:
+            if name in aliases and aliases[name] in scenarios:
+                resolved = aliases[name]
+    if resolved not in scenarios:
         raise KeyError(f"Unknown scenario {name!r}; known: {sorted(scenarios)}")
-    sc = scenarios[name] or {}
+    sc = scenarios[resolved] or {}
+    out["_scenario_name"] = resolved
+    aliases = (out.get("weather", {}) or {}).get("scenario_aliases") or {}
+    out["_weather_scenario"] = aliases.get(resolved, resolved)
 
     if "ignition" in sc:
         out["ignition"] = [[int(r), int(c)] for r, c in sc["ignition"]]

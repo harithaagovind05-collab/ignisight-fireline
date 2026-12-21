@@ -1,0 +1,44 @@
+{
+  "calm_baseline": {
+    "none": {
+      "mean_burnable_fraction": 0.2969207693665078,
+      "std_burnable_fraction": 0.051913037513050334,
+      "not_contained_pct": 100.0,
+      "n_seeds": 30
+    },
+    "nearest": {
+      "mean_burnable_fraction": 0.1875154402682195,
+      "std_burnable_fraction": 0.11943648318104255,
+      "not_contained_pct": 80.0,
+      "n_seeds": 30
+    }
+  },
+  "wind_shift": {
+    "none": {
+      "mean_burnable_fraction": 0.35904358567143113,
+      "std_burnable_fraction": 0.06302674983830203,
+      "not_contained_pct": 100.0,
+      "n_seeds": 30
+    },
+    "nearest": {
+      "mean_burnable_fraction": 0.23994176813128643,
+      "std_burnable_fraction": 0.14424010721031935,
+      "not_contained_pct": 80.0,
+      "n_seeds": 30
+    }
+  },
+  "windy_dry": {
+    "none": {
+      "mean_burnable_fraction": 0.6284277395447326,
+      "std_burnable_fraction": 0.054884432491844506,
+      "not_contained_pct": 100.0,
+      "n_seeds": 30
+    },
+    "nearest": {
+      "mean_burnable_fraction": 0.47497794247397207,
+      "std_burnable_fraction": 0.13957994216296726,
+      "not_contained_pct": 96.66666666666667,
+      "n_seeds": 30
+    }
+  }
+}
