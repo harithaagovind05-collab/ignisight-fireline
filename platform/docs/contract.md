@@ -105,34 +105,44 @@ List of dicts. Each dict has exactly these keys:
 | `target` | [int, int] | `(row, col)` in the grid |
 | `risk_score` | float | `risk_map` at the target, 0 to 1 |
 | `wind_alignment` | float | -1 to 1, cosine between the unit's move (or target) direction and the wind direction; 0 if there is no direction |
-| `distance` | float | metres moved in this action, using the path-cost rule below (0 for `suppress` and `firebreak`) |
+| `distance` | float | metres moved in this action, using the distance rule in 5.3.1 (0 for `suppress` and `firebreak`) |
 
 Timing: an action with `step = t` uses `fire_state[t]` and `unit_positions[t]`.
 After the action the unit is at `unit_positions[t + 1]`.
-For a `move` action, `target` is the new position.
+For a `move` action, `target` is the destination cell the unit moves toward.
+The unit stops on `target`, short of it, or adjacent to it.
 The strategy `none` has no actions.
 
-### 5.3.1 Unit movement and distance (decision, 2026-12-21: teammate path-cost rule)
+### 5.3.1 Unit movement and distance (decision, 2026-12-21: cell-step budget)
 
-This adopts the movement rule of the teammate engine (`fireline/sim/units.py`).
+This follows the movement rule of the teammate engine (`fireline/sim/units.py`).
 
-- **Grid moves.** Units move on an 8-connected grid. One orthogonal cell step
-  costs 1; one diagonal cell step costs `sqrt(2)`.
-- **Speed limit.** In one step a unit can move along a path with total cost
-  at most `units.speed_cells_per_step` (from `config.yaml`):
-  `path_cost <= speed_cells_per_step`.
-- **Path cost.** The cost between two cells `(r1, c1)` and `(r2, c2)` is the
-  octile cost: `min(|dr|, |dc|) * sqrt(2) + ||dr| - |dc||`, where
-  `dr = r2 - r1` and `dc = c2 - c1`.
-- **Distance travelled.** `distance` of a move action is the path cost
-  of that move multiplied by `grid.cell_size_m`:
-  `distance = path_cost * cell_size_m` metres.
+- **Grid moves.** Units move on an 8-connected grid. One step moves one cell
+  in one of the 8 directions (orthogonal or diagonal).
+- **Speed limit.** In one step a unit moves at most
+  `floor(units.speed_cells_per_step)` cells (from `config.yaml`).
+  The check is `Chebyshev(after, before) <= floor(speed)`, where
+  `Chebyshev(dr, dc) = max(|dr|, |dc|)`. Diagonal steps count as one cell step.
+- **Toward the target.** After a `move`, `target` is the destination cell the
+  unit moves toward. The unit is not farther from `target` than before:
+  `Chebyshev(after, target) <= Chebyshev(before, target)`. It may stop on
+  `target` or adjacent to it (`Chebyshev(after, target) <= 1`), and it never
+  ends farther from `target` than it started.
+- **Distance travelled.** `distance` of a move action is the distance the
+  engine counts in `distance_travelled_total`, in metres. That distance adds
+  one cell length for each orthogonal cell step and `sqrt(2)` cell lengths
+  for each diagonal cell step from `before` to `after`. For two cells
+  `(r1, c1)` and `(r2, c2)` this is
+  `min(|dr|, |dc|) * sqrt(2) + ||dr| - |dc||` cells, where `dr = r2 - r1`
+  and `dc = c2 - c1`. Multiply the cell distance by `grid.cell_size_m`:
+  `distance = cell_distance * cell_size_m` metres.
 - `metrics.distance` is the sum of `distance` over all actions.
 - `suppress` and `firebreak` actions do not move the unit. Their `distance` is 0,
   and the unit stays at the same position: `unit_positions[t + 1, k] == unit_positions[t, k]`.
-- For every step `t` and every unit `k`, the path cost between
+- For every step `t` and every unit `k`, the Chebyshev distance between
   `unit_positions[t, k]` and `unit_positions[t + 1, k]` is at most
-  `speed_cells_per_step` (checked with `checks.distance_tolerance_m`).
+  `floor(speed_cells_per_step)`.
+- Every position change must come from a `move` action at that step.
 - The mock generator, `check_contract.py` and the metrics all use this one rule.
 
 ### 5.4 `replan_events`
@@ -240,7 +250,7 @@ real-data adapters, prints a coverage table (file found, checks pass, owner)
 and calls the checker in `--partial` mode.
 
 - **Correctness checks** are hard failures in both modes: shapes, dtypes, ranges,
-  fire-state rules, path-cost speed and distance, action timing, recomputed
+  fire-state rules, movement step budget and distance, action timing, recomputed
   leaderboard and sensitivity values, and precision/recall consistency.
 - **Outcome checks** (strategy ordering and sensitivity trend) are hard failures
   with `--mock` and warnings (`WARN`) on real data.

@@ -30,29 +30,26 @@ NINE = [(dr, dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)]
 SQRT2 = math.sqrt(2.0)
 
 
-def path_cost_cells(a, b) -> float:
-    """Path cost between two cells on an 8-connected grid: diagonal costs sqrt(2)."""
+def move_distance_cells(a, b) -> float:
+    """Engine distance in cells: 1 per orthogonal cell step, sqrt(2) per diagonal."""
     dr = abs(int(a[0]) - int(b[0]))
     dc = abs(int(a[1]) - int(b[1]))
     return min(dr, dc) * SQRT2 + (max(dr, dc) - min(dr, dc))
 
 
-def step_toward(pos, target, speed: float, size: int) -> tuple[int, int]:
-    """Move along an 8-connected path toward target with per-step cost <= speed."""
+def step_toward(pos, target, budget_steps: int, size: int) -> tuple[int, int]:
+    """Move up to budget_steps cells (8-connected, one cell per step) toward target."""
     r, c = int(pos[0]), int(pos[1])
     tr, tc = int(target[0]), int(target[1])
-    remaining = float(speed)
-    while (r, c) != (tr, tc):
+    for _ in range(max(int(budget_steps), 0)):
+        if (r, c) == (tr, tc):
+            break
         sr = 0 if r == tr else (1 if tr > r else -1)
         sc = 0 if c == tc else (1 if tc > c else -1)
-        step_cost = SQRT2 if (sr != 0 and sc != 0) else 1.0
-        if step_cost > remaining + 1e-9:
-            break
         nr, nc = r + sr, c + sc
         if not (0 <= nr < size and 0 <= nc < size):
             break
         r, c = nr, nc
-        remaining -= step_cost
     return r, c
 
 
@@ -178,6 +175,7 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
     ucfg = cfg["units"]
     n_units = int(ucfg["n_units"] if n_units is None else n_units)
     speed = float(ucfg["speed_cells_per_step"])
+    step_budget = int(math.floor(speed + 1e-9))
     # Mock only: each mock strategy is stronger than the one before it.
     # Phase 3 replaces this with the real agent engine.
     capacity = int(cfg["mock"]["capacity_by_strategy"][strategy])
@@ -299,14 +297,15 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
 
                 tr, tc = target
                 if act == "move":
-                    # Contract decision: 8-connected path cost, diagonal = sqrt(2).
-                    nr, nc = step_toward((ur, uc), (tr, tc), speed, size)
-                    moved = path_cost_cells((ur, uc), (nr, nc))
+                    # Contract decision: at most floor(speed) cell steps in 8 directions;
+                    # distance is the octile cell-step cost (1 orthogonal, sqrt(2) diagonal).
+                    nr, nc = step_toward((ur, uc), (tr, tc), step_budget, size)
+                    moved = move_distance_cells((ur, uc), (nr, nc))
                     units[k] = (nr, nc)
                     actions.append({
                         "unit_id": k, "step": t, "action": "move",
-                        "target": [nr, nc],
-                        "risk_score": float(risk[nr, nc]),
+                        "target": [tr, tc],
+                        "risk_score": float(risk[tr, tc]),
                         "wind_alignment": align((nr - ur, nc - uc), wvec),
                         "distance": float(moved * cell_m),
                     })
@@ -571,6 +570,7 @@ def build_all(root: Path = ROOT) -> dict:
 
     # 5. Sensitivity sweep (only burned_cells is used, so full records are not needed)
     sens_rows = []
+    sens_raw = []
 
     # 6. Write data source flag
     data_source = {"source": "mock"}
@@ -584,6 +584,10 @@ def build_all(root: Path = ROOT) -> dict:
             for seed in sens_seeds:
                 res = simulate(layers, wind, cfg, strategy, seed, n_units=int(nu), record=False)
                 burned.append(res["metrics"]["burned_cells"])
+                sens_raw.append({
+                    "strategy": strategy, "n_units": int(nu),
+                    "seed": int(seed), "burned_cells": int(res["metrics"]["burned_cells"]),
+                })
             arr = np.array(burned, dtype=np.float64)
             mean = float(arr.mean())
             half = float(student_t.ppf(0.975, len(arr) - 1) * arr.std(ddof=1) / np.sqrt(len(arr))) if len(arr) > 1 else 0.0
@@ -595,6 +599,8 @@ def build_all(root: Path = ROOT) -> dict:
             })
     pd.DataFrame(sens_rows, columns=["strategy", "n_units", "mean_burned", "ci_low", "ci_high"]) \
         .to_csv(results / "sensitivity.csv", index=False)
+    pd.DataFrame(sens_raw, columns=["strategy", "n_units", "seed", "burned_cells"]) \
+        .to_csv(results / "sensitivity_runs.csv", index=False)
 
     return {"layers": layers, "wind": wind, "runs": runs, "leaderboard": leaderboard}
 

@@ -172,10 +172,40 @@ def profile_data_dirs(cfg: dict | None) -> tuple[str, str]:
     return processed, results
 
 
-def path_cost_cells(dr, dc) -> float:
-    """Octile path cost on an 8-connected grid: diagonal costs sqrt(2)."""
-    dr_i, dc_i = abs(int(dr)), abs(int(dc))
-    return min(dr_i, dc_i) * SQRT2 + (max(dr_i, dc_i) - min(dr_i, dc_i))
+def step_budget(speed) -> int:
+    """Max cell steps a unit may move in one step: floor(speed_cells_per_step)."""
+    return int(math.floor(float(speed) + 1e-9))
+
+
+def chebyshev_cells(a, b) -> int:
+    """Chebyshev distance in cells: max(|dr|, |dc|)."""
+    return max(abs(int(a[0]) - int(b[0])), abs(int(a[1]) - int(b[1])))
+
+
+def move_distance_cells(before, after) -> float:
+    """Engine distance in cells: 1 per orthogonal cell step, sqrt(2) per diagonal step."""
+    dr = abs(int(before[0]) - int(after[0]))
+    dc = abs(int(before[1]) - int(after[1]))
+    return min(dr, dc) * SQRT2 + (max(dr, dc) - min(dr, dc))
+
+
+def move_rule_violation(before, after, target, speed) -> str | None:
+    """Check one move against the movement rule. Return a message, or None if valid.
+
+    Per step a unit moves at most floor(speed) cells in 8 directions (Chebyshev).
+    After the move it is not farther (Chebyshev) from its target than before.
+    """
+    budget = step_budget(speed)
+    cells = chebyshev_cells(before, after)
+    if cells > budget:
+        return (f"moves {cells} cells in one step > floor(speed) {budget} cells "
+                f"(units.speed_cells_per_step)")
+    before_d = chebyshev_cells(before, target)
+    after_d = chebyshev_cells(after, target)
+    if after_d > before_d:
+        return (f"ends {after_d} cells (Chebyshev) from target {list(target)}, "
+                f"farther than before ({before_d} cells)")
+    return None
 
 
 def _outcome_fail(msg: str, strict: bool) -> None:
@@ -321,7 +351,7 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
             raw_events = z["replan_events"]
             raw_metrics = z["metrics"]
 
-        speed = int(cfg["units"]["speed_cells_per_step"])
+        speed = float(cfg["units"]["speed_cells_per_step"])
         cell_m = float(cfg["grid"]["cell_size_m"])
         dist_tol = float(cfg["checks"]["distance_tolerance_m"])
 
@@ -340,16 +370,15 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
         expect(np.issubdtype(up.dtype, np.integer), f"unit_positions dtype {up.dtype} is not integer")
         expect(up.min() >= 0 and up.max() < size, f"unit_positions range [{up.min()}, {up.max()}] outside 0..{size - 1}")
 
-        # unit speed, path cost per step (8-connected, diagonal sqrt(2))
+        # unit speed: at most floor(speed) cell steps per step (8 directions, Chebyshev)
         up_i = up.astype(np.int64)
         step_d = np.abs(np.diff(up_i, axis=0))  # (n_steps, n_units, 2)
-        step_lo = step_d.min(axis=2)
-        step_hi = step_d.max(axis=2)
-        path_cost = step_lo * SQRT2 + (step_hi - step_lo)  # (n_steps, n_units)
-        worst_t, worst_k = np.unravel_index(int(np.argmax(path_cost)), path_cost.shape)
-        expect(float(path_cost.max()) <= speed + 1e-6,
-               f"unit speed (path cost): unit {int(worst_k)} moves cost {float(path_cost[worst_t, worst_k]):.3f} "
-               f"at step {int(worst_t)} > speed {speed} cells (units.speed_cells_per_step)")
+        step_cells = step_d.max(axis=2)  # (n_steps, n_units) Chebyshev cells moved
+        budget = step_budget(speed)
+        worst_t, worst_k = np.unravel_index(int(np.argmax(step_cells)), step_cells.shape)
+        expect(int(step_cells.max()) <= budget,
+               f"unit speed: unit {int(worst_k)} moves {int(step_cells[worst_t, worst_k])} cells in one step "
+               f"at step {int(worst_t)} > floor(speed) {budget} cells (units.speed_cells_per_step)")
 
         # unit_actions
         expect(isinstance(raw_actions, np.ndarray) and raw_actions.dtype == object, "unit_actions must be an object array")
@@ -374,15 +403,13 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
             after = [int(v) for v in up[t_int + 1, k_int]]
             if a["action"] == "move":
                 target = [int(v) for v in tgt]
-                expect(target == after,
-                       f"move action {i} (step {t_int}, unit {k_int}): target {target} != "
-                       f"unit_positions[{t_int + 1}, {k_int}] {after}")
-                moved = path_cost_cells(after[0] - before[0], after[1] - before[1])
-                expect(moved <= speed + 1e-6,
-                       f"move action {i} moves path cost {moved:.3f} > speed {speed}")
+                violation = move_rule_violation(before, after, target, speed)
+                expect(violation is None,
+                       f"move action {i} (step {t_int}, unit {k_int}): {violation}")
+                moved = move_distance_cells(before, after)
                 want_m = moved * cell_m
                 expect(abs(float(a["distance"]) - want_m) <= dist_tol,
-                       f"move action {i}: distance {a['distance']} != path cost {moved:.3f} cells x {cell_m} m = {want_m}")
+                       f"move action {i}: distance {a['distance']} != {moved:.3f} cells x {cell_m} m = {want_m}")
                 move_keys.add((t_int, k_int))
             else:
                 expect(float(a["distance"]) == 0.0, f"action {i} is {a['action']} but distance != 0")
@@ -390,7 +417,7 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
                        f"{a['action']} action {i} (step {t_int}, unit {k_int}) changed the unit position "
                        f"from {before} to {after}")
         # every position change must come from a move action at that step
-        for t_int, k_int in zip(*np.nonzero(path_cost > 0)):
+        for t_int, k_int in zip(*np.nonzero(step_cells > 0)):
             expect((int(t_int), int(k_int)) in move_keys,
                    f"unit {int(k_int)} changed position at step {int(t_int)} without a move action")
         if strategy == "none":

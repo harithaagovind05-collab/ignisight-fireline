@@ -17,7 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from check_contract import build_report  # noqa: E402
+from check_contract import (  # noqa: E402
+    build_report,
+    chebyshev_cells,
+    move_distance_cells,
+    move_rule_violation,
+    step_budget,
+)
 
 PROC = Path("data") / "processed"
 RES = Path("results")
@@ -203,39 +209,64 @@ def test_checker_catches_reverted_burn_and_missing_ignition(tmp_path, mock_proje
 # --------------------------------------------------------------------------
 # Unit speed, timing and targets
 # --------------------------------------------------------------------------
-def test_checker_catches_path_cost_speed_violation(tmp_path, mock_project):
-    """The path-cost rule (diagonal sqrt(2)) is enforced, not only cell counts."""
-    root = copy_root(tmp_path, mock_project, "path_cost")
+def test_checker_catches_step_budget_violation(tmp_path, mock_project):
+    """The cell-step budget floor(speed) is enforced."""
+    root = copy_root(tmp_path, mock_project, "step_budget")
     assert not clean_fails(mock_project)
     cfg = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))
     cfg["units"]["speed_cells_per_step"] = 0.5
     (root / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     fails = failed(root)
-    assert any("risk_7.npz" in name and ("speed" in detail.lower() or "path cost" in detail.lower())
+    assert any("risk_7.npz" in name and "speed" in detail.lower()
                for name, detail in fails), fails
 
 
-def test_path_cost_rules_match_between_checker_and_fireline(monkeypatch):
-    """Same inputs through both cost rules: 3 straight OK, 2 diagonal OK, 3 diagonal rejected."""
-    import check_contract
-
+def test_movement_rule_matches_fireline_step_budget(monkeypatch):
+    """Checker step budget matches fireline's floor(speed) cell steps per step."""
     monkeypatch.syspath_prepend(str(ROOT.parent))
-    from fireline.sim.units import _octile
+    from fireline.sim.units import _move_toward
 
+    fire_state = np.zeros((20, 20), dtype=np.int8)
     speed = 3.0
-    cases = [
-        ((0, 3), True, "3 straight"),
-        ((2, 2), True, "2 diagonal"),
-        ((3, 3), False, "3 diagonal"),
-    ]
-    for (dr, dc), expected_ok, label in cases:
-        checker_cost = check_contract.path_cost_cells(dr, dc)
-        fireline_cost = _octile(0, 0, dr, dc)
-        assert checker_cost == pytest.approx(fireline_cost), label
-        assert (checker_cost <= speed + 1e-9) is expected_ok, (
-            f"{label}: checker cost {checker_cost:.3f} with speed {speed}")
-        assert (fireline_cost <= speed + 1e-9) is expected_ok, (
-            f"{label}: fireline cost {fireline_cost:.3f} with speed {speed}")
+    budget = step_budget(speed)
+    assert budget == 3
+    assert step_budget(3.9) == 3
+    assert step_budget(0.5) == 0
+
+    # 3 straight cells: fireline moves 3 cells.
+    pos, dist = _move_toward((0, 0), (0, 10), fire_state, speed)
+    assert pos == (0, 3)
+    assert chebyshev_cells((0, 0), pos) == 3 == budget
+    assert dist == pytest.approx(3.0)
+    assert move_rule_violation((0, 0), pos, (0, 10), speed) is None
+    # 4 cells in one step is rejected at speed 3.
+    msg = move_rule_violation((0, 0), (0, 4), (0, 10), speed)
+    assert msg is not None and "4 cells" in msg and "3" in msg
+
+    # 3 diagonal steps are allowed: one cell step each, distance = 3 * sqrt(2).
+    pos, dist = _move_toward((0, 0), (10, 10), fire_state, speed)
+    assert pos == (3, 3)
+    assert chebyshev_cells((0, 0), pos) == 3 == budget
+    assert dist == pytest.approx(3.0 * (2.0 ** 0.5))
+    assert dist == pytest.approx(move_distance_cells((0, 0), pos))
+    assert move_rule_violation((0, 0), pos, (10, 10), speed) is None
+
+
+def test_movement_rule_rejects_far_move_and_accepts_adjacent_stop():
+    speed = 3.0
+    # Teleport: 4 cells in one step is rejected at speed 3.
+    msg = move_rule_violation((5, 5), (5, 9), (5, 10), speed)
+    assert msg is not None and "4 cells" in msg
+    # A move that ends farther from its target is rejected.
+    msg = move_rule_violation((5, 5), (5, 7), (5, 0), speed)
+    assert msg is not None and "farther" in msg
+    # Stopping adjacent to the target is accepted.
+    assert move_rule_violation((5, 5), (7, 7), (8, 8), speed) is None
+    assert move_rule_violation((5, 5), (5, 9), (5, 10), speed) is not None
+    assert move_rule_violation((5, 5), (5, 8), (5, 10), speed) is None
+    # Distance is the engine's cell-step distance: diagonal costs sqrt(2).
+    assert move_distance_cells((0, 0), (3, 3)) == pytest.approx(3.0 * (2.0 ** 0.5))
+    assert move_distance_cells((0, 0), (2, 5)) == pytest.approx(2.0 * (2.0 ** 0.5) + 3.0)
 
 
 def test_checker_catches_unit_teleport_and_speed_violation(tmp_path, mock_project):
@@ -244,7 +275,7 @@ def test_checker_catches_unit_teleport_and_speed_violation(tmp_path, mock_projec
         up = run["unit_positions"].copy()
         size = run["fire_state"].shape[1]
         pos = int(up[10, 0, 1])
-        up[10, 0, 1] = pos + 3 if pos + 3 <= size - 1 else pos - 3
+        up[10, 0, 1] = pos + 4 if pos + 4 <= size - 1 else pos - 4
         run["unit_positions"] = up
         save_run(root, run)
 
@@ -260,24 +291,31 @@ def test_checker_catches_unit_teleport_and_speed_violation(tmp_path, mock_projec
         run["metrics"] = np.array(metrics, dtype=object)
         save_run(root, run)
 
-    def wrong_target(root):
+    def move_ends_farther(root):
         run = load_run(root)
+        up = run["unit_positions"]
         actions = [dict(a) for a in run["unit_actions"]]
-        idx = next(i for i, a in enumerate(actions) if a["action"] == "move")
-        actions[idx]["target"] = [0, 0]
+        idx = next(
+            i for i, a in enumerate(actions)
+            if a["action"] == "move"
+            and not np.array_equal(up[int(a["step"]), int(a["unit_id"])],
+                                   up[int(a["step"]) + 1, int(a["unit_id"])])
+        )
+        t, k = int(actions[idx]["step"]), int(actions[idx]["unit_id"])
+        actions[idx]["target"] = [int(v) for v in up[t, k]]  # target = cell left behind
         run["unit_actions"] = object_array(actions)
         save_run(root, run)
 
     fails = corrupt_and_fail(tmp_path, mock_project, "teleport", teleport)
-    assert any("risk_7.npz" in name and ("speed" in detail.lower() or "move" in detail.lower()
-                                         or "chebyshev" in detail.lower())
+    assert any("risk_7.npz" in name and "speed" in detail.lower()
                for name, detail in fails), fails
 
     fails = corrupt_and_fail(tmp_path, mock_project, "distance", move_too_far)
     assert any("risk_7.npz" in name for name, _ in fails), fails
 
-    fails = corrupt_and_fail(tmp_path, mock_project, "target", wrong_target)
-    assert any("risk_7.npz" in name and "target" in detail.lower() for name, detail in fails), fails
+    fails = corrupt_and_fail(tmp_path, mock_project, "target", move_ends_farther)
+    assert any("risk_7.npz" in name and "farther" in detail.lower()
+               and "target" in detail.lower() for name, detail in fails), fails
 
 
 # --------------------------------------------------------------------------
