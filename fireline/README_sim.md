@@ -33,9 +33,16 @@ result = simulate(state, NoOpStrategy(), seed=42, cfg=cfg)
 | `units` | list[dict] | `{id, pos, speed, capacity, cooldown, cooldown_remaining, distance_travelled, resources_used}` |
 | `weather` | dict | `{t, wind_speed, wind_dir_deg, moisture_scale}`, refreshed each step |
 
-`make_state(cfg, seed)` builds synthetic terrain (hill, four fuel patches,
-uniform moisture 0.35, smooth `risk_map`, `vulnerability_map`,
-`spread_prior`). Put `.npy` paths in `cfg["layers"]` for real layers.
+`make_state(cfg, seed)` uses the real Nilgiris data from the
+summit-expedition repo when `repo_data.enabled: true` in `config.yaml`
+(`sim/realdata.py`): 64x64 elevation, slope, vegetation/fuel, moisture,
+`risk_map`, `vulnerability_map` and `spread_prior` from
+`data/processed/public/` and `models/`, plus the 10-minute weather series
+from `weather_10min.npz` (wind speed, wind FROM direction, moisture).
+Vegetation density 0..1 maps to fuel classes 0..4; the 8-direction
+`spread_prior` is averaged to one (64x64) map. Set `repo_data.enabled: false`
+to use synthetic terrain (hill, four fuel patches, smooth random maps).
+Put `.npy` paths in `cfg["layers"]` to override individual layers.
 `make_controlled_state(cfg, elevation, fuel, moisture, risk_map, spread_prior, units)`
 builds uniform terrain for tests. `simulate()` never changes its input state.
 
@@ -153,6 +160,10 @@ default 0).
   `moisture_daily_amplitude`, `gust_std`. The default shift at step 20
   rotates the wind by 90 degrees.
 - `fuel_table`: per class `{name, spread_factor, burn_steps}`.
+- `repo_data`: `enabled`, `root` (repo root, relative to config file),
+  `layers_dir`, `models_dir`, `weather` (use the real time series),
+  `weather_file`. When a scenario overrides wind or moisture, the config
+  overrides apply instead of the repo weather/moisture.
 - `scenarios`: name -> overrides for `ignition`, `wind_dir_base_deg`,
   `wind_speed_base`, `wind_shifts`, `moisture`, `num_units`. Shipped
   scenarios: `calm`, `windy_shift`, `dry_multi_ignition`.

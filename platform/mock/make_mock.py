@@ -521,6 +521,13 @@ def build_all(root: Path = ROOT) -> dict:
 
     # 5. Sensitivity sweep (only burned_cells is used, so full records are not needed)
     sens_rows = []
+
+    # 6. Write data source flag
+    data_source = {"source": "mock"}
+    with open(results / "data_source.json", "w", encoding="utf-8") as f:
+        json.dump(data_source, f)
+
+    # 7. Return
     for strategy in STRATEGIES:
         for nu in cfg["sensitivity"]["n_units"]:
             burned = []

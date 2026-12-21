@@ -10,6 +10,7 @@ modules (src/data, src/model, src/sim, src/agents, src/viz) in later phases.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -49,6 +50,13 @@ def hook_summaries() -> None:
     raise NotImplementedError("real summaries - Phase 3")
 
 
+def write_data_source_flag(root: Path, source: str) -> None:
+    """Write results/data_source.json so the dashboard knows where the data came from."""
+    results = Path(root) / "results"
+    results.mkdir(parents=True, exist_ok=True)
+    (results / "data_source.json").write_text(json.dumps({"source": source}), encoding="utf-8")
+
+
 PIPELINE = [
     ("data", hook_data),
     ("model", hook_model),
@@ -82,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
             print("[run_all] real pipeline is not complete: " + ", ".join(missing))
             print("[run_all] use --mock for the Phase 1 data set.")
             return 2
+        write_data_source_flag(ROOT, "real")
 
     if args.skip_check:
         return 0

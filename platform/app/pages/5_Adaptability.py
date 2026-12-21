@@ -1,5 +1,172 @@
-"""Adaptability page (placeholder, built in Phase 2)."""
+"""Adaptability page.
+
+Wind-shift scenario, two strategies side by side, burned area over time,
+replan markers on the curve. Metrics before and after the shift step
+(from config): burned cells gained and active fires, per window.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.viz import player, player_data  # noqa: E402
+
+ROOT = player.project_root()
+
+
+def _mock_data_banner() -> None:
+    notice = player.data_source_notice(ROOT)
+    if notice:
+        st.warning(notice)
+
+
+st.set_page_config(page_title="Adaptability", page_icon="🌬️", layout="wide")
 st.title("Adaptability")
-st.info("This page is built in Phase 2.")
+
+_mock_data_banner()
+
+import json
+
+cfg = player_data.load_config(str(ROOT))
+n_steps = int(cfg["time"]["n_steps"])
+shift_step = int(cfg["wind"]["shift_step"])
+shift_angle = float(cfg["wind"]["shift_angle_deg"])
+seeds = [int(s) for s in cfg["runs"]["seeds"]]
+
+with st.sidebar:
+    st.header("Adaptability")
+    strategy_a = st.selectbox("Left strategy", player.STRATEGIES, index=1)
+    strategy_b = st.selectbox("Right strategy", player.STRATEGIES, index=3)
+
+# Load burn_prob data if available
+bp_paths = {}
+for s in [strategy_a, strategy_b]:
+    bp_path = ROOT / f"results/burn_prob_{s}.npz"
+    if bp_path.exists():
+        z = np.load(bp_path, allow_pickle=True)
+        bp_paths[s] = {"burn_prob": z["burn_prob"], "snapshot_steps": z["snapshot_steps"]}
+
+# Compute burned area over time for each strategy
+st.sidebar.header("Shift parameters")
+st.sidebar.caption(f"Shift step: {shift_step}")
+st.sidebar.caption(f"Shift angle: {shift_angle:.1f}°")
+
+# Burned area over time curves
+fig = go.Figure()
+for strategy in [strategy_a, strategy_b]:
+    try:
+        bp = bp_paths.get(strategy)
+        if bp:
+            snap_steps = bp["snapshot_steps"]
+            bp_vals = bp["burn_prob"]
+        else:
+            # compute from run files
+            bp_vals = []
+            for seed in seeds:
+                run_path = ROOT / f"results/{strategy}_{seed}.npz"
+                if run_path.exists():
+                    run = np.load(run_path, allow_pickle=True)
+                    fs = run["fire_state"]
+                    counts = np.array([(fs[t] == 2).sum() for t in range(fs.shape[0])], dtype=float)
+                    bp_vals.append(counts)
+            if bp_vals:
+                bp_vals = np.array(bp_vals)
+            else:
+                continue
+            snap_steps = np.arange(n_steps + 1)
+        # Interpolate to all steps
+        arr = np.array(bp_vals)
+        mean = arr.mean(axis=0) if arr.ndim == 2 else arr[0]
+        std = arr.std(axis=0, ddof=1) if arr.ndim == 2 and arr.shape[0] > 1 else np.zeros_like(mean) if arr.ndim == 2 else np.zeros(n_steps + 1)
+        # Plot against snapshot steps
+        fig.add_trace(go.Scatter(
+            x=list(snap_steps), y=mean, mode="lines", name=strategy,
+        ))
+        if arr.ndim == 2 and arr.shape[0] > 1:
+            fig.add_trace(go.Scatter(
+                x=list(snap_steps), y=mean + std, mode="lines", line=dict(width=0),
+                showlegend=False, hoverinfo="skip",
+            ))
+            fig.add_trace(go.Scatter(
+                x=list(snap_steps), y=mean - std, mode="lines", line=dict(width=0),
+                fill="tonexty", showlegend=False, hoverinfo="skip",
+            ))
+    except Exception as e:
+        st.sidebar.caption(f"Error computing {strategy}: {e}")
+
+fig.update_layout(
+    height=500,
+    margin=dict(l=10, r=10, t=30, b=10),
+    paper_bgcolor="white",
+    plot_bgcolor="white",
+    xaxis_title="Step",
+    yaxis_title="Burned cells",
+)
+st.plotly_chart(fig, use_container_width=True)
+
+# Metrics before and after wind-shift step from config
+st.header("Metrics around wind shift")
+
+def _compute_metrics(strategy_label: str) -> dict | None:
+    """Compute burned cells gained and active fires before/after wind shift."""
+    fire_states = []
+    try:
+        for seed in seeds:
+            run_path = ROOT / f"results/{strategy_label}_{seed}.npz"
+            if not run_path.exists():
+                continue
+            run = player_data.load_run(str(ROOT), strategy_label, seed)
+            fire_states.append(run["fire_state"])
+    except player.MissingFileError as exc:
+        st.caption(str(exc))
+        return None
+    return player.shift_window_metrics(fire_states, shift_step, n_steps)
+
+col1, col2 = st.columns(2)
+
+with col1:
+    st.subheader(f"Strategy A ({strategy_a})")
+    m_a = _compute_metrics(strategy_a)
+    if m_a:
+        st.metric("Burned cells gained (before shift)", f"{m_a['gained_before']:.1f}")
+        st.metric("Burned cells gained (after shift)", f"{m_a['gained_after']:.1f}")
+        st.metric("Active fires (before shift, mean)", f"{m_a['active_before']:.1f}")
+        st.metric("Active fires (after shift, mean)", f"{m_a['active_after']:.1f}")
+
+with col2:
+    st.subheader(f"Strategy B ({strategy_b})")
+    m_b = _compute_metrics(strategy_b)
+    if m_b:
+        st.metric("Burned cells gained (before shift)", f"{m_b['gained_before']:.1f}")
+        st.metric("Burned cells gained (after shift)", f"{m_b['gained_after']:.1f}")
+        st.metric("Active fires (before shift, mean)", f"{m_b['active_before']:.1f}")
+        st.metric("Active fires (after shift, mean)", f"{m_b['active_after']:.1f}")
+
+# Replan events
+st.header("Replan events")
+replan_data = {}
+for strategy in [strategy_a, strategy_b]:
+    run_path = ROOT / f"results/{strategy}_7.npz"  # use first seed
+    if run_path.exists():
+        run = np.load(run_path, allow_pickle=True)
+        events = run.get("replan_events", [])
+        replan_data[strategy] = events
+
+# Show replan events in timeline
+for strategy, events in replan_data.items():
+    st.subheader(f"{strategy} replan events")
+    if events:
+        for step, reason in events:
+            st.caption(f"Step {step}: {reason}")
+    else:
+        st.caption("No replan events")

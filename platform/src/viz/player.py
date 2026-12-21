@@ -1,0 +1,400 @@
+"""Pure helpers for the Phase 2 simulation player.
+
+No Streamlit and no plotting calls live here, so the logic is easy to test.
+All tunable numbers (grid size, steps, cell size, seeds, delays) come from
+config.yaml. The only literals here are colours and unit conversions.
+Tests can point the player at a temp mock folder with the env var FIRELINE_ROOT.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+STRATEGIES = ("none", "nearest", "risk", "risk_firebreak")
+
+# Colour-blind safe palette (Okabe-Ito).
+STATE_COLORS = {
+    "unburnt": "#F4F4F2",
+    "burning": "#D55E00",
+    "burnt": "#4D4D4D",
+    "protected": "#56B4E9",
+}
+STATE_LABELS = {
+    "unburnt": "Unburnt",
+    "burning": "Burning",
+    "burnt": "Burnt",
+    "protected": "Protected / firebreak",
+}
+LEGEND_ORDER = ("unburnt", "burning", "burnt", "protected")
+STATE_VALUES = {"unburnt": 0, "burning": 1, "burnt": 2, "protected": 3}
+UNIT_COLORS = ("#0072B2", "#CC79A7", "#009E73", "#000000")
+RISK_COLORSCALE = [
+    [0.0, "#F2F0F7"],
+    [0.2, "#DADAEB"],
+    [0.4, "#BCBDDC"],
+    [0.6, "#9E9AC8"],
+    [0.8, "#6A51A3"],
+    [1.0, "#3F007D"],
+]
+SQUARE_METRES_PER_HECTARE = 10_000.0
+
+
+class MissingFileError(Exception):
+    """A data file is missing. The message names the path and the owner role."""
+
+    def __init__(self, rel_path: str, owner: str):
+        self.rel_path = rel_path
+        self.owner = owner
+        super().__init__(f"file missing: {rel_path} (owner: {owner})")
+
+
+def _norm_rel(rel) -> str:
+    return str(rel).replace("\\", "/")
+
+
+def project_root() -> Path:
+    """Project root. FIRELINE_ROOT overrides it (used by tests with a temp mock)."""
+    override = os.environ.get("FIRELINE_ROOT")
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parents[2]
+
+
+def owner_for(cfg: dict | None, rel: str) -> str:
+    """Owner role for a relative path, from config.yaml -> owners. First match wins."""
+    rel = _norm_rel(rel)
+    entries = (cfg or {}).get("owners")
+    if isinstance(entries, list):
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            match = _norm_rel(entry.get("match", ""))
+            owner = entry.get("owner")
+            if match and isinstance(owner, str) and owner and (rel == match or rel.startswith(match)):
+                return owner
+    if rel == "config.yaml":
+        return "Integration"
+    return "unknown owner (add an owners entry to config.yaml)"
+
+
+def require_file(path: Path, rel: str, cfg: dict | None) -> None:
+    if not Path(path).exists():
+        raise MissingFileError(_norm_rel(rel), owner_for(cfg, rel))
+
+
+def load_config(root: Path | str | None = None) -> dict:
+    root = Path(root) if root is not None else project_root()
+    path = root / "config.yaml"
+    if not path.exists():
+        raise MissingFileError("config.yaml", owner_for(None, "config.yaml"))
+    with open(path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def processed_rel(cfg: dict, name: str) -> str:
+    base = _norm_rel(cfg["paths"]["processed"]).rstrip("/")
+    return f"{base}/{name}"
+
+
+def results_rel(cfg: dict, name: str) -> str:
+    base = _norm_rel(cfg["paths"]["results"]).rstrip("/")
+    return f"{base}/{name}"
+
+
+# --------------------------------------------------------------------------
+# Time, area and step helpers
+# --------------------------------------------------------------------------
+def step_to_clock(step: int, step_minutes: int) -> str:
+    """Clock time as HH:MM for a step number and the minutes per step from config."""
+    total_minutes = max(int(step), 0) * int(step_minutes)
+    hours, minutes = divmod(total_minutes, 60)
+    return f"{hours:02d}:{minutes:02d}"
+
+
+def hectares_from_cells(n_cells: int, cell_size_m: float) -> float:
+    """Area in hectares for a number of grid cells and the cell size in metres."""
+    return float(n_cells) * float(cell_size_m) ** 2 / SQUARE_METRES_PER_HECTARE
+
+
+def advance_step(step: int, n_steps: int) -> int:
+    """Next step for play, clamped to the last step."""
+    step = int(step)
+    n_steps = int(n_steps)
+    if step >= n_steps:
+        return n_steps
+    return max(step + 1, 0)
+
+
+def speed_names(cfg: dict) -> list[str]:
+    return list(cfg["player"]["speed_delays_ms"].keys())
+
+
+def play_delay_ms(cfg: dict, name: str) -> int:
+    return int(cfg["player"]["speed_delays_ms"][name])
+
+
+# --------------------------------------------------------------------------
+# Colours and legend
+# --------------------------------------------------------------------------
+def fire_legend() -> list[dict]:
+    """One fixed legend: unburnt, burning, burnt, protected/firebreak."""
+    return [
+        {"key": key, "label": STATE_LABELS[key], "color": STATE_COLORS[key]}
+        for key in LEGEND_ORDER
+    ]
+
+
+def state_color(value: int) -> str:
+    """Fixed colour for a fire_state cell value (0..3)."""
+    for key, state_value in STATE_VALUES.items():
+        if int(value) == state_value:
+            return STATE_COLORS[key]
+    raise ValueError(f"unknown fire_state value: {value!r}")
+
+
+def fire_colorscale() -> list:
+    """Plotly colours for fire_state values with zmin=-0.5 and zmax=3.5."""
+    c = STATE_COLORS
+    return [
+        [0.0, c["unburnt"]], [0.25, c["unburnt"]],
+        [0.25, c["burning"]], [0.5, c["burning"]],
+        [0.5, c["burnt"]], [0.75, c["burnt"]],
+        [0.75, c["protected"]], [1.0, c["protected"]],
+    ]
+
+
+def unit_color(unit_index: int) -> str:
+    return UNIT_COLORS[int(unit_index) % len(UNIT_COLORS)]
+
+
+# --------------------------------------------------------------------------
+# Wind arrow
+# --------------------------------------------------------------------------
+def wind_vector_rc(direction_deg: float) -> tuple[float, float]:
+    """Wind direction (blowing toward, clockwise from north) as (row, col)."""
+    rad = math.radians(float(direction_deg))
+    return -math.cos(rad), math.sin(rad)
+
+
+def wind_arrow_angle(direction_deg: float) -> float:
+    """Arrow angle in map degrees (0 = east, 90 = north, counter-clockwise)."""
+    return (90.0 - float(direction_deg)) % 360.0
+
+
+def wind_arrow_segment(direction_deg: float, cx: float, cy: float,
+                       length: float) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Start and end points of a wind arrow centred on (cx, cy), north up."""
+    angle = math.radians(wind_arrow_angle(direction_deg))
+    dx, dy = math.cos(angle), math.sin(angle)
+    half = float(length) / 2.0
+    return (float(cx) - dx * half, float(cy) - dy * half), (float(cx) + dx * half, float(cy) + dy * half)
+
+
+# --------------------------------------------------------------------------
+# Units: trails, cooling down, counters
+# --------------------------------------------------------------------------
+def unit_trails(positions: np.ndarray, step: int, trail_steps: int) -> list[np.ndarray]:
+    """Past positions of each unit from max(0, step - trail_steps) to step (inclusive)."""
+    positions = np.asarray(positions)
+    last = max(0, min(int(step), positions.shape[0] - 1))
+    first = max(0, last - int(trail_steps))
+    n_units = positions.shape[1] if positions.ndim == 3 else 0
+    return [positions[first:last + 1, k, :].astype(float) for k in range(n_units)]
+
+
+def cooling_unit_ids(actions: list, step: int, n_units: int, cooldown_steps: int) -> list[int]:
+    """Units that must wait at this frame: they did suppress/firebreak in the last cooldown steps."""
+    cooldown = int(cooldown_steps)
+    if cooldown <= 0:
+        return []
+    step = int(step)
+    last: dict[int, int] = {}
+    for action in actions or []:
+        if action.get("action") not in ("suppress", "firebreak"):
+            continue
+        unit_id = int(action["unit_id"])
+        act_step = int(action["step"])
+        if act_step < step:
+            last[unit_id] = max(last.get(unit_id, -1), act_step)
+    cooling = [
+        unit_id for unit_id, act_step in last.items()
+        if 0 < step - act_step <= cooldown and 0 <= unit_id < int(n_units)
+    ]
+    return sorted(cooling)
+
+
+def grid_counters(frame: np.ndarray, actions: list, step: int, cell_size_m: float) -> dict:
+    """Live counters for one grid at the current step."""
+    frame = np.asarray(frame)
+    burned_cells = int(np.count_nonzero(frame == 2))
+    active_fires = int(np.count_nonzero(frame == 1))
+    active_units = len({
+        int(action["unit_id"]) for action in (actions or [])
+        if int(action["step"]) < int(step)
+    })
+    return {
+        "burned_cells": burned_cells,
+        "hectares": hectares_from_cells(burned_cells, cell_size_m),
+        "active_fires": active_fires,
+        "units_active": active_units,
+    }
+
+
+# --------------------------------------------------------------------------
+# Replan events
+# --------------------------------------------------------------------------
+def merge_replan_events(event_lists: list) -> list[tuple[int, str]]:
+    """Sorted, unique replan events from one or more runs."""
+    merged: dict[tuple[int, str], tuple[int, str]] = {}
+    for events in event_lists or []:
+        for item in events or []:
+            step, reason = int(item[0]), str(item[1])
+            merged[(step, reason)] = (step, reason)
+    return sorted(merged.values(), key=lambda item: (item[0], item[1]))
+
+
+def replan_options(events: list) -> list[dict]:
+    """Selectbox choices for replan events, sorted by step."""
+    return [
+        {"step": step, "reason": reason, "label": f"Step {step} - {reason}"}
+        for step, reason in merge_replan_events([events or []])
+    ]
+
+
+def jump_to_replan(events: list, label: str | None) -> int | None:
+    """Step for a replan selectbox label. None if the label is empty or unknown."""
+    if not label:
+        return None
+    for option in replan_options(events):
+        if option["label"] == label:
+            return int(option["step"])
+    return None
+
+def headline_percent(lb: "pd.DataFrame") -> float | None:
+    """Compute headline percent: risk_firebreak cut burned area by X% vs nearest."""
+    import pandas as pd
+    try:
+        nearest_mean = float(lb[lb["strategy"] == "nearest"]["burned_cells_mean"].iloc[0])
+        rf_mean = float(lb[lb["strategy"] == "risk_firebreak"]["burned_cells_mean"].iloc[0])
+    except (KeyError, IndexError, ValueError):
+        return None
+    if nearest_mean == 0:
+        return None
+    pct = (nearest_mean - rf_mean) / nearest_mean * 100.0
+    return pct
+
+
+def data_source_notice(root: Path | str | None = None) -> str | None:
+    """Banner text from results/data_source.json.
+
+    Returns the MOCK DATA text for source 'mock', None for 'real', and the
+    'data source unknown' notice when the flag file is missing or unreadable.
+    """
+    root_path = Path(root) if root is not None else project_root()
+    flag = root_path / "results" / "data_source.json"
+    if not flag.exists():
+        return "data source unknown"
+    try:
+        payload = json.loads(flag.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "data source unknown"
+    source = payload.get("source") if isinstance(payload, dict) else None
+    if source == "mock":
+        return "MOCK DATA: run files were generated by the mock generator."
+    if source == "real":
+        return None
+    return "data source unknown"
+
+
+def shift_window_metrics(fire_states: list, shift_step: int, n_steps: int) -> dict | None:
+    """Burned cells gained and active fires before/after the wind-shift step.
+
+    Each fire_state array has shape (n_steps + 1, rows, cols). Counts are
+    computed per run, then averaged across runs. 'Before' is steps
+    0 .. shift_step - 1; 'after' is steps shift_step .. n_steps.
+    """
+    arrays = [np.asarray(fs) for fs in (fire_states or [])]
+    if not arrays:
+        return None
+    shift = max(0, min(int(shift_step), int(n_steps)))
+    last = min(int(n_steps), min(a.shape[0] for a in arrays) - 1)
+    if last < 0:
+        return None
+    shift = min(shift, last)
+    burned = np.array([(a[: last + 1] == 2).sum(axis=(1, 2)) for a in arrays], dtype=float)
+    active = np.array([(a[: last + 1] == 1).sum(axis=(1, 2)) for a in arrays], dtype=float)
+    mean_burned = burned.mean(axis=0)
+    mean_active = active.mean(axis=0)
+    before_end = max(shift - 1, 0)
+    after_start = min(shift, last)
+    return {
+        "gained_before": float(mean_burned[before_end] - mean_burned[0]),
+        "gained_after": float(mean_burned[last] - mean_burned[after_start]),
+        "active_before": float(mean_active[: before_end + 1].mean()),
+        "active_after": float(mean_active[after_start: last + 1].mean()),
+    }
+
+
+# --------------------------------------------------------------------------
+# Unit decision explainability
+# --------------------------------------------------------------------------
+EXPLANATION_FIELDS = ("action", "target", "risk_score", "wind_alignment", "distance")
+
+
+def last_unit_action(actions: list, unit_id: int, step: int) -> dict | None:
+    """Last action for one unit at one step, or None when the step has none."""
+    found = None
+    for action in actions or []:
+        if not isinstance(action, dict):
+            continue
+        try:
+            if int(action.get("unit_id")) == int(unit_id) and int(action.get("step")) == int(step):
+                found = action
+        except (TypeError, ValueError):
+            continue
+    return found
+
+
+def explanation_sentence(action: dict | None, cell_size_m: float, unit_id=None, step=None) -> str:
+    """Plain sentence for one unit decision. Never raises on missing fields."""
+    if action is None:
+        uid = "?" if unit_id is None else int(unit_id)
+        when = f" at step {int(step)}" if step is not None else " at this step"
+        return f"No action for unit {uid}{when}."
+
+    uid = action.get("unit_id", unit_id)
+    if uid is None:
+        uid = "?"
+    missing = [key for key in EXPLANATION_FIELDS if key not in action or action.get(key) is None]
+    if missing:
+        return f"Action data for unit {uid} is incomplete: missing {', '.join(missing)}."
+
+    try:
+        target = action["target"]
+        row, col = int(target[0]), int(target[1])
+    except (TypeError, ValueError, IndexError, KeyError):
+        return f"Action data for unit {uid} is incomplete: invalid target."
+
+    try:
+        risk = float(action["risk_score"])
+        alignment = float(action["wind_alignment"])
+        distance_m = float(action["distance"])
+        cells = int(round(distance_m / float(cell_size_m))) if float(cell_size_m) > 0 else 0
+    except (TypeError, ValueError, ZeroDivisionError):
+        return f"Action data for unit {uid} is incomplete: invalid numbers."
+
+    kind = str(action["action"]).lower()
+    if kind == "suppress":
+        lead = f"Unit {uid} went to ({row},{col}) and suppressed"
+    elif kind == "firebreak":
+        lead = f"Unit {uid} went to ({row},{col}) and built a firebreak"
+    else:
+        lead = f"Unit {uid} went to ({row},{col})"
+    return (
+        f"{lead}: risk {risk:.2f}, wind alignment {alignment:.1f}, {cells} cells away."
+    )

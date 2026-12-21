@@ -1,0 +1,33 @@
+{
+  "scenario": "windy_dry",
+  "risk_source": "heuristic",
+  "risk_label": "not trained, no fire labels for this area",
+  "risk_file": "risk_map_heuristic.npy",
+  "vulnerability_file": "vulnerability_map_heuristic.npy",
+  "spread_prior_file": "spread_prior_example_step.npy",
+  "mean_wind_u": -2.809895576288303,
+  "mean_wind_v": 0.07464569915706913,
+  "mean_wind_speed": 2.810886893855251,
+  "mean_moisture": 0.42654899611241287,
+  "example_step": 0,
+  "example_moisture": 0.5004259347915649,
+  "example_wind_u": -1.4716840982437134,
+  "example_wind_v": 0.8772187232971191,
+  "spread_prior_ms": 1.1387999984435737,
+  "shapes": {
+    "risk_map": [
+      64,
+      64
+    ],
+    "vulnerability_map": [
+      64,
+      64
+    ],
+    "spread_prior": [
+      8,
+      64,
+      64
+    ]
+  },
+  "dtype": "float32"
+}

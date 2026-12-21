@@ -10,7 +10,21 @@ max_steps: 144                # 144 steps x 10 min = 24 hours
 # Ignition cells [row, col]. Fire starts here at step 0.
 ignition:
   - [32, 32]
-  - [40, 28]
+  - [40, 33]
+
+# Real data from the summit-expedition repo (Nilgiris 64x64 layers).
+#   enabled:      load elevation, slope, vegetation, moisture and ML maps
+#   root:         repo root, relative to this config file (".." = repo root)
+#   layers_dir:   processed 64x64 layers inside the repo
+#   models_dir:   ML maps inside the repo
+#   weather:      use the real 10-minute weather time series
+repo_data:
+  enabled: true
+  root: ".."
+  layers_dir: "data/processed/public"
+  models_dir: "models"
+  weather: true
+  weather_file: "data/processed/public/weather_10min.npz"
 
 # Fuel classes. 0 = bare rock: never burns.
 #   spread_factor: multiplier on ignition probability (0..~1.5)

@@ -116,6 +116,20 @@ public_data:
   scenario_window_hours: 24  # candidate scenario window length (144 steps at 10 min)
   scenario_direction_smooth_steps: 5  # circular moving-average window for wind direction shifts
   scenarios_dir: "data/processed/public/scenarios"  # saved scenario .npz files
+  fireline_inputs_dir: "data/processed/public/fireline_inputs"  # fireline-ready exports
+  fuel_class_map:  # ESA WorldCover class code -> fireline fuel class (0-4)
+    10: 2   # tree cover -> shola_forest
+    20: 4   # shrubland -> scrub
+    30: 1   # grassland -> grass
+    40: 1   # cropland -> grass; tea estates fall here (change to 3 for a plantation class)
+    50: 0   # built-up -> non-burnable
+    60: 0   # bare / sparse -> non-burnable
+    70: 0   # snow / ice -> non-burnable
+    80: 0   # permanent water -> non-burnable
+    90: 0   # herbaceous wetland -> non-burnable
+    95: 2   # mangroves -> shola_forest
+    100: 1  # moss and lichen -> grass
+  fuel_class_default: 0  # fuel class for WorldCover codes not in fuel_class_map
   scenarios_report_path: "docs/scenarios.md"
   scenarios_plot_path: "docs/scenarios.png"
   moisture_proxy:  # time-mean moisture proxy weights
@@ -169,6 +183,18 @@ spread_prior:
   max_slope_factor: 2.0  # upper clip for steep uphill
   time_step_minutes: 10  # prior is for one 10-minute step
   output_path: "models/spread_prior.npy"
+
+# Public outputs settings (used by src/ml/public_outputs.py)
+risk:
+  source: "heuristic"  # "heuristic" (default; not trained, no fire labels for this area) or "model"
+  heuristic:
+    slope_weight: 1.0  # slope factor = slope_weight * slope_deg / slope_reference_deg
+    slope_reference_deg: 30.0  # slope (deg) at which the fuel term doubles
+
+outputs:
+  dir: "data/processed/public/outputs"  # per-scenario static outputs
+  example_step: 0  # step saved as spread_prior_example_step.npy
+  wind_change_threshold_mps: 0.5  # simulator may recompute the spread prior when wind changes by more than this
 
 # Feature importance plot
 visualization:
