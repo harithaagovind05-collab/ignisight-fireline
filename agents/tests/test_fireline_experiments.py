@@ -5,7 +5,7 @@ import pandas as pd
 
 from agents.config import load_config, resolve_path
 from agents.run_fireline_experiments import (
-    apply_variant_state,
+    VARIANTS,
     baseline_fixture_mismatches,
     build_npz_scenario_cfg,
     build_scenario_cfg,
@@ -15,6 +15,7 @@ from agents.run_fireline_experiments import (
     run_all_fireline,
     run_fireline_experiments,
     run_unit_sensitivity,
+    variant_risk_map,
 )
 from fireline.sim.config import load_config as load_sim_config
 from fireline.sim.engine import simulate
@@ -159,28 +160,52 @@ def test_run_fireline_experiments_and_run_all_fireline_return_dataframe():
     assert len(df) == 9
 
 
-def test_apply_variant_state_norisk_and_shuffled_risk():
+def test_variant_risk_map_is_strategy_owned_and_does_not_edit_state():
     from fireline.sim.state import make_state
 
     root, base = _root_and_base()
     cfg = build_scenario_cfg(base, "calm", root["agents"])
     original = make_state(copy.deepcopy(cfg), seed=0)["risk_map"].copy()
 
-    state = {"risk_map": original.copy()}
-    apply_variant_state("+priority_norisk", state)
-    assert state["risk_map"].shape == original.shape
-    assert np.all(state["risk_map"] == 1.0)
+    ones = variant_risk_map("+priority_norisk", original)
+    assert ones.shape == original.shape and np.all(ones == 1.0)
+    assert variant_risk_map("+priority", original) is None
 
-    state = {"risk_map": original.copy()}
-    apply_variant_state("+priority_shuffled_risk", state)
-    assert state["risk_map"].shape == original.shape
-    assert not np.array_equal(state["risk_map"], original)
-    assert np.array_equal(
-        np.sort(state["risk_map"].ravel()), np.sort(original.ravel())
-    )
-    again = {"risk_map": original.copy()}
-    apply_variant_state("+priority_shuffled_risk", again)
-    assert np.array_equal(again["risk_map"], state["risk_map"])
+    shuffled = variant_risk_map("+priority_shuffled_risk", original)
+    assert shuffled.shape == original.shape
+    assert not np.array_equal(shuffled, original)
+    assert np.array_equal(np.sort(shuffled.ravel()), np.sort(original.ravel()))
+    again = variant_risk_map("+priority_shuffled_risk", original)
+    assert np.array_equal(again, shuffled)
+    assert np.array_equal(original, make_state(copy.deepcopy(cfg), seed=0)["risk_map"])
+
+    for variant in VARIANTS:
+        state = make_state(copy.deepcopy(cfg), seed=0)
+        before = state["risk_map"].copy()
+        risk_map = variant_risk_map(variant, state["risk_map"])
+        strategy = make_strategy(variant, copy.deepcopy(cfg), risk_map=risk_map)
+        simulate(state, strategy, seed=0, cfg=copy.deepcopy(cfg), max_steps=1)
+        assert np.array_equal(state["risk_map"], before)
+
+
+def test_noop_fire_history_equal_across_variants():
+    from fireline.sim.state import make_state
+    from fireline.sim.strategy import NoOpStrategy
+
+    root, base = _root_and_base()
+    cfg = build_scenario_cfg(base, "calm", root["agents"])
+    histories = []
+    for variant in VARIANTS:
+        state = make_state(copy.deepcopy(cfg), seed=0)
+        risk_map = variant_risk_map(variant, state["risk_map"])
+        strategy = make_strategy(variant, copy.deepcopy(cfg), risk_map=risk_map)
+        # Use noop orders, but keep the variant state path.
+        res = simulate(
+            state, NoOpStrategy(), seed=0, cfg=copy.deepcopy(cfg), max_steps=10
+        )
+        histories.append(res["fire_history"])
+    for history in histories[1:]:
+        np.testing.assert_array_equal(history, histories[0])
 
 
 def test_run_unit_sensitivity_returns_rows_and_keeps_shared_cfg():

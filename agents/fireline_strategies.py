@@ -183,8 +183,16 @@ class PriorityFirelineStrategy(BaseStrategy):
         cfg: dict,
         use_firebreaks: bool | None = None,
         use_replanning: bool | None = None,
+        risk_map=None,
     ):
         self.cfg = cfg
+        # Strategy-owned risk map. If not given, copy state["risk_map"] at t=0.
+        self._custom_risk_map = risk_map is not None
+        self.risk_map = (
+            None
+            if risk_map is None
+            else np.array(risk_map, dtype=float, copy=True)
+        )
         actions = cfg.get("actions") or {}
         agents = cfg.get("agents") or {}
         suppress_radius = actions.get(
@@ -385,9 +393,7 @@ class PriorityFirelineStrategy(BaseStrategy):
             slope_metric = np.clip(
                 slope_max / max(max_slope_factor, 1e-9), 0.0, 1.0
             )
-        risk = np.asarray(
-            state.get("risk_map", np.zeros((n0, n1), dtype=float)), dtype=float
-        )
+        risk = np.asarray(self.risk_map, dtype=float)
 
         scored = []
         for cell in cells:
@@ -401,6 +407,10 @@ class PriorityFirelineStrategy(BaseStrategy):
         t = int(t)
         if t == 0:
             self.reset()
+        if t == 0 and not self._custom_risk_map:
+            self.risk_map = np.array(state["risk_map"], dtype=float, copy=True)
+        elif self.risk_map is None:
+            self.risk_map = np.array(state["risk_map"], dtype=float, copy=True)
 
         fire_state = state["fire_state"]
         n0, n1 = fire_state.shape
@@ -440,9 +450,7 @@ class PriorityFirelineStrategy(BaseStrategy):
         risk = None
         if ready and front_cells:
             threat = self.spread_threat(state)
-            risk = np.asarray(
-                state.get("risk_map", np.zeros_like(threat)), dtype=float
-            )
+            risk = np.asarray(self.risk_map, dtype=float)
 
         def travel_time(unit: dict, cell: tuple[int, int]) -> int:
             pr, pc = int(unit["pos"][0]), int(unit["pos"][1])

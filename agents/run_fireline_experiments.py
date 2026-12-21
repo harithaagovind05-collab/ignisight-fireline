@@ -179,7 +179,7 @@ def build_scenario_cfg(
     )
 
 
-def make_strategy(variant: str, cfg: dict):
+def make_strategy(variant: str, cfg: dict, risk_map=None):
     """Create a fresh strategy for one run."""
     if variant == "baseline":
         return BaselineFirelineStrategy(cfg)
@@ -189,6 +189,7 @@ def make_strategy(variant: str, cfg: dict):
             cfg,
             use_firebreaks=use_firebreaks,
             use_replanning=use_replanning,
+            risk_map=risk_map,
         )
     if variant == "sim_fixture":
         return NearestBurningStrategy()
@@ -197,16 +198,21 @@ def make_strategy(variant: str, cfg: dict):
     raise KeyError(f"Unknown variant {variant!r}")
 
 
-def apply_variant_state(variant: str, state: dict) -> None:
-    """Change state risk_map for the risk-sensitivity variants only."""
+def variant_risk_map(variant: str, original_risk_map):
+    """Strategy-owned risk map for a variant, or None to use the real map.
+
+    State risk_map is never changed, so fire spread is the same for all
+    variants.
+    """
     if variant == "+priority_norisk":
-        shape = np.asarray(state["risk_map"]).shape
-        state["risk_map"] = np.ones(shape, dtype=np.float32)
-    elif variant == "+priority_shuffled_risk":
-        original = np.asarray(state["risk_map"], dtype=np.float32).copy()
+        shape = np.asarray(original_risk_map).shape
+        return np.ones(shape, dtype=np.float32)
+    if variant == "+priority_shuffled_risk":
+        original = np.asarray(original_risk_map, dtype=np.float32).copy()
         flat = original.ravel()
         perm = np.random.default_rng(SHUFFLED_RISK_SEED).permutation(flat.size)
-        state["risk_map"] = flat[perm].reshape(original.shape)
+        return flat[perm].reshape(original.shape)
+    return None
 
 
 def _run_one(task) -> dict:
@@ -219,9 +225,10 @@ def _run_one(task) -> dict:
         run_cfg,
         stopped_small_threshold,
     ) = task
-    strategy = make_strategy(variant, run_cfg)
     state = make_state(run_cfg, seed=seed)
-    apply_variant_state(variant, state)
+    # Variant maps go to the strategy only; state risk_map stays original.
+    risk_map = variant_risk_map(variant, state["risk_map"])
+    strategy = make_strategy(variant, run_cfg, risk_map=risk_map)
     res = simulate(state, strategy, seed=seed, cfg=run_cfg)
     raw_c = res["containment_step"]
     burned_area = int(res["burned_area_cells"])
@@ -249,6 +256,7 @@ def _run_one(task) -> dict:
 def run_fireline_experiments(
     seeds=None,
     scenarios=None,
+    variants=None,
     base_cfg: dict | None = None,
     root_config: dict | None = None,
     scenarios_dir: Path | None = None,
@@ -269,6 +277,10 @@ def run_fireline_experiments(
     unknown = [s for s in scenario_names if s not in SCENARIOS]
     if unknown:
         raise KeyError(f"Unknown scenarios {unknown}; choose from {list(SCENARIOS)}")
+    variant_names = list(VARIANTS if variants is None else variants)
+    unknown = [v for v in variant_names if v not in VARIANTS]
+    if unknown:
+        raise KeyError(f"Unknown variants {unknown}; choose from {list(VARIANTS)}")
     if seeds is None:
         start = int(root_agents.get("seed_start", 0))
         seeds = list(range(start, start + int(root_agents.get("seed_count", 30))))
@@ -292,7 +304,7 @@ def run_fireline_experiments(
     for scenario in scenario_names:
         scenario_cfg = scenario_cfgs[scenario]
         for seed in seeds:
-            for variant in VARIANTS:
+            for variant in variant_names:
                 # Deepcopy the config for every single run; never mutate shared.
                 run_cfg = copy.deepcopy(scenario_cfg)
                 toggles = PRIORITY_TOGGLES.get(variant)

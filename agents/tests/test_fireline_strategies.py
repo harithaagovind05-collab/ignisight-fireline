@@ -295,6 +295,26 @@ def test_priority_spare_units_reuse_best_scored_cell():
     assert set(targets) == {(20, 20), (30, 30)}
 
 
+def test_priority_custom_ones_risk_map_differs_from_real_map():
+    cfg = _sim_cfg()
+    state = _priority_state(
+        burning=[(20, 18, 1), (20, 22, 1)],
+        units=[{"id": "u1", "pos": (20, 20), "speed": 3.0, "cooldown_remaining": 0}],
+        prior=np.full((8, 64, 64), 0.1, dtype=np.float32),
+    )
+    state["risk_map"][:] = 0.2
+    state["risk_map"][20, 22] = 0.9
+    real = PriorityFirelineStrategy(cfg).act(copy.deepcopy(state), 0)["orders"]
+    assert real[0]["target"] == (20, 22)
+
+    ones = np.ones((64, 64), dtype=np.float32)
+    flat = PriorityFirelineStrategy(cfg, risk_map=ones).act(
+        copy.deepcopy(state), 0
+    )["orders"]
+    assert flat[0]["target"] != real[0]["target"]
+    assert flat[0]["target"] == (20, 18)
+
+
 def test_priority_prefers_higher_risk_cell():
     cfg = _sim_cfg()
     state = _priority_state(
@@ -493,8 +513,8 @@ def test_replanning_switches_at_once_when_score_above_margin():
     first = strategy.act(state, 0)["orders"]
     assert first[0]["target"] == (20, 18)
 
-    state["risk_map"][20, 18] = 0.1
-    state["risk_map"][20, 22] = 0.9
+    strategy.risk_map[20, 18] = 0.1
+    strategy.risk_map[20, 22] = 0.9
     second = strategy.act(state, 1)["orders"]
     assert second[0]["target"] == (20, 22)
     assert strategy.target_changes["u1"] == 1
@@ -588,13 +608,13 @@ def test_replanning_switches_only_above_margin():
     assert strategy.act(state, 0)["orders"][0]["target"] == (20, 18)
 
     # New score 0.55 is not greater than old 0.5 * 1.25 = 0.625 -> keep.
-    state["risk_map"][20, 18] = 0.5
-    state["risk_map"][20, 22] = 0.55
+    strategy.risk_map[20, 18] = 0.5
+    strategy.risk_map[20, 22] = 0.55
     assert strategy.act(state, 2)["orders"][0]["target"] == (20, 18)
     assert strategy.target_changes["u1"] == 0
 
     # New score 0.8 is greater than 0.625 -> switch.
-    state["risk_map"][20, 22] = 0.8
+    strategy.risk_map[20, 22] = 0.8
     assert strategy.act(state, 4)["orders"][0]["target"] == (20, 22)
     assert strategy.target_changes["u1"] == 1
     assert strategy.voluntary_switches["u1"] == 1
