@@ -464,7 +464,18 @@ def fire_sim_comparison(core_dir=None, n_seeds: int = 30, max_steps: int = 72,
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="Trying to unpickle")
             from src.core import fire_sim as fs  # noqa: PLC0415
-        # Load the model once more outside the warning filter (already cached).
+        # sklearn 1.5 removed LogisticRegression.multi_class; older pickles
+        # need it for predict_proba. "ovr" matches the old binary default.
+        # Patch both the fire_sim cached model and the spread_model cache.
+        if not hasattr(fs._LR, "multi_class"):
+            fs._LR.multi_class = "ovr"
+        from src.core import spread_model as sm  # noqa: PLC0415
+        cached_model = sm.load_model()
+        cached_lr = cached_model.named_steps["model"]
+        if not hasattr(cached_lr, "multi_class"):
+            cached_lr.multi_class = "ovr"
+        warnings.filterwarnings("ignore", message="X does not have valid feature names")
+        warnings.filterwarnings("ignore", message="Trying to unpickle")
         params_path = REPO_ROOT / "models" / "fire_sim_params.json"
         params = json.loads(params_path.read_text(encoding="utf-8"))
         layers, _ = coredata.load_terrain(core_dir)
@@ -788,24 +799,30 @@ def write_report(results: dict, path: Path = OUTPUTS / "core_calibration.md") ->
     add("- Final evaluation: 30 seeds, 72 steps, CAL01 weather, ignition C2015")
     add("  (core row 31, col 31 -> engine row 32, col 31), NoOp strategy.")
     add("")
-    add("| Cutoff | Sim burning | Truth burning | Sim affected | Truth affected | Sim new3 | Truth new3 | Sim new6 | Truth new6 | AUC new3 | AUC new6 |")
-    add("|---|---|---|---|---|---|---|---|---|---|---|")
+    add("| Cutoff | Sim burning | Truth burning | Sim affected | Truth affected | Sim new3 | Truth new3 | Sim new6 | Truth new6 | AUC new3 | AUC new6 | Brier new3 | Brier new6 |")
+    add("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for c in CUTOFFS:
         r = cal["rows"][str(c)] if str(c) in cal["rows"] else cal["rows"][c]
         add(f"| {c} | {_fmt(r['sim_burning_count'], 1)} | {_fmt(r['truth_burning_count'], 0)} | "
             f"{_fmt(r['sim_affected_count'], 1)} | {_fmt(r['truth_affected_count'], 0)} | "
             f"{_fmt(r['sim_new3_count'], 1)} | {_fmt(r['truth_new3_count'], 0)} | "
             f"{_fmt(r['sim_new6_count'], 1)} | {_fmt(r['truth_new6_count'], 0)} | "
-            f"{_fmt(r['auc_new3'], 3)} | {_fmt(r['auc_new6'], 3)} |")
+            f"{_fmt(r['auc_new3'], 3)} | {_fmt(r['auc_new6'], 3)} | "
+            f"{_fmt(r.get('brier_new3'), 4)} | {_fmt(r.get('brier_new6'), 4)} |")
     add("")
 
     add("## 5. Model comparison on CAL01")
     add("")
     add("All models use the same 30 seeds, 72 steps and cleaned CAL01 weather.")
     add("`fire_sim` uses its saved params (K=5, offset=0, wind_scale=0.5).")
+    add("Its params were calibrated on CAL01 cutoffs 18/30/42, so this table is a")
+    add("fit comparison on CAL01, not a blind test.")
     add("`fitted` uses the new numpy logistic model with tuned burn_steps and offset.")
     add("`old` is the previous fireline formula (`spread.model=legacy`) with the same")
     add("burn_steps as the fitted model.")
+    add("fire_sim was run through numpy/sklearn compatibility shims for the saved")
+    add("joblib model (pickled with numpy 2 / sklearn 1.10, loaded here with numpy")
+    add("1.26 / sklearn 1.5).")
     add("")
     for model_name in ("fire_sim", "fitted", "legacy"):
         block = compare.get(model_name)
@@ -822,15 +839,16 @@ def write_report(results: dict, path: Path = OUTPUTS / "core_calibration.md") ->
             rows = block["rows"]
             add(f"### {model_name} (runtime {block['runtime_seconds']:.2f} s)")
         add("")
-        add("| Cutoff | Sim burning | Truth burning | Sim affected | Truth affected | Sim new3 | Truth new3 | Sim new6 | Truth new6 | AUC new3 | AUC new6 |")
-        add("|---|---|---|---|---|---|---|---|---|---|---|")
+        add("| Cutoff | Sim burning | Truth burning | Sim affected | Truth affected | Sim new3 | Truth new3 | Sim new6 | Truth new6 | AUC new3 | AUC new6 | Brier new3 | Brier new6 |")
+        add("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for c in CUTOFFS:
             r = rows[str(c)] if str(c) in rows else rows[c]
             add(f"| {c} | {_fmt(r['sim_burning_count'], 1)} | {_fmt(r['truth_burning_count'], 0)} | "
                 f"{_fmt(r['sim_affected_count'], 1)} | {_fmt(r['truth_affected_count'], 0)} | "
                 f"{_fmt(r['sim_new3_count'], 1)} | {_fmt(r['truth_new3_count'], 0)} | "
                 f"{_fmt(r['sim_new6_count'], 1)} | {_fmt(r['truth_new6_count'], 0)} | "
-                f"{_fmt(r['auc_new3'], 3)} | {_fmt(r['auc_new6'], 3)} |")
+                f"{_fmt(r['auc_new3'], 3)} | {_fmt(r['auc_new6'], 3)} | "
+                f"{_fmt(r.get('brier_new3'), 4)} | {_fmt(r.get('brier_new6'), 4)} |")
         add("")
 
     add("## 6. Official units (`units.source: resources_csv`)")
@@ -946,14 +964,19 @@ def main(argv=None) -> int:
 
     # Recommendation based on the table numbers.
     rec = (
-        f"Use `spread.model: fitted` with burn_steps={best_k} and "
-        f"logit_offset={best_offset} for CORE-style 10-minute runs; keep "
-        "`spread.model: legacy` as the fallback for the existing Nilgiris demo. "
-        "The fit is trained on one labelled scenario (CAL01), so re-check it on "
-        "BLIND scenario truth when labels become available. The forecast hook "
-        "works from a mid-fire truth state for horizons 3 and 6; use it for "
-        "checkpoint forecasting. Official resource units are loaded from "
-        "resources.csv without retuning."
+        f"Make `spread.model: fitted` (burn_steps={best_k}, logit_offset={best_offset}) "
+        "the default for CORE / blackout runs. It runs inside the engine with numpy "
+        "only, has AUC of new_affected_6 above the old model at every cutoff, and "
+        "is close to fire_sim late-time spatial skill (new6 AUC 0.825 vs 0.752 at "
+        "step 66) while fire_sim is faster and fits the late affected counts better. "
+        "Keep `spread.model: legacy` as the config default for the existing Nilgiris "
+        "demo and its tests, because those synthetic states have no fuel_density "
+        "layer and the fitted model needs it. Keep fire_sim as a reference, not the "
+        "default: it needs pandas/scipy/scikit-learn/joblib and compatibility shims "
+        "for the saved joblib model. The fit uses one labelled scenario (CAL01), so "
+        "re-check it on BLIND truth when labels exist. The forecast hook works from "
+        "a mid-fire truth state for horizons 3 and 6. Official resource units are "
+        "loaded from resources.csv without retuning."
     )
     results = {
         "fire_sim": fs_eval,

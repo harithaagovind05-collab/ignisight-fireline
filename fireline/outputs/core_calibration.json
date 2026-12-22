@@ -1,6 +1,102 @@
 {
   "fire_sim": {
-    "error": "ModuleNotFoundError: No module named 'numpy._core'"
+    "params": {
+      "K": 5,
+      "logit_offset": 0.0,
+      "wind_scale": 0.5
+    },
+    "n_seeds": 30,
+    "max_step": 72,
+    "runtime_seconds_precompute_logits": 1.0862981000100262,
+    "runtime_seconds_run_simulation": 0.8750546999945072,
+    "runtime_seconds_total": 1.9613528000045335,
+    "rows": {
+      "18": {
+        "sim_burning_count": 83.23333333333332,
+        "truth_burning_count": 94.0,
+        "sim_affected_count": 183.7,
+        "truth_affected_count": 170.0,
+        "sim_new3_count": 77.56666666666666,
+        "truth_new3_count": 73.0,
+        "sim_new6_count": 171.96666666666667,
+        "truth_new6_count": 172.0,
+        "auc_burning": 0.9756953007645226,
+        "auc_affected": 0.9938440860215054,
+        "brier_affected": 0.013269065981148244,
+        "auc_new3": 0.9606213730211993,
+        "brier_new3": 0.015035989717223652,
+        "auc_new6": 0.9686174737605865,
+        "brier_new6": 0.027039417309340185
+      },
+      "30": {
+        "sim_burning_count": 154.2,
+        "truth_burning_count": 209.0,
+        "sim_affected_count": 579.6666666666667,
+        "truth_affected_count": 569.0,
+        "sim_new3_count": 130.46666666666667,
+        "truth_new3_count": 127.0,
+        "sim_new6_count": 279.4,
+        "truth_new6_count": 275.0,
+        "auc_burning": 0.898854066335729,
+        "auc_affected": 0.9870211346128303,
+        "brier_affected": 0.032731790916880894,
+        "auc_new3": 0.8817391049610693,
+        "brier_new3": 0.02794972864895744,
+        "auc_new6": 0.9079748522570099,
+        "brier_new6": 0.05037817766352472
+      },
+      "42": {
+        "sim_burning_count": 235.36666666666667,
+        "truth_burning_count": 338.0,
+        "sim_affected_count": 1203.1666666666667,
+        "truth_affected_count": 1211.0,
+        "sim_new3_count": 199.29999999999998,
+        "truth_new3_count": 229.0,
+        "sim_new6_count": 422.40000000000003,
+        "truth_new6_count": 415.0,
+        "auc_burning": 0.8527756676795138,
+        "auc_affected": 0.9615078157822301,
+        "brier_affected": 0.06965409882890602,
+        "auc_new3": 0.8180145019675107,
+        "brier_new3": 0.05000257069408741,
+        "auc_new6": 0.824237150039005,
+        "brier_new6": 0.08029363039131676
+      },
+      "54": {
+        "sim_burning_count": 324.96666666666664,
+        "truth_burning_count": 404.0,
+        "sim_affected_count": 2104.7333333333336,
+        "truth_affected_count": 2060.0,
+        "sim_new3_count": 241.06666666666666,
+        "truth_new3_count": 226.0,
+        "sim_new6_count": 461.06666666666666,
+        "truth_new6_count": 422.0,
+        "auc_burning": 0.7073538141249581,
+        "auc_affected": 0.9212662475462889,
+        "brier_affected": 0.11198743216223936,
+        "auc_new3": 0.6690225634733548,
+        "brier_new3": 0.05704770065695516,
+        "auc_new6": 0.7235708194624378,
+        "brier_new6": 0.09765781205369894
+      },
+      "66": {
+        "sim_burning_count": 223.2,
+        "truth_burning_count": 398.0,
+        "sim_affected_count": 2917.1,
+        "truth_affected_count": 2920.0,
+        "sim_new3_count": 141.33333333333331,
+        "truth_new3_count": 242.0,
+        "sim_new6_count": 257.4333333333333,
+        "truth_new6_count": 409.0,
+        "auc_burning": 0.6887577204464476,
+        "auc_affected": 0.877163889281175,
+        "brier_affected": 0.10278120536989431,
+        "auc_new3": 0.7140196824706394,
+        "brier_new3": 0.056728363324764365,
+        "auc_new6": 0.7519433122455186,
+        "brier_new6": 0.08751928020565554
+      }
+    }
   },
   "fit": {
     "features": [
@@ -635,7 +731,7 @@
         "brier_new6": 0.08356441016852328
       }
     },
-    "runtime_seconds": 9.774122999995598,
+    "runtime_seconds": 9.18564769999648,
     "seeds": [
       0,
       1,
@@ -668,11 +764,107 @@
       28,
       29
     ],
-    "recommendation": "Use `spread.model: fitted` with burn_steps=4 and logit_offset=0.0 for CORE-style 10-minute runs; keep `spread.model: legacy` as the fallback for the existing Nilgiris demo. The fit is trained on one labelled scenario (CAL01), so re-check it on BLIND scenario truth when labels become available. The forecast hook works from a mid-fire truth state for horizons 3 and 6; use it for checkpoint forecasting. Official resource units are loaded from resources.csv without retuning."
+    "recommendation": "Make `spread.model: fitted` (burn_steps=4, logit_offset=0.0) the default for CORE / blackout runs. It runs inside the engine with numpy only, has AUC of new_affected_6 above the old model at every cutoff, and is close to fire_sim late-time spatial skill (new6 AUC 0.825 vs 0.752 at step 66) while fire_sim is faster and fits the late affected counts better. Keep `spread.model: legacy` as the config default for the existing Nilgiris demo and its tests, because those synthetic states have no fuel_density layer and the fitted model needs it. Keep fire_sim as a reference, not the default: it needs pandas/scipy/scikit-learn/joblib and compatibility shims for the saved joblib model. The fit uses one labelled scenario (CAL01), so re-check it on BLIND truth when labels exist. The forecast hook works from a mid-fire truth state for horizons 3 and 6. Official resource units are loaded from resources.csv without retuning."
   },
   "comparison": {
     "fire_sim": {
-      "error": "ModuleNotFoundError: No module named 'numpy._core'"
+      "params": {
+        "K": 5,
+        "logit_offset": 0.0,
+        "wind_scale": 0.5
+      },
+      "n_seeds": 30,
+      "max_step": 72,
+      "runtime_seconds_precompute_logits": 1.0862981000100262,
+      "runtime_seconds_run_simulation": 0.8750546999945072,
+      "runtime_seconds_total": 1.9613528000045335,
+      "rows": {
+        "18": {
+          "sim_burning_count": 83.23333333333332,
+          "truth_burning_count": 94.0,
+          "sim_affected_count": 183.7,
+          "truth_affected_count": 170.0,
+          "sim_new3_count": 77.56666666666666,
+          "truth_new3_count": 73.0,
+          "sim_new6_count": 171.96666666666667,
+          "truth_new6_count": 172.0,
+          "auc_burning": 0.9756953007645226,
+          "auc_affected": 0.9938440860215054,
+          "brier_affected": 0.013269065981148244,
+          "auc_new3": 0.9606213730211993,
+          "brier_new3": 0.015035989717223652,
+          "auc_new6": 0.9686174737605865,
+          "brier_new6": 0.027039417309340185
+        },
+        "30": {
+          "sim_burning_count": 154.2,
+          "truth_burning_count": 209.0,
+          "sim_affected_count": 579.6666666666667,
+          "truth_affected_count": 569.0,
+          "sim_new3_count": 130.46666666666667,
+          "truth_new3_count": 127.0,
+          "sim_new6_count": 279.4,
+          "truth_new6_count": 275.0,
+          "auc_burning": 0.898854066335729,
+          "auc_affected": 0.9870211346128303,
+          "brier_affected": 0.032731790916880894,
+          "auc_new3": 0.8817391049610693,
+          "brier_new3": 0.02794972864895744,
+          "auc_new6": 0.9079748522570099,
+          "brier_new6": 0.05037817766352472
+        },
+        "42": {
+          "sim_burning_count": 235.36666666666667,
+          "truth_burning_count": 338.0,
+          "sim_affected_count": 1203.1666666666667,
+          "truth_affected_count": 1211.0,
+          "sim_new3_count": 199.29999999999998,
+          "truth_new3_count": 229.0,
+          "sim_new6_count": 422.40000000000003,
+          "truth_new6_count": 415.0,
+          "auc_burning": 0.8527756676795138,
+          "auc_affected": 0.9615078157822301,
+          "brier_affected": 0.06965409882890602,
+          "auc_new3": 0.8180145019675107,
+          "brier_new3": 0.05000257069408741,
+          "auc_new6": 0.824237150039005,
+          "brier_new6": 0.08029363039131676
+        },
+        "54": {
+          "sim_burning_count": 324.96666666666664,
+          "truth_burning_count": 404.0,
+          "sim_affected_count": 2104.7333333333336,
+          "truth_affected_count": 2060.0,
+          "sim_new3_count": 241.06666666666666,
+          "truth_new3_count": 226.0,
+          "sim_new6_count": 461.06666666666666,
+          "truth_new6_count": 422.0,
+          "auc_burning": 0.7073538141249581,
+          "auc_affected": 0.9212662475462889,
+          "brier_affected": 0.11198743216223936,
+          "auc_new3": 0.6690225634733548,
+          "brier_new3": 0.05704770065695516,
+          "auc_new6": 0.7235708194624378,
+          "brier_new6": 0.09765781205369894
+        },
+        "66": {
+          "sim_burning_count": 223.2,
+          "truth_burning_count": 398.0,
+          "sim_affected_count": 2917.1,
+          "truth_affected_count": 2920.0,
+          "sim_new3_count": 141.33333333333331,
+          "truth_new3_count": 242.0,
+          "sim_new6_count": 257.4333333333333,
+          "truth_new6_count": 409.0,
+          "auc_burning": 0.6887577204464476,
+          "auc_affected": 0.877163889281175,
+          "brier_affected": 0.10278120536989431,
+          "auc_new3": 0.7140196824706394,
+          "brier_new3": 0.056728363324764365,
+          "auc_new6": 0.7519433122455186,
+          "brier_new6": 0.08751928020565554
+        }
+      }
     },
     "fitted": {
       "rows": {
@@ -762,7 +954,7 @@
           "brier_new6": 0.08356441016852328
         }
       },
-      "runtime_seconds": 9.774122999995598
+      "runtime_seconds": 9.18564769999648
     },
     "legacy": {
       "rows": {
@@ -852,7 +1044,7 @@
           "brier_new6": 0.1051413881748072
         }
       },
-      "runtime_seconds": 0.9965954999934183
+      "runtime_seconds": 0.9072940000041854
     }
   },
   "official_units": {
@@ -969,7 +1161,7 @@
         "resources_used_std": 0.0,
         "distance_travelled_mean": 0.0,
         "units_used_mean": 0.0,
-        "runtime_seconds": 9.345872999998392
+        "runtime_seconds": 8.858832900004927
       },
       "nearest": {
         "n_seeds": 30,
@@ -1014,7 +1206,7 @@
         "resources_used_std": 28.488029347288204,
         "distance_travelled_mean": 245.13503585123505,
         "units_used_mean": 4.033333333333333,
-        "runtime_seconds": 1.884327600011602
+        "runtime_seconds": 1.75237850000849
       }
     }
   },
@@ -1024,7 +1216,7 @@
       "18": {
         "start_t": 18,
         "n_runs": 30,
-        "runtime_3": 0.432197999994969,
+        "runtime_3": 0.30869380000513047,
         "horizon_3": {
           "shape": [
             64,
@@ -1038,7 +1230,7 @@
           "auc": 0.9737615078634719,
           "brier": 0.009213261648745521
         },
-        "runtime_6": 0.8338324999931501,
+        "runtime_6": 0.5723906000057468,
         "horizon_6": {
           "shape": [
             64,
@@ -1056,7 +1248,7 @@
       "30": {
         "start_t": 30,
         "n_runs": 30,
-        "runtime_3": 0.45282109999971,
+        "runtime_3": 0.3074281000008341,
         "horizon_3": {
           "shape": [
             64,
@@ -1070,7 +1262,7 @@
           "auc": 0.9876256662344257,
           "brier": 0.015018234132958615
         },
-        "runtime_6": 0.8588491999980761,
+        "runtime_6": 0.6777173000009498,
         "horizon_6": {
           "shape": [
             64,
@@ -1088,7 +1280,7 @@
       "42": {
         "start_t": 42,
         "n_runs": 30,
-        "runtime_3": 0.44604480000270996,
+        "runtime_3": 0.3457913999882294,
         "horizon_3": {
           "shape": [
             64,
@@ -1102,7 +1294,7 @@
           "auc": 0.97495945102932,
           "brier": 0.029960598896769112
         },
-        "runtime_6": 0.8541641999909189,
+        "runtime_6": 0.9485570999968331,
         "horizon_6": {
           "shape": [
             64,
@@ -1120,7 +1312,7 @@
       "54": {
         "start_t": 54,
         "n_runs": 30,
-        "runtime_3": 0.4358849999989616,
+        "runtime_3": 0.38356289999501314,
         "horizon_3": {
           "shape": [
             64,
@@ -1134,7 +1326,7 @@
           "auc": 0.9642252223423742,
           "brier": 0.04705039465695204
         },
-        "runtime_6": 0.7808198999991873,
+        "runtime_6": 0.652596399988397,
         "horizon_6": {
           "shape": [
             64,
@@ -1152,7 +1344,7 @@
       "66": {
         "start_t": 66,
         "n_runs": 30,
-        "runtime_3": 0.4641313000029186,
+        "runtime_3": 0.3663728999963496,
         "horizon_3": {
           "shape": [
             64,
@@ -1166,7 +1358,7 @@
           "auc": 0.9439367450731088,
           "brier": 0.08342840778923254
         },
-        "runtime_6": 0.8028187000018079,
+        "runtime_6": 0.6983643999992637,
         "horizon_6": {
           "shape": [
             64,
