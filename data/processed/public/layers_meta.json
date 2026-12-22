@@ -1,6 +1,7 @@
 {
   "source_folder": "data\\supplementary",
   "output_folder": "data\\processed\\public",
+  "orientation": "row 0 = north, verified",
   "grid_size": 64,
   "box_km": 6.4,
   "centre_lat": 11.444215517336811,

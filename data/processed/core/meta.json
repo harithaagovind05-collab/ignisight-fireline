@@ -3,7 +3,7 @@
   "output_folder": "data\\processed\\core",
   "grid_size": 64,
   "cell_size_m": 100.0,
-  "orientation": "DATASET orientation: row 0 = south edge, +row = north, +col = east. Engine orientation (row 0 = north) is obtained by applying to_engine_orientation (np.flipud) to each array.",
+  "orientation": "row 0 = south; platform/data/processed files are already flipped to engine orientation",
   "dataset_orientation": "row 0 = south edge",
   "engine_orientation": "row 0 = north",
   "conversion_to_engine": "np.flipud (to_engine_orientation)",

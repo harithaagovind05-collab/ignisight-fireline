@@ -310,6 +310,80 @@ def odds_multipliers(model: Any = None) -> Dict[str, float]:
     return {name: float(math.exp(v)) for name, v in coefs.items()}
 
 
+def standardised_importance(model: Any = None) -> Dict[str, float]:
+    """Return |raw coefficient| x training feature std for the logistic model.
+
+    The model pipeline standardises features first (StandardScaler), so the
+    scaler-space coefficient is already the standardised importance. Computing
+    |scaled coef| x std again would double-scale. Here we use the single
+    scaling: |raw coef| x feature std = |scaled coef|.
+    """
+    if model is None:
+        model = load_model()
+    if hasattr(model, "named_steps"):
+        lr = model.named_steps["model"]
+        scaler = model.named_steps["scaler"]
+    else:
+        lr = model
+        scaler = None
+    coefs = np.asarray(lr.coef_[0], dtype=float)
+    if scaler is not None:
+        std = np.asarray(scaler.scale_, dtype=float)
+        raw = coefs / std
+        values = np.abs(raw) * std
+    else:
+        raw = coefs
+        values = np.abs(coefs)
+    return {name: float(v) for name, v in zip(FEATURE_NAMES, values)}
+
+
+def training_feature_std(model: Any = None) -> Dict[str, float]:
+    if model is None:
+        model = load_model()
+    scaler = model.named_steps["scaler"]
+    return {name: float(v) for name, v in zip(FEATURE_NAMES, np.asarray(scaler.scale_, dtype=float))}
+
+
+def permutation_importance_grouped_cv(
+    X: Optional[pd.DataFrame] = None,
+    y: Optional[np.ndarray] = None,
+    groups: Optional[np.ndarray] = None,
+    model_name: str = "logistic_regression",
+    n_splits: int = 5,
+    n_repeats: int = 20,
+    random_state: int = 42,
+) -> Dict[str, float]:
+    """Permutation importance with grouped CV by scenario_id.
+
+    For each GroupKFold fold the model is fit on the train part and features
+    are permuted on the validation part. The score is average precision
+    (PR-AUC); importance is the mean PR-AUC drop over repeats and folds.
+    """
+    from sklearn.base import clone
+    from sklearn.inspection import permutation_importance
+    from sklearn.model_selection import GroupKFold
+
+    if X is None or y is None or groups is None:
+        X, y, groups, _ = prepare_training_data()
+    model = make_models(random_state=random_state)[model_name]
+    gkf = GroupKFold(n_splits=n_splits)
+    fold_importances = []
+    for tr_idx, va_idx in gkf.split(X, y, groups):
+        fitted = clone(model)
+        fitted.fit(X.iloc[tr_idx], y[tr_idx])
+        result = permutation_importance(
+            fitted,
+            X.iloc[va_idx],
+            y[va_idx],
+            scoring="average_precision",
+            n_repeats=n_repeats,
+            random_state=random_state,
+        )
+        fold_importances.append(np.asarray(result.importances_mean, dtype=float))
+    mean_importance = np.mean(fold_importances, axis=0)
+    return {name: float(v) for name, v in zip(FEATURE_NAMES, mean_importance)}
+
+
 if __name__ == "__main__":
     X, y, groups, med = prepare_training_data()
     cv = cross_validate(X, y, groups)
