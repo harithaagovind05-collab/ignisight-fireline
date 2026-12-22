@@ -197,3 +197,5 @@ Blind leakage test (overall): `max_diff = 0.000e+00`, `pass = True`.
 - Adjacent baseline uses fused affected probability > 0.5 as the current area.
 - Sampling uses 200 ensemble members; Monte Carlo noise remains.
 - Platt calibration is fitted on four `CAL01` checkpoints and applied to the fifth (LOCO). Blind `sim_only` calibration uses all `CAL01` out-of-fold raw `sim_only` forecasts.
+- At CAL01 cutoff 54, `p_affected_now` over-predicts (expected 3442 cells vs 2060 true), so the cap lowers new-spread PR-AUC there.
+- Saved models were pickled under different scikit-learn versions (1.9.0 and 1.10.0).
