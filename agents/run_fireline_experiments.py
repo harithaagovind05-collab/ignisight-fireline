@@ -297,19 +297,47 @@ def run_fireline_experiments(
     base_cfg = base_cfg or load_sim_config(FIRELINE_CONFIG_PATH)
     if scenarios_dir is None:
         scenarios_dir = _scenario_dir(root_config)
-    scenario_names = list(SCENARIOS if scenarios is None else scenarios)
-    unknown = [s for s in scenario_names if s not in SCENARIOS]
-    if unknown:
-        raise KeyError(f"Unknown scenarios {unknown}; choose from {list(SCENARIOS)}")
-    variant_names = list(VARIANTS if variants is None else variants)
-    unknown = [v for v in variant_names if v not in VARIANTS]
-    if unknown:
-        raise KeyError(f"Unknown variants {unknown}; choose from {list(VARIANTS)}")
-    if seeds is None:
-        start = int(root_agents.get("seed_start", 0))
-        seeds = list(range(start, start + int(root_agents.get("seed_count", 30))))
+    if use_real_resources(root_agents):
+        # Resource-sweep mode: scale real unit count and capacity from the
+        # full 6-unit real_resources (speed, capacity, cooldown fixed at
+        # real values). Baseline only, all 6 scenarios.
+        if scenarios is None:
+            scenario_names = [
+                "calm", "calm_baseline", "dry_multi_ignition",
+                "wind_shift", "windy_dry", "windy_shift",
+            ]
+        else:
+            scenario_names = [s for s in scenarios if s in SCENARIOS]
+            if len(scenario_names) < len(scenarios):
+                missing = set(scenarios) - set(SCENARIOS)
+                raise KeyError(
+                    f"Unknown scenario(s) in sweep: {sorted(missing)}; "
+                    f"choose from {list(SCENARIOS)}"
+                )
+        variant_names = ["baseline"]
+        seed_start = int(root_agents.get("seed_start", 0))
+        seed_count = int(root_agents.get("seed_count", 30))
+        seeds = list(range(seed_start, seed_start + seed_count))
+        RUN_REAL_COUNTS = (1, 2, 3, 4, 5, 6)
     else:
-        seeds = [int(s) for s in seeds]
+        scenario_names = list(SCENARIOS if scenarios is None else scenarios)
+        unknown = [s for s in scenario_names if s not in SCENARIOS]
+        if unknown:
+            raise KeyError(
+                f"Unknown scenarios {unknown}; choose from {list(SCENARIOS)}"
+            )
+        variant_names = list(VARIANTS if variants is None else variants)
+        unknown = [v for v in variant_names if v not in VARIANTS]
+        if unknown:
+            raise KeyError(
+                f"Unknown variants {unknown}; choose from {list(VARIANTS)}"
+            )
+        if seeds is None:
+            start = int(root_agents.get("seed_start", 0))
+            seeds = list(range(start, start + int(root_agents.get("seed_count", 30))))
+        else:
+            seeds = [int(s) for s in seeds]
+        RUN_REAL_COUNTS = None
     grid_size = int(base_cfg.get("grid_size", 64))
     stopped_small_frac = float(root_agents.get("stopped_small_frac", 0.05))
     stopped_small_threshold = stopped_small_frac * grid_size * grid_size
@@ -317,12 +345,24 @@ def run_fireline_experiments(
         n_workers = int(root_agents.get("n_workers", 1) or 1)
     n_workers = max(1, int(n_workers))
 
-    scenario_cfgs = {
-        name: build_scenario_cfg(
-            base_cfg, name, root_agents, scenarios_dir=scenarios_dir
-        )
-        for name in scenario_names
-    }
+    if use_real_resources(root_agents):
+        # Scale real unit count and capacity from the full 6-unit
+        # real_resources; speed/capacity/cooldown fixed at real values.
+        # RUN_REAL_COUNTS is None outside the sweep (full 6-unit run).
+        sweep = getattr(root_agents, "sweep", False) or RUN_REAL_COUNTS is not None
+        scenario_cfgs = {
+            name: build_scenario_cfg(
+                base_cfg, name, root_agents, scenarios_dir=scenarios_dir
+            )
+            for name in scenario_names
+        }
+    else:
+        scenario_cfgs = {
+            name: build_scenario_cfg(
+                base_cfg, name, root_agents, scenarios_dir=scenarios_dir
+            )
+            for name in scenario_names
+        }
 
     tasks = []
     for scenario in scenario_names:
