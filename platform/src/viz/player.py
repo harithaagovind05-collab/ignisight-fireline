@@ -347,18 +347,90 @@ def jump_to_replan(events: list, label: str | None) -> int | None:
             return int(option["step"])
     return None
 
-def headline_percent(lb: "pd.DataFrame") -> float | None:
-    """Compute headline percent: risk_firebreak cut burned area by X% vs nearest."""
+def headline_percent(lb: "pd.DataFrame", baseline: str = "nearest") -> float | None:
+    """Compute headline percent: risk_firebreak cut burned area by X% vs baseline."""
     import pandas as pd
     try:
-        nearest_mean = float(lb[lb["strategy"] == "nearest"]["burned_cells_mean"].iloc[0])
+        baseline_mean = float(lb[lb["strategy"] == baseline]["burned_cells_mean"].iloc[0])
         rf_mean = float(lb[lb["strategy"] == "risk_firebreak"]["burned_cells_mean"].iloc[0])
     except (KeyError, IndexError, ValueError):
         return None
-    if nearest_mean == 0:
+    if baseline_mean == 0:
         return None
-    pct = (nearest_mean - rf_mean) / nearest_mean * 100.0
+    pct = (baseline_mean - rf_mean) / baseline_mean * 100.0
     return pct
+
+
+def ever_ignited_by_strategy(root: Path | str | None = None, seeds: list[int] | None = None) -> dict:
+    """Mean cells ever in state 1 or 2, computed by the dashboard from run files."""
+    root_path = Path(root) if root is not None else project_root()
+    cfg = load_config(root_path)
+    if seeds is None:
+        seeds = [int(s) for s in cfg["runs"]["seeds"]]
+    out: dict[str, float | None] = {}
+    for strategy in STRATEGIES:
+        counts: list[int] = []
+        for seed in seeds:
+            run_path = root_path / results_rel(cfg, f"{strategy}_{seed}.npz")
+            if not run_path.exists():
+                continue
+            try:
+                with np.load(run_path, allow_pickle=True) as z:
+                    fs = np.asarray(z["fire_state"])
+                ever = int((((fs == 1) | (fs == 2)).any(axis=0)).sum())
+                counts.append(ever)
+            except Exception:  # noqa: BLE001
+                continue
+        out[strategy] = (float(sum(counts) / len(counts)) if counts else None)
+    return out
+
+
+def wind_source_match(root: Path | str | None = None) -> str:
+    """Say whether the active wind schedule matches the core or a public scenario."""
+    root_path = Path(root) if root is not None else project_root()
+    try:
+        cfg = load_config(root_path)
+    except Exception:  # noqa: BLE001
+        return "unknown"
+    rel = processed_rel(cfg, "wind_schedule.npy")
+    path = root_path / rel
+    if not path.exists():
+        return "unknown"
+    try:
+        wind = np.load(path)
+    except Exception:  # noqa: BLE001
+        return "unknown"
+    n_steps = int(cfg["time"]["n_steps"])
+    step_minutes = int(cfg["time"].get("step_minutes", 10))
+    if str(root_path) not in __import__("sys").path:
+        __import__("sys").path.insert(0, str(root_path))
+    try:
+        from src.data import real_adapters
+    except Exception:  # noqa: BLE001
+        real_adapters = None
+    matches: list[str] = []
+    if real_adapters is not None:
+        core_path = root_path.parent / "data" / "processed" / "core" / "wind_hourly.npz"
+        if core_path.exists():
+            try:
+                core_wind = real_adapters.wind_schedule_from_core_hourly(core_path, n_steps, step_minutes)
+                if np.allclose(wind, core_wind):
+                    matches.append("core")
+            except Exception:  # noqa: BLE001
+                pass
+        scen_path = root_path.parent / "data" / "processed" / "public" / "scenarios" / "windy_dry.npz"
+        if scen_path.exists():
+            try:
+                scen_wind = real_adapters.wind_schedule_from_scenario(scen_path)
+                if np.allclose(wind, scen_wind):
+                    matches.append("windy_dry public scenario")
+            except Exception:  # noqa: BLE001
+                pass
+    if len(matches) == 2:
+        return "core and windy_dry public scenario"
+    if matches:
+        return matches[0]
+    return "neither"
 
 
 def data_source_notice(root: Path | str | None = None) -> str | None:
@@ -494,6 +566,7 @@ def layer_source_notice(root: Path | str | None = None) -> str | None:
 
 def core_vs_supplementary_rows(root: Path | str | None = None) -> list[list[str]]:
     """Rows [item, source, detail] for the Methods core vs supplementary table."""
+    root_path = Path(root) if root is not None else project_root()
     payload = data_source_payload(root)
     if not payload:
         return []
@@ -511,6 +584,7 @@ def core_vs_supplementary_rows(root: Path | str | None = None) -> list[list[str]
     weather_detail = f"{weather_file} -> wind_schedule.npy" if weather_file else "wind_schedule.npy"
     if weather.get("note"):
         weather_detail += f" ({weather['note']})"
+    weather_detail += f"; matches {wind_source_match(root_path)}"
     rows.append(["Weather (wind)", str(weather.get("source", "unknown")), weather_detail])
     risk = payload.get("risk_map") or {}
     rows.append(["Risk map", str(risk.get("source", "unknown")), "scenario risk_map.npy"])

@@ -61,13 +61,23 @@ except player.InvalidFileError as exc:
     st.error(str(exc))
     st.stop()
 
-# Headline card
-pct = player.headline_percent(lb)
-if pct is not None:
-    st.metric(
-        "risk_firebreak cut burned area by X% vs nearest",
-        f"{pct:.1f}%",
-    )
+# Headline card: vs none and vs nearest.
+for baseline in ("none", "nearest"):
+    baseline_mean = None
+    try:
+        baseline_mean = float(lb[lb["strategy"] == baseline]["burned_cells_mean"].iloc[0])
+    except (KeyError, IndexError, ValueError):
+        baseline_mean = None
+    pct = player.headline_percent(lb, baseline)
+    if baseline_mean == 0:
+        st.info("baseline burned 0 cells: no percent")
+    elif pct is not None:
+        st.metric(
+            f"risk_firebreak cut burned area by X% vs {baseline}",
+            f"{pct:.1f}%",
+        )
+    else:
+        st.info("baseline burned 0 cells: no percent")
 
 # Bars with error bars
 st.header("Strategy comparison")
@@ -100,9 +110,15 @@ for mean_col, std_col, label in metrics_to_show:
     )
     st.plotly_chart(fig, use_container_width=True)
 
-# Ranked table
+# Ranked table (ever ignited computed by the dashboard from run files)
 st.header("Ranked table")
-st.text(str(lb.to_string()))
+ever_ignited = player.ever_ignited_by_strategy(str(ROOT), seeds)
+ranked = lb.copy()
+ranked["ever_ignited (computed by dashboard)"] = ranked["strategy"].map(
+    lambda s: ever_ignited.get(str(s))
+)
+st.caption("Ever ignited column computed by dashboard from run files.")
+st.text(str(ranked.to_string()))
 
 # Burned-area-over-time curves with mean and band, computed from run files
 st.header("Burned area over time")

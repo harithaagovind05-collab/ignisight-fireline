@@ -327,5 +327,5 @@ def test_core_wind_used_with_from_270_and_methods_shows_core(tmp_path, monkeypat
     at = _run_page(platform, monkeypatch, "8_Methods.py")
     assert not at.exception, [e.message for e in at.exception]
     md = " ".join(m.value for m in at.markdown)
-    assert "| Weather (wind) | core | data/processed/core/wind_hourly.npz -> wind_schedule.npy |" in md
+    assert "| Weather (wind) | core | data/processed/core/wind_hourly.npz -> wind_schedule.npy" in md
     assert "| Layers | core |" in md

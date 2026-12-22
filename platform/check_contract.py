@@ -559,6 +559,56 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
         if strategy == "none":
             expect(int(mt["units_used"]) == 0 and float(mt["distance"]) == 0.0, "strategy none must not use units")
 
+        # Optional consistency: run unit starts must equal units.json (real profile).
+        _real_root_rel = _norm_rel((cfg.get("paths") or {}).get("real_root", "data_real")).strip("/")
+        _units_json_path = Path(results).parent / _real_root_rel / "units.json"
+        if _units_json_path.exists():
+            try:
+                _uj = json.loads(_units_json_path.read_text(encoding="utf-8"))
+                _expected_starts = [tuple(int(v) for v in u.get("start", []))
+                                    for u in (_uj.get("units") or [])]
+            except Exception:  # noqa: BLE001
+                _expected_starts = None
+            if _expected_starts is not None and len(_expected_starts) == n_units:
+                _run_starts = [tuple(int(v) for v in row) for row in up[0].tolist()]
+                expect(_run_starts == [tuple(int(v) for v in s) for s in _expected_starts],
+                       f"unit starts { _run_starts} != units.json {_expected_starts}")
+
+        # Optional consistency: scenario id and ignition cell.
+                # Re-read scenario_id from the already-opened run (z is closed); use _keys.
+        _scenario_value = None
+        if "scenario_id" in _keys:
+            try:
+                with np.load(p, allow_pickle=True) as _z2:
+                    _sv = _z2["scenario_id"]
+                    _scenario_value = _sv.item() if isinstance(_sv, np.ndarray) and _sv.shape == () else (
+                        _sv.tolist() if isinstance(_sv, np.ndarray) else _sv)
+            except Exception:  # noqa: BLE001
+                _scenario_value = None
+        if _scenario_value is not None:
+            _catalog = Path(results).parent.parent / "real dataset" / "scenario_catalog.csv"
+            _expected_ign = None
+            if _catalog.exists():
+                try:
+                    import csv as _csv
+                    with _catalog.open(newline="", encoding="utf-8") as _fh:
+                        for _row in _csv.DictReader(_fh):
+                            if str(_row.get("scenario_id")) == str(_scenario_value):
+                                cell = str(_row.get("initial_ignition_cell", "")).strip()
+                                if cell.startswith("C") and cell[1:].isdigit():
+                                    _idx = int(cell[1:])
+                                    _expected_ign = {(size - 1 - (_idx // size), _idx % size)}
+                                break
+                except Exception:  # noqa: BLE001
+                    _expected_ign = None
+            if _expected_ign is not None:
+                _actual_ign = {(int(r), int(c)) for r, c in np.argwhere(fs[0] == 1).tolist()}
+                expect(_actual_ign == _expected_ign,
+                       f"scenario {_scenario_value}: ignition {_actual_ign} != {_expected_ign}")
+        else:
+            if "scenario_id" not in keys:
+                raise OutcomeWarning("run does not record its scenario")
+
         # Optional consistency: wind_schedule vs dashboard wind.
         wind_tol = float((cfg.get("checks") or {}).get("wind_tolerance", 0.1))
         recorded_wind = _run_wind if '_run_wind' in locals() else None
