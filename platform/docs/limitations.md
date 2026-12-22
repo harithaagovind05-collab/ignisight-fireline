@@ -12,7 +12,6 @@
 - The real grid is 800 x 800 cells at 30 m. The real run uses 32 units, 10 seeds and 10 steps.
 - The real run does not record the simulation scenario in its result files. The checker reports this as a warning for all 20 run files. TODO owner: Simulation engineer: which scenario id should be recorded in each run file?
 - Strategies tie at the full core fleet: there is one ignition and the fire is contained in 3 to 4 steps. In that case the leaderboard is a tie, not a ranking.
-- Unit and ignition orientation is not confirmed against the engine. The platform assumes core row 0 = south and the layers are north-up. TODO owner: Simulation engineer: confirm this orientation with the engine.
 - The risk model is validated on data according to teammate docs. The platform docs do not state which validation set, split or metric was used. TODO owner: ML lead: state the validation data and metric used for the risk model.
 - The meaning of `fuel_density` compared with vegetation is not confirmed. TODO owner: ML lead: is `fuel_density` the same as, or different from, vegetation fuel load?
 - The moisture layer is a simple uniform time-mean proxy. It is not a full moisture model.
