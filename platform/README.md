@@ -48,6 +48,9 @@ See [docs/contract.md](docs/contract.md).
 | Match | Owner |
 |---|---|
 | config.yaml | Integration |
+| ../data/processed/core/ | ML lead |
+| ../real dataset/ | ML lead |
+| ../core_reference/ | ML lead |
 | data/processed/wind_schedule.npy | Simulation engineer |
 | data/processed/ | ML lead |
 | docs/cleaning_log.md | ML lead |

@@ -117,6 +117,18 @@ def main(argv: list[str] | None = None) -> int:
         info = run_real_adapters(ROOT)
         rows = info.get("rows", []) if isinstance(info, dict) else []
         print_coverage(rows)
+        if isinstance(info, dict) and "layer_source" in info:
+            line = f"[run_all] layer_source: {info['layer_source']}"
+            missing_layers = info.get("core_layers_missing") or []
+            if missing_layers:
+                line += " (core layers missing: " + ", ".join(str(m) for m in missing_layers) + ")"
+            print(line)
+        if isinstance(info, dict) and isinstance(info.get("units"), dict):
+            units_info = info["units"]
+            if units_info.get("found"):
+                print(f"[run_all] units: {units_info.get('count')} from core_resources -> {units_info.get('file')}")
+            else:
+                print(f"[run_all] units missing: {units_info.get('message')}")
         missing = [r["item"] for r in rows
                    if not r.get("found") and not str(r.get("item", "")).startswith("outcome:")]
         if args.skip_check:

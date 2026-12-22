@@ -16,13 +16,24 @@ time:
   step_minutes: 10
 
 units:
-  n_units: 4
+  n_units: 6
+  source: core_resources             # real profile: build units from core_reference/resources.csv
+  # Scalar fallback when units.per_unit is missing for a unit.
   speed_cells_per_step: 3.0      # path cost a unit can move in one 10-minute step (diagonal = sqrt(2))
   capacity_cells_per_step: 8     # burning cells suppressed with one suppress action
   cooldown_steps: 2              # steps a unit must wait between suppress/firebreak actions
-  # Per-unit start cells (row, col), from fireline/config.yaml.
-  # A single [row, col] pair still works and starts unit k at (row, col + k).
-  start_position: [[18, 18], [18, 46], [46, 18], [46, 46]]
+  # Per-unit start cells (row, col). A single [row, col] pair still works and
+  # starts unit k at (row, col + k). These 6 cells come from core resources.csv.
+  start_position: [[0, 0], [0, 63], [63, 0], [63, 63], [0, 32], [32, 0]]
+  # Per-unit rules from core_reference/resources.csv (speed m/min * 10 / 100,
+  # capacity as given, cooldown ceil(min / 10)). Mock uses the same 6 units.
+  per_unit:
+    - {speed_cells_per_step: 9.0, capacity_cells_per_step: 8, cooldown_steps: 3}
+    - {speed_cells_per_step: 8.0, capacity_cells_per_step: 10, cooldown_steps: 4}
+    - {speed_cells_per_step: 7.0, capacity_cells_per_step: 12, cooldown_steps: 5}
+    - {speed_cells_per_step: 10.0, capacity_cells_per_step: 6, cooldown_steps: 3}
+    - {speed_cells_per_step: 6.0, capacity_cells_per_step: 14, cooldown_steps: 5}
+    - {speed_cells_per_step: 8.5, capacity_cells_per_step: 9, cooldown_steps: 4}
 
 wind:
   base_speed_kmh: 14.0
@@ -46,7 +57,7 @@ monte_carlo:
   snapshot_every: 6              # save burn_prob every 6 steps
 
 sensitivity:
-  n_units: [1, 2, 3, 4, 6]       # unit counts for the sensitivity sweep
+  n_units: [1, 2, 3, 4, 5, 6]    # unit counts for the sensitivity sweep
   seeds: 5                       # use the first N seeds from runs.seeds (must be 2..len(runs.seeds))
   confidence: 0.95               # confidence level of the sensitivity CI
 
@@ -60,6 +71,12 @@ checks:
 owners:
   - match: "config.yaml"
     owner: "Integration"
+  - match: "../data/processed/core/"
+    owner: "ML lead"
+  - match: "../real dataset/"
+    owner: "ML lead"
+  - match: "../core_reference/"
+    owner: "ML lead"
   - match: "data/processed/wind_schedule.npy"
     owner: "Simulation engineer"
   - match: "data/processed/"
@@ -104,6 +121,17 @@ paths:
   scenario: "wind_shift"          # scenario for the real-data adapters
   real_root: "data_real"          # real layers, cleaning log and data_source.json
   real_results: "results_real"    # real run files and summaries
+  layer_source: core              # core | public (default core; falls back to public)
+  core_layers: "../data/processed/core"   # cleaned core layers (repo root)
+  core_resources: "../real dataset/core_reference/resources.csv"  # core unit table
+
+# Platform strategy name -> teammate (fireline / agents-role3) strategy name.
+# Used only by the real exporter step; mock generation does not use it.
+strategy_map:
+  none: noop
+  nearest: sim_fixture
+  risk: "+priority"
+  risk_firebreak: "+all"
 
 # Simulation player settings (Phase 2 dashboard).
 player:
@@ -123,6 +151,4 @@ mock:
   ignition: [8, 54]              # ignition cell (row, col), upwind of most of the map
   elevation_range_m: [350.0, 2450.0]
   wind_speed_noise: 0.10         # relative noise on wind speed
-  # Mock only: make each strategy visibly stronger than the one before.
-  capacity_by_strategy: {none: 0, nearest: 2, risk: 3, risk_firebreak: 5}
-  # All strategies use units.cooldown_steps (rest rule).
+  # Mock units use the per-unit rules in units.per_unit (same 6 units as core).

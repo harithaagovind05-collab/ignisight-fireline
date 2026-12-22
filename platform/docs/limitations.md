@@ -31,6 +31,12 @@
   outputs are not present yet, so `run_all.py --real` exits with code 2.
 - `data_real/docs/cleaning_log.md` is still the synthetic-data log with a
   notice until the ML lead replaces it.
-- Fireline and platform unit settings differ (for example capacity 1 vs 8
-  cells per action, cooldown 6 vs 2 steps). A shared unit contract is still
-  needed.
+- Platform units now come from core `resources.csv` (`data_real/units.json`,
+  6 units with per-unit speed, capacity and cooldown). They are not yet wired
+  into the `fireline/` simulation, whose `fireline/config.yaml` still has
+  different unit settings. `strategy_map` names the teammate strategies for
+  the real exporter step, which is not wired yet.
+- The core layer folder `data/processed/core/` has no `vegetation.npy` or
+  `moisture.npy`, only `fuel_density.npy` and `fuel_moisture.npy`. The layer
+  adapter therefore falls back to the public supplementary layers and marks
+  `layer_source: public` with `core_layers_missing: [vegetation, moisture]`.

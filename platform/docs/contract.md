@@ -117,17 +117,31 @@ The strategy `none` has no actions.
 
 This follows the movement rule of the teammate engine (`fireline/sim/units.py`).
 
+Each unit `k` has its own rules from `config.yaml -> units.per_unit[k]`
+(`speed_cells_per_step`, `capacity_cells_per_step`, `cooldown_steps`).
+If `units.per_unit[k]` is absent, the scalar `units.*` keys apply.
+The per-unit values are built from core `resources.csv`:
+`speed_cells_per_step = speed_m_per_min * step_minutes / cell_size_m`,
+`capacity_cells_per_step = capacity_cells`,
+`cooldown_steps = ceil(cooldown_min / step_minutes)`.
+
 - **Grid moves.** Units move on an 8-connected grid. One step moves one cell
   in one of the 8 directions (orthogonal or diagonal).
-- **Speed limit.** In one step a unit moves at most
-  `floor(units.speed_cells_per_step)` cells (from `config.yaml`).
-  The check is `Chebyshev(after, before) <= floor(speed)`, where
+- **Speed limit.** In one step unit `k` moves at most
+  `floor(units.per_unit[k].speed_cells_per_step)` cells.
+  The check is `Chebyshev(after, before) <= floor(speed_k)`, where
   `Chebyshev(dr, dc) = max(|dr|, |dc|)`. Diagonal steps count as one cell step.
 - **Toward the target.** After a `move`, `target` is the destination cell the
   unit moves toward. The unit is not farther from `target` than before:
   `Chebyshev(after, target) <= Chebyshev(before, target)`. It may stop on
   `target` or adjacent to it (`Chebyshev(after, target) <= 1`), and it never
   ends farther from `target` than it started.
+- **Capacity.** One `suppress` action of unit `k` suppresses at most
+  `capacity_cells_per_step[k]` burning cells. A `firebreak` action uses the
+  same per-unit capacity for the cells it suppresses next to the target.
+- **Cooldown.** After a `suppress` or `firebreak` action at step `t`, unit `k`
+  can make its next `suppress` or `firebreak` action only at a step `t2` with
+  `t2 - t > cooldown_steps[k]`. `move` actions are not limited.
 - **Distance travelled.** `distance` of a move action is the distance the
   engine counts in `distance_travelled_total`, in metres. That distance adds
   one cell length for each orthogonal cell step and `sqrt(2)` cell lengths
@@ -141,7 +155,7 @@ This follows the movement rule of the teammate engine (`fireline/sim/units.py`).
   and the unit stays at the same position: `unit_positions[t + 1, k] == unit_positions[t, k]`.
 - For every step `t` and every unit `k`, the Chebyshev distance between
   `unit_positions[t, k]` and `unit_positions[t + 1, k]` is at most
-  `floor(speed_cells_per_step)`.
+  `floor(speed_k)`.
 - Every position change must come from a `move` action at that step.
 - The mock generator, `check_contract.py` and the metrics all use this one rule.
 
@@ -226,10 +240,26 @@ Code must read these values from `config.yaml`, not hard-code them.
 - `paths.real_results`: real-profile results folder (`results_real`).
   Real adapters write only under `{real_root}/` and `{real_results}/`.
 - `data_source.json`: `results/data_source.json` for mock, and
-  `{real_root}/data_source.json` with `{"source": "real", "missing": [...]}`
-  for real. The mock folder never gets `"source": "real"`.
+  `{real_root}/data_source.json` for real with `source`, `missing`,
+  `layer_source` (`core` or `public`), `core_layers_missing` (names),
+  `layers`, `risk_map`, `weather` and `units` (source, found, file, count).
+  The mock folder never gets `"source": "real"`.
+- `paths.layer_source`: `core` (default) or `public`. With `core`, the real
+  adapter copies the four layers from `paths.core_layers` when all exist at
+  grid size; else it falls back to public and records `layer_source: public`
+  and `core_layers_missing`.
+- `paths.core_layers`, `paths.core_resources`: repo-root paths to the cleaned
+  core layers and to `core_reference/resources.csv`. The real adapter writes
+  `{real_root}/units.json` from the resource table.
+- `units.source`: source of the unit rules (`core_resources`).
 - `units.start_position`: one `[row, col]` base cell (unit `k` starts at
   `(row, col + k)`), or a list of per-unit `[row, col]` cells.
+- `units.per_unit`: optional list of `{speed_cells_per_step,
+  capacity_cells_per_step, cooldown_steps}` per unit. Missing entries use the
+  scalar `units.*` keys.
+- `strategy_map`: platform strategy name to teammate strategy name (`none` ->
+  `noop`, `nearest` -> `sim_fixture`, `risk` -> `+priority`, `risk_firebreak`
+  -> `+all`). Used only by the real exporter step; the mock does not use it.
 - `checks.*`: tolerances used by `check_contract.py`.
 - `sensitivity.confidence`: confidence level of the sensitivity interval.
 - `owners`: list of `{match, owner}` entries used in missing-file errors.

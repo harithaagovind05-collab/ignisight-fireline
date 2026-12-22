@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from mock.make_mock import STRATEGIES, build_all, load_config  # noqa: E402
+from src.data.core_units import unit_rules  # noqa: E402
 
 
 def file_hashes(root):
@@ -84,8 +85,6 @@ def test_burnt_cells_never_revert_and_count_never_drops(mock_project):
 
 def test_units_respect_speed_limit_from_config(mock_project):
     cfg = load_config(mock_project)
-    speed = float(cfg["units"]["speed_cells_per_step"])
-    budget = int(math.floor(speed + 1e-9))
     cell_m = float(cfg["grid"]["cell_size_m"])
     for strategy in STRATEGIES:
         for seed in cfg["runs"]["seeds"]:
@@ -93,12 +92,14 @@ def test_units_respect_speed_limit_from_config(mock_project):
             up = run["unit_positions"]
             actions = list(run["unit_actions"])
             metrics = run["metrics"].item()
-            max_step = 0
+            rules = unit_rules(cfg, up.shape[1])
+            budgets = [int(math.floor(r["speed_cells_per_step"] + 1e-9)) for r in rules]
             for t in range(up.shape[0] - 1):
                 for k in range(up.shape[1]):
-                    max_step = max(max_step, chebyshev(up[t, k], up[t + 1, k]))
-            assert max_step <= budget, (
-                f"{strategy}_{seed}: unit moved {max_step} cells in one step (limit floor({speed})={budget})")
+                    moved_cells = chebyshev(up[t, k], up[t + 1, k])
+                    assert moved_cells <= budgets[k], (
+                        f"{strategy}_{seed}: unit {k} moved {moved_cells} cells in one step "
+                        f"(limit floor({rules[k]['speed_cells_per_step']})={budgets[k]})")
 
             total = 0.0
             for a in actions:
@@ -109,7 +110,7 @@ def test_units_respect_speed_limit_from_config(mock_project):
                     assert abs(float(a["distance"]) - expect) <= 0.01, (
                         f"{strategy}_{seed}: move distance {a['distance']} != {moved:.3f} cells * "
                         f"{cell_m} m = {expect}")
-                    assert chebyshev(up[t, k], up[t + 1, k]) <= budget
+                    assert chebyshev(up[t, k], up[t + 1, k]) <= budgets[k]
                     total += float(a["distance"])
                 else:
                     assert float(a["distance"]) == 0.0
@@ -120,7 +121,7 @@ def test_units_respect_speed_limit_from_config(mock_project):
 
 def test_mock_actions_respect_config_cooldown_for_every_strategy(mock_project):
     cfg = load_config(mock_project)
-    cooldown = int(cfg["units"]["cooldown_steps"])
+    cooldowns = [int(r["cooldown_steps"]) for r in unit_rules(cfg)]
     for strategy in STRATEGIES:
         for seed in cfg["runs"]["seeds"]:
             run = load_run(mock_project, strategy, seed)
@@ -129,6 +130,7 @@ def test_mock_actions_respect_config_cooldown_for_every_strategy(mock_project):
                 if a["action"] not in ("suppress", "firebreak"):
                     continue
                 uid, step = int(a["unit_id"]), int(a["step"])
+                cooldown = cooldowns[uid]
                 if uid in last_by_unit:
                     assert step - last_by_unit[uid] > cooldown, (
                         f"{strategy}_{seed}: unit {uid} acted at steps "
@@ -138,20 +140,20 @@ def test_mock_actions_respect_config_cooldown_for_every_strategy(mock_project):
 
 def test_move_target_and_step_rule(mock_project):
     cfg = load_config(mock_project)
-    speed = float(cfg["units"]["speed_cells_per_step"])
-    budget = int(math.floor(speed + 1e-9))
     cell_m = float(cfg["grid"]["cell_size_m"])
     for strategy in STRATEGIES:
         for seed in cfg["runs"]["seeds"]:
             run = load_run(mock_project, strategy, seed)
             up = run["unit_positions"]
+            budgets = [int(math.floor(r["speed_cells_per_step"] + 1e-9))
+                       for r in unit_rules(cfg, up.shape[1])]
             for a in run["unit_actions"]:
                 if a["action"] != "move":
                     continue
                 t, k = int(a["step"]), int(a["unit_id"])
                 before, after = up[t, k], up[t + 1, k]
                 target = a["target"]
-                assert chebyshev(before, after) <= budget, (
+                assert chebyshev(before, after) <= budgets[k], (
                     f"{strategy}_{seed}: unit {k} moved {chebyshev(before, after)} cells in one step")
                 assert chebyshev(after, target) <= chebyshev(before, target), (
                     f"{strategy}_{seed}: move ends farther from target {target}: "

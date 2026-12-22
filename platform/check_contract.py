@@ -177,6 +177,23 @@ def step_budget(speed) -> int:
     return int(math.floor(float(speed) + 1e-9))
 
 
+def unit_rules(cfg: dict, n_units: int | None = None) -> list[dict]:
+    """Per-unit speed, capacity and cooldown (units.per_unit, scalar fallback)."""
+    ucfg = cfg.get("units") or {}
+    n = int(ucfg.get("n_units", 1) if n_units is None else n_units)
+    per = ucfg.get("per_unit") or []
+    out: list[dict] = []
+    for k in range(n):
+        entry = per[k] if k < len(per) and isinstance(per[k], dict) else {}
+        out.append({
+            "unit_id": k,
+            "speed_cells_per_step": float(entry.get("speed_cells_per_step", ucfg["speed_cells_per_step"])),
+            "capacity_cells_per_step": int(entry.get("capacity_cells_per_step", ucfg["capacity_cells_per_step"])),
+            "cooldown_steps": int(entry.get("cooldown_steps", ucfg["cooldown_steps"])),
+        })
+    return out
+
+
 def chebyshev_cells(a, b) -> int:
     """Chebyshev distance in cells: max(|dr|, |dc|)."""
     return max(abs(int(a[0]) - int(b[0])), abs(int(a[1]) - int(b[1])))
@@ -254,6 +271,36 @@ def check_config(cfg: dict) -> str:
     for key in ("processed", "results", "scenario", "real_root", "real_results"):
         val = (cfg.get("paths") or {}).get(key)
         expect(isinstance(val, str) and len(val.strip()) > 0, f"paths.{key}={val!r} must be a non-empty string")
+    layer_source = str((cfg.get("paths") or {}).get("layer_source", "core")).lower()
+    expect(layer_source in ("core", "public"),
+           f"paths.layer_source={layer_source!r} must be 'core' or 'public'")
+    unit_source = cfg["units"].get("source")
+    expect(isinstance(unit_source, str) and unit_source.strip() != "",
+           "units.source must be a non-empty string (for example core_resources)")
+    per_unit = cfg["units"].get("per_unit")
+    if per_unit is not None:
+        expect(isinstance(per_unit, list), "units.per_unit must be a list of per-unit rule dicts")
+        for i, entry in enumerate(per_unit):
+            expect(isinstance(entry, dict), f"units.per_unit[{i}] must be a dict")
+            if "speed_cells_per_step" in entry:
+                v = entry["speed_cells_per_step"]
+                expect(_is_num(v) and float(v) > 0.0,
+                       f"units.per_unit[{i}].speed_cells_per_step={v!r} must be positive")
+            if "capacity_cells_per_step" in entry:
+                v = entry["capacity_cells_per_step"]
+                expect(_is_int(v) and int(v) >= 0,
+                       f"units.per_unit[{i}].capacity_cells_per_step={v!r} must be a non-negative int")
+            if "cooldown_steps" in entry:
+                v = entry["cooldown_steps"]
+                expect(_is_int(v) and int(v) >= 0,
+                       f"units.per_unit[{i}].cooldown_steps={v!r} must be a non-negative int")
+    strategy_map = cfg.get("strategy_map")
+    if strategy_map is not None:
+        expect(isinstance(strategy_map, dict), "strategy_map must be a mapping")
+        expect(set(STRATEGIES) <= set(strategy_map),
+               f"strategy_map must map all strategies {STRATEGIES}, got {sorted(strategy_map)}")
+        expect(all(isinstance(strategy_map[s], str) and strategy_map[s].strip() for s in STRATEGIES),
+               "strategy_map values must be non-empty strings")
     sp = cfg["units"]["start_position"]
     expect(isinstance(sp, list) and len(sp) > 0, "units.start_position must be a non-empty list")
     if isinstance(sp[0], (list, tuple)):
@@ -351,7 +398,9 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
             raw_events = z["replan_events"]
             raw_metrics = z["metrics"]
 
-        speed = float(cfg["units"]["speed_cells_per_step"])
+        rules = unit_rules(cfg, n_units)
+        speeds = [float(r["speed_cells_per_step"]) for r in rules]
+        cooldowns = [int(r["cooldown_steps"]) for r in rules]
         cell_m = float(cfg["grid"]["cell_size_m"])
         dist_tol = float(cfg["checks"]["distance_tolerance_m"])
 
@@ -370,15 +419,19 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
         expect(np.issubdtype(up.dtype, np.integer), f"unit_positions dtype {up.dtype} is not integer")
         expect(up.min() >= 0 and up.max() < size, f"unit_positions range [{up.min()}, {up.max()}] outside 0..{size - 1}")
 
-        # unit speed: at most floor(speed) cell steps per step (8 directions, Chebyshev)
+        # unit speed: each unit k moves at most floor(speed_k) cell steps per step
         up_i = up.astype(np.int64)
         step_d = np.abs(np.diff(up_i, axis=0))  # (n_steps, n_units, 2)
         step_cells = step_d.max(axis=2)  # (n_steps, n_units) Chebyshev cells moved
-        budget = step_budget(speed)
-        worst_t, worst_k = np.unravel_index(int(np.argmax(step_cells)), step_cells.shape)
-        expect(int(step_cells.max()) <= budget,
-               f"unit speed: unit {int(worst_k)} moves {int(step_cells[worst_t, worst_k])} cells in one step "
-               f"at step {int(worst_t)} > floor(speed) {budget} cells (units.speed_cells_per_step)")
+        budgets = np.array([step_budget(s) for s in speeds], dtype=np.int64)
+        over = step_cells > budgets[None, :]
+        if bool(over.any()):
+            cand = np.argwhere(over)
+            worst_t, worst_k = max(cand.tolist(), key=lambda p: int(step_cells[p[0], p[1]] - budgets[p[1]]))
+            expect(False,
+                   f"unit speed: unit {int(worst_k)} moves {int(step_cells[worst_t, worst_k])} cells in one step "
+                   f"at step {int(worst_t)} > floor(speed) {int(budgets[worst_k])} cells "
+                   f"(units.per_unit[{int(worst_k)}].speed_cells_per_step={speeds[worst_k]})")
 
         # unit_actions
         expect(isinstance(raw_actions, np.ndarray) and raw_actions.dtype == object, "unit_actions must be an object array")
@@ -403,7 +456,7 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
             after = [int(v) for v in up[t_int + 1, k_int]]
             if a["action"] == "move":
                 target = [int(v) for v in tgt]
-                violation = move_rule_violation(before, after, target, speed)
+                violation = move_rule_violation(before, after, target, speeds[k_int])
                 expect(violation is None,
                        f"move action {i} (step {t_int}, unit {k_int}): {violation}")
                 moved = move_distance_cells(before, after)
@@ -420,6 +473,19 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
         for t_int, k_int in zip(*np.nonzero(step_cells > 0)):
             expect((int(t_int), int(k_int)) in move_keys,
                    f"unit {int(k_int)} changed position at step {int(t_int)} without a move action")
+        # per-unit cooldown: suppress/firebreak actions of unit k are more than
+        # cooldown_steps[k] steps apart (units.per_unit[k].cooldown_steps)
+        act_times = sorted((int(a["step"]), int(a["unit_id"])) for a in actions
+                           if a["action"] in ("suppress", "firebreak"))
+        last_by_unit: dict[int, int] = {}
+        for t_int, k_int in act_times:
+            cd = cooldowns[k_int]
+            if k_int in last_by_unit:
+                gap = t_int - last_by_unit[k_int]
+                expect(gap > cd,
+                       f"cooldown: unit {k_int} acted at steps {last_by_unit[k_int]} and {t_int} "
+                       f"with cooldown {cd} steps (units.per_unit[{k_int}].cooldown_steps)")
+            last_by_unit[k_int] = t_int
         if strategy == "none":
             expect(len(actions) == 0, f"strategy none must have no actions, found {len(actions)}")
 

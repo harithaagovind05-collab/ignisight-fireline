@@ -377,6 +377,75 @@ def data_source_notice(root: Path | str | None = None) -> str | None:
     return "data source unknown"
 
 
+def data_source_payload(root: Path | str | None = None) -> dict | None:
+    """Parsed data_source.json of the active profile, or None."""
+    root_path = Path(root) if root is not None else project_root()
+    flag = root_path / "results" / "data_source.json"
+    cfg_path = root_path / "config.yaml"
+    if cfg_path.exists():
+        try:
+            cfg = load_config(root_path)
+        except Exception:  # noqa: BLE001
+            cfg = None
+        if isinstance(cfg, dict) and data_profile(cfg) == "real":
+            flag = root_path / real_root_rel(cfg) / "data_source.json"
+    if not flag.exists():
+        return None
+    try:
+        payload = json.loads(flag.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def layer_source_notice(root: Path | str | None = None) -> str | None:
+    """Notice for pages when real layers come from public data (supplementary)."""
+    root_path = Path(root) if root is not None else project_root()
+    cfg_path = root_path / "config.yaml"
+    if cfg_path.exists():
+        try:
+            if data_profile(load_config(root_path)) != "real":
+                return None
+        except Exception:  # noqa: BLE001
+            return None
+    payload = data_source_payload(root_path)
+    if not payload or payload.get("layer_source") != "public":
+        return None
+    missing = payload.get("core_layers_missing") or []
+    if isinstance(missing, list) and missing:
+        return ("Layers from public data (supplementary). "
+                "Core layers missing: " + ", ".join(str(m) for m in missing))
+    return "Layers from public data (supplementary)."
+
+
+def core_vs_supplementary_rows(root: Path | str | None = None) -> list[list[str]]:
+    """Rows [item, source, detail] for the Methods core vs supplementary table."""
+    payload = data_source_payload(root)
+    if not payload:
+        return []
+    if payload.get("source") == "mock":
+        return [["Data", "mock", "mock/make_mock.py; units from config.yaml"]]
+    layer_source = str(payload.get("layer_source", "unknown"))
+    missing = payload.get("core_layers_missing") or []
+    layer_names = payload.get("layers") or {}
+    detail = ", ".join(f"{k}={v}" for k, v in layer_names.items()) if layer_names else "elevation, slope, vegetation, moisture"
+    if isinstance(missing, list) and missing:
+        detail += "; core layers missing: " + ", ".join(str(m) for m in missing)
+    rows = [["Layers", layer_source, detail]]
+    weather = payload.get("weather") or {}
+    rows.append(["Weather (wind)", str(weather.get("source", "unknown")), "wind_schedule.npy"])
+    risk = payload.get("risk_map") or {}
+    rows.append(["Risk map", str(risk.get("source", "unknown")), "scenario risk_map.npy"])
+    units = payload.get("units") or {}
+    if units.get("found"):
+        rows.append(["Units", str(units.get("source", "core_resources")),
+                     f"core_reference/resources.csv -> {units.get('file')} ({units.get('count')} units)"])
+    else:
+        rows.append(["Units", str(units.get("source", "core_resources")),
+                     str(units.get("message", "missing (owner: unknown)"))])
+    return rows
+
+
 def shift_window_metrics(fire_states: list, shift_step: int, n_steps: int) -> dict | None:
     """Burned cells gained and active fires before/after the wind-shift step.
 

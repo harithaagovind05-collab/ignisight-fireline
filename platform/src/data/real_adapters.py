@@ -123,6 +123,50 @@ def risk_map_from_scenario(output_dir: Path, size: int) -> np.ndarray:
     return validate_layer("risk_map", np.load(path, allow_pickle=False), size)
 
 
+def select_layers(cfg: dict, platform_root: Path | str, size: int) -> tuple[dict, str, list[str]]:
+    """Pick the four fire layers from core (default) or public.
+
+    paths.layer_source = core | public. With core, all four layers must exist
+    in paths.core_layers with the contract shape/dtype/range. If any is missing
+    or invalid, all four come from public and the missing names are returned.
+    Returns (layers, layer_source, core_layers_missing).
+    """
+    root = Path(platform_root)
+    cfg = cfg or {}
+    paths = cfg.get("paths") or {}
+    requested = str(paths.get("layer_source", "core")).lower()
+    if requested not in ("core", "public"):
+        raise ValueError(f"paths.layer_source={requested!r} must be 'core' or 'public'")
+    repo_root = root.parent
+    public = repo_root / "data" / "processed" / "public"
+    core_dir = root / str(paths.get("core_layers", "../data/processed/core"))
+
+    core_missing: list[str] = []
+    if requested == "core":
+        core_layers: dict[str, np.ndarray] = {}
+        for name in REAL_LAYERS:
+            src = core_dir / f"{name}.npy"
+            if not src.exists():
+                core_missing.append(name)
+                continue
+            try:
+                core_layers[name] = validate_layer(name, np.load(src, allow_pickle=False), size)
+            except Exception:  # noqa: BLE001 - bad core layer means missing for selection
+                core_missing.append(name)
+        if not core_missing:
+            return core_layers, "core", []
+
+    if not public.exists():
+        raise FileNotFoundError(f"teammate public data folder missing: {public}")
+    layers: dict[str, np.ndarray] = {}
+    for name in REAL_LAYERS:
+        source = public / f"{name}.npy"
+        if not source.exists():
+            raise FileNotFoundError(f"teammate layer missing: {source}")
+        layers[name] = validate_layer(name, np.load(source, allow_pickle=False), size)
+    return layers, "public", core_missing
+
+
 def cleaning_log_text(source_log: Path) -> str:
     """Copy of docs/data_issues_log.md with the synthetic-data notice on top."""
     source_log = Path(source_log)
@@ -155,12 +199,9 @@ def build_real(platform_root: Path | str | None = None) -> dict:
     proc_out.mkdir(parents=True, exist_ok=True)
     real_results.mkdir(parents=True, exist_ok=True)
 
+    layers, layer_source, core_missing = select_layers(cfg, root, size)
     for name in REAL_LAYERS:
-        source = public / f"{name}.npy"
-        if not source.exists():
-            raise FileNotFoundError(f"teammate layer missing: {source}")
-        arr = validate_layer(name, np.load(source, allow_pickle=False), size)
-        np.save(proc_out / f"{name}.npy", arr.astype(np.float32, copy=False))
+        np.save(proc_out / f"{name}.npy", layers[name].astype(np.float32, copy=False))
 
     risk = risk_map_from_scenario(public / "outputs" / scenario, size)
     np.save(proc_out / "risk_map.npy", risk.astype(np.float32, copy=False))
@@ -176,11 +217,45 @@ def build_real(platform_root: Path | str | None = None) -> dict:
     log_text = cleaning_log_text(repo_root / "docs" / "data_issues_log.md")
     (docs_out / "cleaning_log.md").write_text(log_text, encoding="utf-8")
 
+    # Units from core_reference/resources.csv -> {real_root}/units.json.
+    from src.data import core_units
+    from src.viz import player as _player
+
+    try:
+        units_info = core_units.build_units_json(root, cfg)
+    except (_player.MissingFileError, ValueError) as exc:
+        rel = core_units.resources_rel(cfg)
+        owner = _player.owner_for(cfg, rel)
+        if isinstance(exc, _player.MissingFileError):
+            message = str(exc)
+            missing_rel = exc.rel_path
+        else:
+            message = f"file invalid: {rel} (owner: {owner}): {exc}"
+            missing_rel = rel
+        units_info = {
+            "source": "core_resources",
+            "found": False,
+            "file": f"{real_root.name}/units.json",
+            "missing": missing_rel,
+            "owner": owner,
+            "message": message,
+        }
+
     from src.data import coverage
 
     rows = coverage.coverage_rows(root, cfg, profile="real")
     missing = coverage.missing_items(rows)
-    payload = {"source": "real", "missing": missing}
+    layer_names = {name: layer_source for name in REAL_LAYERS}
+    payload = {
+        "source": "real",
+        "layer_source": layer_source,
+        "core_layers_missing": core_missing,
+        "layers": layer_names,
+        "risk_map": {"source": "public"},
+        "weather": {"source": "public"},
+        "units": {k: v for k, v in units_info.items() if k != "units"},
+        "missing": missing,
+    }
     (real_root / "data_source.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return {
         "rows": rows,
@@ -188,4 +263,7 @@ def build_real(platform_root: Path | str | None = None) -> dict:
         "real_root": real_root,
         "real_results": real_results,
         "scenario": scenario,
+        "layer_source": layer_source,
+        "core_layers_missing": core_missing,
+        "units": units_info,
     }

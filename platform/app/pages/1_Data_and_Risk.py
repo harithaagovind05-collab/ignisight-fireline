@@ -55,6 +55,9 @@ def _mock_data_banner() -> None:
     notice = player.data_source_notice(ROOT)
     if notice:
         st.warning(notice)
+    layer_notice = player.layer_source_notice(ROOT)
+    if layer_notice:
+        st.warning(layer_notice)
 
 
 cfg = player_data.load_config(str(ROOT))

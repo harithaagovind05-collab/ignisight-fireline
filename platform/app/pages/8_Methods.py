@@ -62,6 +62,9 @@ st.title("Methods")
 notice = player.data_source_notice(ROOT)
 if notice:
     st.warning(notice)
+_layer_notice = player.layer_source_notice(ROOT)
+if _layer_notice:
+    st.warning(_layer_notice)
 
 try:
     cfg = player_data.load_config(str(ROOT))
@@ -127,11 +130,22 @@ _render_doc("docs/assumptions.md")
 # 5. Unit model and strategies
 st.header("Unit model and strategies")
 ucfg = cfg.get("units", {})
-st.markdown(f"- Units: **{ucfg.get('n_units')}**")
+st.markdown(f"- Units: **{ucfg.get('n_units')}** (source: `{ucfg.get('source', 'config')}`)")
 st.markdown(f"- Speed: **{ucfg.get('speed_cells_per_step')}** cells per step (Chebyshev distance)")
 st.markdown(f"- Capacity: **{ucfg.get('capacity_cells_per_step')}** burning cells per suppress action")
 st.markdown(f"- Cooldown: **{ucfg.get('cooldown_steps')}** steps between suppress and firebreak actions")
 st.markdown(f"- Start position (row, col): **{ucfg.get('start_position')}**")
+per_unit = ucfg.get("per_unit") or []
+if per_unit:
+    lines = ["| Unit | Speed (cells/step) | Step budget (floor) | Capacity | Cooldown (steps) |",
+             "|---|---|---|---|---|"]
+    for k, rule in enumerate(per_unit):
+        speed = float(rule.get("speed_cells_per_step", ucfg.get("speed_cells_per_step", 0)))
+        lines.append(
+            f"| {k} | {speed} | {int(speed + 1e-9)} | "
+            f"{rule.get('capacity_cells_per_step', ucfg.get('capacity_cells_per_step'))} | "
+            f"{rule.get('cooldown_steps', ucfg.get('cooldown_steps'))} |")
+    st.markdown("Per-unit rules (`units.per_unit`):\n\n" + "\n".join(lines))
 st.markdown("- Strategies: " + ", ".join(f"`{strategy}`" for strategy in player.STRATEGIES))
 st.markdown(
     "`none` takes no action. `nearest` moves to the nearest burning cell. "
@@ -147,6 +161,16 @@ _render_doc("docs/limitations.md")
 st.header("Datasets used")
 _render_doc("docs/datasets.md")
 
-# 8. Data sources and licences
+# 8. Core vs supplementary data (built from data_source.json)
+st.header("Core vs supplementary data")
+table_rows = player.core_vs_supplementary_rows(ROOT)
+if not table_rows:
+    st.caption("data_source.json missing or unreadable: run `python run_all.py --real` to write it.")
+else:
+    lines = ["| Item | Source | Detail |", "|---|---|---|"]
+    lines += [f"| {item} | {source} | {detail} |" for item, source, detail in table_rows]
+    st.markdown("\n".join(lines))
+
+# 9. Data sources and licences
 st.header("Data sources and licences")
 _render_doc("docs/data_sources.md")

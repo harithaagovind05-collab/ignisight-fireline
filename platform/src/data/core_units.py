@@ -1,0 +1,115 @@
+"""Core resource unit adapter (Phase 5 B2b).
+
+Reads core_reference/resources.csv (path from config.yaml -> paths.core_resources)
+and builds per-unit rules:
+    speed_cells_per_step = speed_m_per_min * step_minutes / cell_size_m
+    capacity_cells_per_step = capacity_cells
+    cooldown_steps = ceil(cooldown_min / step_minutes)   (assumption, see docs/assumptions.md)
+    start cell "Cxxxx" -> row = id // grid_size, col = id % grid_size
+
+Writes {real_root}/units.json. Never edits teammate files.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import math
+from pathlib import Path
+
+from src.viz import player
+
+RESOURCE_COLUMNS = ("unit_id", "start_cell", "speed_m_per_min", "capacity_cells", "cooldown_min")
+DEFAULT_RESOURCES_REL = "../real dataset/core_reference/resources.csv"
+
+
+# Per-unit rules are shared with the standalone checker so temp projects
+# (which copy only check_contract.py and mock/) work without the src package.
+from check_contract import unit_rules  # noqa: E402,F401
+
+
+def cooldown_steps(cooldown_min: float, step_minutes: float) -> int:
+    """Steps between actions: ceil(cooldown_min / step_minutes)."""
+    return int(math.ceil(float(cooldown_min) / float(step_minutes) - 1e-9))
+
+
+def parse_c_id(cell: str, size: int) -> tuple[int, int]:
+    """Start cell 'Cxxxx' -> (row, col) with row = id // size, col = id % size."""
+    s = str(cell).strip().upper()
+    if len(s) < 2 or s[0] != "C" or not s[1:].isdigit():
+        raise ValueError(f"bad start cell {cell!r}: expected Cxxxx")
+    idx = int(s[1:])
+    row, col = divmod(idx, int(size))
+    if not (0 <= row < int(size) and 0 <= col < int(size)):
+        raise ValueError(f"start cell {cell!r} is outside the {size} x {size} grid")
+    return row, col
+
+
+def resources_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return str(paths.get("core_resources", DEFAULT_RESOURCES_REL)).replace("\\", "/")
+
+
+def read_resources(cfg: dict, platform_root: Path | str) -> list[dict]:
+    """Read resources.csv and build the unit list. Raises MissingFileError with owner."""
+    root = Path(platform_root)
+    rel = resources_rel(cfg)
+    path = root / rel
+    if not path.exists():
+        raise player.MissingFileError(rel, player.owner_for(cfg, rel))
+    size = int(cfg["grid"]["size"])
+    cell_m = float(cfg["grid"]["cell_size_m"])
+    step_min = float(cfg["time"]["step_minutes"])
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        cols = [c.strip() for c in (reader.fieldnames or [])]
+        missing_cols = [c for c in RESOURCE_COLUMNS if c not in cols]
+        if missing_cols:
+            raise ValueError(f"{rel}: missing columns {missing_cols}")
+        units: list[dict] = []
+        for i, raw in enumerate(reader):
+            row = {str(k).strip(): (v.strip() if isinstance(v, str) else v) for k, v in raw.items()}
+            if not any(row.values()):
+                continue
+            start_cell = row["start_cell"]
+            start = parse_c_id(start_cell, size)
+            speed_m = float(row["speed_m_per_min"])
+            cooldown_min = float(row["cooldown_min"])
+            units.append({
+                "unit_id": i,
+                "name": row["unit_id"],
+                "start_cell": start_cell,
+                "start": [int(start[0]), int(start[1])],
+                "speed_m_per_min": speed_m,
+                "speed_cells_per_step": speed_m * step_min / cell_m,
+                "capacity_cells_per_step": int(float(row["capacity_cells"])),
+                "cooldown_min": cooldown_min,
+                "cooldown_steps": cooldown_steps(cooldown_min, step_min),
+            })
+    if not units:
+        raise ValueError(f"{rel}: no unit rows")
+    return units
+
+
+def build_units_json(platform_root: Path | str, cfg: dict, rel: str | None = None) -> dict:
+    """Build units from core resources and write {real_root}/units.json.
+
+    rel overrides the output path relative to platform_root (tests).
+    """
+    root = Path(platform_root)
+    units = read_resources(cfg, root)
+    real_root = str((cfg.get("paths") or {}).get("real_root", "data_real")).replace("\\", "/").strip("/")
+    out_rel = f"{real_root}/units.json" if rel is None else rel
+    out_path = root / out_rel
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "source": "core_resources",
+        "resources_path": resources_rel(cfg),
+        "grid_size": int(cfg["grid"]["size"]),
+        "cell_size_m": float(cfg["grid"]["cell_size_m"]),
+        "step_minutes": float(cfg["time"]["step_minutes"]),
+        "assumption": "cooldown_steps = ceil(cooldown_min / step_minutes); organizer spec unclear",
+        "units": units,
+    }
+    out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return {"source": "core_resources", "found": True, "file": out_rel,
+            "count": len(units), "units": units}
