@@ -49,6 +49,37 @@ def load_config(path: str | Path = "config.yaml") -> dict:
     spread.setdefault("risk_alpha", 0.0)
     spread.setdefault("risk_weight_alpha", spread["risk_alpha"])
     spread.setdefault("prior_beta", 0.0)
+    spread.setdefault("model", "legacy")
+    spread.setdefault("fitted", {})
+
+    # Units: either a plain list or a mapping with source/resources_file/items.
+    raw_units = cfg.get("units")
+    cfg["units_options"] = {"source": "list"}
+    if isinstance(raw_units, dict):
+        source = str(raw_units.get("source", "list")).strip().lower()
+        cfg["units_options"] = {
+            k: v for k, v in raw_units.items() if k != "items"
+        }
+        cfg["units_options"]["source"] = source
+        if source == "resources_csv":
+            from .coredata import units_from_resources
+
+            rel = raw_units.get(
+                "resources_file", "../data/core/core_reference/resources.csv"
+            )
+            path = Path(rel)
+            if not path.is_absolute():
+                path = Path(cfg["_config_dir"]) / path
+            cfg["units"] = units_from_resources(
+                path,
+                time_step_minutes=float(cfg.get("time_step_minutes", 10)),
+                cell_size_m=float(cfg.get("cell_size_m", 100)),
+                orientation="engine",
+            )
+        else:
+            cfg["units"] = copy.deepcopy(raw_units.get("items", []) or [])
+    else:
+        cfg["units"] = raw_units or []
 
     actions = cfg["actions"]
     actions.setdefault("suppress_radius", 1.5)

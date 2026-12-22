@@ -37,6 +37,15 @@ def weather_at(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
 
         return scenario_weather_at(t, scenario_npz_path(cfg))
 
+    # CORE weather packets (opt-in: weather.source='core_packets').
+    # Speed is m/s, direction is the FROM direction; moisture scale is 1.0
+    # because core moisture is absolute fuel moisture.
+    if str(w.get("source", "weather_10min")) == "core_packets" and not cfg.get("_wind_override", False):
+        from .coredata import weather_for_config
+
+        ws, wd = weather_for_config(cfg, t)
+        return float(ws), float(wd), 1.0
+
     # Real 10-minute weather series from the repo (off when the wind settings
     # differ from the defaults, e.g. a scenario or test override).
     snap = cfg.get("_weather_snapshot")

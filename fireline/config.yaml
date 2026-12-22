@@ -58,6 +58,9 @@ fuel_table:
 #       * (1 - moisture_weight * moisture_effective) * (1 + risk_alpha * risk_map)
 #       * (1 + prior_beta * spread_prior)
 spread:
+  # Spread backend: "legacy" (formula below) or "fitted" (core logistic model,
+  # coefficients under spread.fitted). The old formula stays selectable.
+  model: "legacy"
   base_prob: 0.054            # base ignition probability per neighbour per step
   wind_strength: 0.35         # strength of wind effect (used by wind_factor)
   slope_strength: 0.5         # strength of slope effect (used by slope_factor)
@@ -69,6 +72,34 @@ spread:
                               #  push while NoOp burnable fraction stays 0.20-0.45)
   min_slope_factor: 0.25      # lower clamp for slope_factor (steep downhill)
   max_slope_factor: 4.0       # upper clamp for slope_factor (steep uphill)
+
+  # Fitted core model (spread.model: "fitted"). Fit with numpy logistic
+  # regression on data/core/core_reference/historical_transitions.csv
+  # (12,000 rows after dropping 120 exact duplicates; 300 missing moisture
+  # values imputed with the 0.277 training median; 20% random hold-out,
+  # seed 42). Hold-out ROC-AUC 0.827, log-loss 0.363, Brier 0.115.
+  # Signs checked: slope_deg + (uphill raises ignition), wind_toward_target_ms
+  # + (wind toward the target raises ignition), moisture - (lowers ignition).
+  # logit = intercept + sum(coef * feature) + logit_offset
+  # Neighbour offsets use distance 100 m (orthogonal) or 141.42 m (diagonal).
+  # burn_steps=4 and logit_offset=0.0 were tuned on CAL01 cutoffs 18/30/42.
+  # Two extra parameters fix the late undershoot (CAL01, 12 seeds):
+  #   wind_speed_scale: 0.9       multiplier on wind speed
+  #   burn_steps_slope: 0.015     K(t) = round(burn_steps + burn_steps_slope * t)
+  # They were first fit on cutoffs 18/30/42, checked on held-out 54/66, then
+  # refit on all cutoffs (same values selected: 0.9 and 0.015).
+  fitted:
+    intercept: -1.128282
+    fuel_density: 3.168858          # fuel_density (0..1), positive
+    moisture: -5.329644             # fuel moisture (0..1), negative
+    slope_deg: 0.046680             # uphill positive, degrees
+    wind_toward_target_ms: 0.122893 # wind projected on target direction, m/s
+    distance_m: -0.008826           # 100 or 141.42 m, negative
+    moisture_fill: 0.277            # training median used for missing moisture
+    burn_steps: 4                   # base burn duration (steps) at t=0
+    logit_offset: 0.0               # global offset
+    wind_speed_scale: 0.9           # extra parameter 1: wind speed multiplier
+    burn_steps_slope: 0.015         # extra parameter 2: burn duration grows with t
 
 # Firefighting units. The strategy only decides orders; the engine executes.
 #   speed_cells_per_step: max path cells moved per step (3 cells = 300 m per 10 min)
@@ -82,11 +113,22 @@ spread:
 #   So one unit treats 1 * 6 / (cooldown_steps + 1) = 6 / 7 = 0.86 cells/hour.
 #   With 2 units: ~1.7 cells/hour. With 4 units: ~3.4 cells/hour.
 #   Movement: 3 cells/step = 18 cells/hour.
+# Units source:
+#   source: "list"          use the items below (default)
+#   source: "resources_csv" load the official core_reference/resources.csv
+#                           (speed m/min -> cells/step at 100 m / 10 min,
+#                            cooldown min -> steps rounded up, start_cell -> row/col)
+# The resource path is relative to this config file. Rows are flipped to the
+# engine orientation (row 0 = north) because the CORE start cells use row 0 =
+# south. The loader normalises cfg["units"] to a list in both cases.
 units:
-  - {id: u1, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 0]}
-  - {id: u2, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 63]}
-  - {id: u3, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [63, 0]}
-  - {id: u4, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [63, 63]}
+  source: "list"
+  resources_file: "../data/core/core_reference/resources.csv"
+  items:
+    - {id: u1, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 0]}
+    - {id: u2, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 63]}
+    - {id: u3, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [63, 0]}
+    - {id: u4, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [63, 63]}
 
 # Unit action parameters
 actions:
