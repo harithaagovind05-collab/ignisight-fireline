@@ -146,6 +146,89 @@ def test_core_units_match_resources_csv(run_cfg):
         assert state_unit["cooldown"] == unit["cooldown_steps"]
 
 
+def test_orientation_c2015_maps_to_engine_32_31():
+    """Audit chain: terrain.csv C2015 -> core (31,31) -> engine (32,31)."""
+    with open(REPO / "data" / "core" / "core_reference" / "terrain.csv",
+              newline="", encoding="utf-8") as f:
+        rows = {r["cell_id"]: r for r in csv.DictReader(f)}
+    row = rows["C2015"]
+    core_r, core_c = divmod(2015, 64)
+    assert (core_r, core_c) == (31, 31)
+    assert float(row["x_m"]) == core_c * 100.0
+    assert float(row["y_m"]) == core_r * 100.0
+    eng_r, eng_c = 63 - core_r, core_c
+    assert (eng_r, eng_c) == (32, 31)
+
+    base = load_config(ROOT / "config.yaml")
+    cfg = apply_scenario(base, "CAL01")
+    state = make_state(cfg, seed=0)
+    assert state["elevation"][32, 31] == pytest.approx(float(row["elevation"]), abs=1e-2)
+    assert state["fuel_density"][32, 31] == pytest.approx(float(row["fuel_density"]), abs=1e-4)
+    assert state["moisture"][32, 31] == pytest.approx(float(row["fuel_moisture"]), abs=1e-4)
+    assert int(state["vegetation"][32, 31]) == 2  # forest -> shola
+    # The neighbouring cell (32,32) is a different terrain cell.
+    other = rows["C2016"]
+    assert state["elevation"][32, 32] == pytest.approx(float(other["elevation"]), abs=1e-2)
+    assert abs(float(other["elevation"]) - float(row["elevation"])) > 0.1
+
+
+def test_unit_start_cells_flip_from_resources_csv():
+    """Unit starts in unit_positions[0] equal flipped resources.csv cells."""
+    base = load_config(ROOT / "config.yaml")
+    cfg = apply_scenario(base, "CAL01")
+    with open(RESOURCES, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    state = make_state(cfg, seed=0)
+    result = simulate(state, NoOpStrategy(), seed=0, cfg=cfg, max_steps=1)
+    for k, row in enumerate(rows):
+        idx = int(str(row["start_cell"]).strip().upper()[1:])
+        r, c = divmod(idx, 64)
+        assert list(state["units"][k]["pos"]) == [63 - r, c]
+        assert list(result["initial_unit_positions"][k]) == [63 - r, c]
+        assert list(result["unit_positions"][0, k]) == [63 - r, c]
+
+
+def test_official_scenarios_and_hard_windy_dry():
+    from sim import coredata
+
+    base = load_config(ROOT / "config.yaml")
+    for name in ("CAL01", "BLIND01", "BLIND02"):
+        cfg = apply_scenario(base, name)
+        assert cfg["ignition"] == [[32, 31]], name
+        assert int(cfg["max_steps"]) == 72, name
+        assert cfg["weather"]["source"] == "core_packets", name
+        assert cfg["weather"]["scenario_id"] == name
+        # Weather is the cleaned weather_packets series, filtered by
+        # available_step <= t (check at the last step).
+        speed, direction, _rep = coredata.load_weather_packets(
+            scenario=name, n_steps=73, max_available_step=71)
+        ws, wd, _ms = weather_at(71, cfg)
+        assert ws == pytest.approx(float(speed[71])), name
+        assert wd == pytest.approx(float(direction[71])), name
+
+    cfg = apply_scenario(base, "hard_windy_dry")
+    assert len(cfg["ignition"]) == 2
+    assert cfg["weather"]["window"] == "dry"
+    assert int(cfg["max_steps"]) == 144
+
+
+def test_units_active_count_and_id_list(tmp_path):
+    import yaml
+
+    raw = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+    raw["repo_data"]["root"] = str(REPO)
+    raw["units"]["resources_file"] = str(RESOURCES)
+    path = tmp_path / "config.yaml"
+    raw["units"]["active"] = 3
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    cfg = load_config(path)
+    assert [u["id"] for u in cfg["units"]] == ["U1", "U2", "U3"]
+    raw["units"]["active"] = ["U6", "U2"]
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    cfg = load_config(path)
+    assert [u["id"] for u in cfg["units"]] == ["U2", "U6"]
+
+
 def test_legacy_public_fallback_still_works():
     base = load_config(ROOT / "config.yaml")
     legacy = copy.deepcopy(base)

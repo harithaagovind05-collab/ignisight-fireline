@@ -144,7 +144,10 @@ max_slope_factor)`. Uphill > 1, downhill < 1; one (64, 64) array per offset.
 **Weather.** `weather_at(t, cfg, rng=None) -> (wind_speed, wind_dir_deg,
 moisture_scale)`. With the real repo weather series it reads the series at
 step `t`. `weather.source` selects the source: `weather_10min` (default,
-existing windows in `weather_10min.npz`) or `scenario_npz`, which reads
+existing windows in `weather_10min.npz`), `core_packets` (the cleaned
+`data/core/weather_packets.csv` for `weather.scenario_id`, median across
+stations, packets filtered by `available_step <= t`; used by the official
+CAL01/BLIND01/BLIND02 scenarios) or `scenario_npz`, which reads
 `data/processed/public/scenarios/<name>.npz` (wind_speed m/s,
 wind_direction FROM degrees, moisture 0..1) and loads the matching
 `outputs/<name>/risk_map.npy`, `vulnerability_map.npy` and mean
@@ -196,7 +199,9 @@ layer, wind and unit files it uses.
   `prior_beta`, `wind_speed_ref`, `min_slope_factor`, `max_slope_factor`,
   plus `fitted` coefficients.
 - `units`: mapping with `source` (`resources_csv` default, or `list`),
-  `resources_file`, `dispatch_after_step` (default 12), `items`, or a plain
+  `resources_file`, `dispatch_after_step` (default 12), `active` (null = all
+  units, int N = first N units, or a list of unit ids filtered in
+  resources.csv order), `items`, or a plain
   list of `{id, speed_cells_per_step, capacity_cells, cooldown_steps,
   start: [r, c]}`. While step `t < units.dispatch_after_step`, strategies get
   no orders and units stay at their start cells, so the fire runs unopposed.
@@ -217,13 +222,18 @@ layer, wind and unit files it uses.
   time series), `weather_file`, `scenarios_dir`, `outputs_dir`. When a
   scenario overrides wind or moisture, the config overrides apply instead of
   the repo weather/moisture.
-- `scenarios`: name -> overrides for `weather_window`, `ignition`,
+- `scenarios`: name -> overrides for `weather_window`, `weather_source`,
+  `weather_scenario_id`, `available_step_cutoff`, `ignition`,
   `wind_dir_base_deg`, `wind_speed_base`, `wind_shifts`, `moisture`,
-  `num_units`, and optional `n_steps` (72 or 144; overrides `max_steps` for
-  that scenario only). Shipped scenarios: `calm`, `windy_shift` (full
-  `max_steps`, 144 steps), `wind_shift_72` (same fire, 72 steps),
-  `dry_multi_ignition`; each picks a real weather window, and explicit wind
-  or moisture overrides still replace the real window.
+  `active_units`, `num_units`, and optional `n_steps` (72 or 144; overrides
+  `max_steps` for that scenario only). Shipped scenarios: `calm`,
+  `windy_shift` (demo_wind_shift: our own what-if scenario, NOT an organiser
+  scenario; full `max_steps`, 144 steps), `wind_shift_72` (same fire, 72
+  steps), `dry_multi_ignition`, `hard_windy_dry` (dry weather, two ignition
+  cells) and the official organiser scenarios `CAL01`, `BLIND01`, `BLIND02`
+  (ignition C2015 -> engine (32,31), 72 steps, `core_packets` weather
+  filtered by `available_step <= t`). Explicit wind or moisture overrides
+  still replace the real weather window.
   `sim.config.apply_scenario(cfg, name)` returns a copy of the config with
   the overrides applied (`name=None` returns a plain copy).
 

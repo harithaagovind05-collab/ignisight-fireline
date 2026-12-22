@@ -27,7 +27,10 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 import argparse
+import copy
 import csv
+import hashlib
+import json
 import math
 from pathlib import Path
 
@@ -190,8 +193,20 @@ def _wind_schedule_array(result: dict, n_steps: int = 144,
     return np.asarray(rows[:n_steps], dtype=np.float32)
 
 
+def _config_hash(cfg: dict) -> str:
+    """Deterministic SHA-256 of the run config (timestamps/paths excluded)."""
+    payload = {k: v for k, v in cfg.items() if not str(k).startswith("_")}
+    text = json.dumps(payload, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def _data_sources_for(cfg: dict) -> dict:
-    """Contract 5.6 data_sources dict: layers/weather/units each core|public."""
+    """Contract 5.6 data_sources dict plus spread model and config hash.
+
+    ``layers``, ``weather``, ``units`` are each core|public (contract 5.6).
+    ``spread_model`` names the spread backend and ``config_hash`` is the
+    SHA-256 of the run config.
+    """
     repo = cfg.get("repo_data") or {}
     raw = str(repo.get("source", "core")).lower()
     src = "public" if raw == "legacy_public" else "core"
@@ -199,7 +214,39 @@ def _data_sources_for(cfg: dict) -> dict:
     wcfg = cfg.get("weather") or {}
     if str(wcfg.get("source", "weather_10min")) == "scenario_npz":
         weather_src = "public"
-    return {"layers": src, "weather": weather_src, "units": src}
+    spread = cfg.get("spread") or {}
+    model = str(spread.get("model", "fitted"))
+    if model == "fitted":
+        fitted = spread.get("fitted") or {}
+        model = f"fitted(wind_speed_scale={fitted.get('wind_speed_scale')}," \
+                f"burn_steps_slope={fitted.get('burn_steps_slope')})"
+    return {
+        "layers": src,
+        "weather": weather_src,
+        "units": src,
+        "spread_model": model,
+        "config_hash": _config_hash(cfg),
+    }
+
+
+def _ignition_cells_for(cfg: dict, result: dict) -> np.ndarray:
+    """Ignition cells as (k, 2) int engine (row, col)."""
+    cells = result.get("ignition_cells")
+    if cells is None or len(cells) == 0:
+        cells = cfg.get("ignition") or []
+    arr = np.asarray([[int(r), int(c)] for r, c in cells], dtype=np.int32)
+    return arr.reshape(-1, 2)
+
+
+def _cell_id_from_engine(r: int, c: int, size: int = 64) -> str:
+    """Engine (row, col) -> CORE cell id ``Cnnnn`` (row 0 = south)."""
+    core_row = size - 1 - int(r)
+    return f"C{core_row * size + int(c):04d}"
+
+
+def _ignition_cell_ids_for(cells: np.ndarray, size: int = 64) -> np.ndarray:
+    ids = [_cell_id_from_engine(int(r), int(c), size) for r, c in cells]
+    return np.asarray(ids, dtype=str)
 
 
 def _risk_map_for(cfg: dict, seed: int) -> np.ndarray:
@@ -370,12 +417,17 @@ def export_run(result: dict, cfg: dict, strategy_name: str, seed: int,
     ds_arr[()] = _data_sources_for(cfg)
     scenario = result.get("scenario") or cfg.get("_scenario_name")
     path = results_dir / f"{name}_{int(seed)}.npz"
+    ignited = _ignition_cells_for(cfg, result)
     extra = {
         "wind_schedule": _wind_schedule_array(result, n_steps, cfg=cfg),
         "data_sources": ds_arr,
+        "n_steps": np.asarray(int(n_steps), dtype=np.int64),
+        "ignited_cells": ignited,
+        "ignited_cell_ids": _ignition_cell_ids_for(
+            ignited, int(cfg.get("grid_size", 64))
+        ),
     }
-    if scenario:
-        extra["scenario_id"] = np.asarray(str(scenario))
+    extra["scenario_id"] = np.asarray(str(scenario) if scenario else "")
     np.savez(
         path,
         fire_state=fs.astype(np.int8),
@@ -476,16 +528,79 @@ def export_leaderboard(runs: dict, seeds: list[int], out_dir: str | Path,
     return path
 
 
+def _betacf(a: float, b: float, x: float) -> float:
+    """Continued fraction for the incomplete beta function (Numerical Recipes)."""
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < 1e-30:
+        d = 1e-30
+    d = 1.0 / d
+    h = d
+    for m in range(1, 200):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < 1e-30:
+            d = 1e-30
+        c = 1.0 + aa / c
+        if abs(c) < 1e-30:
+            c = 1e-30
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < 1e-30:
+            d = 1e-30
+        c = 1.0 + aa / c
+        if abs(c) < 1e-30:
+            c = 1e-30
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 1e-14:
+            break
+    return h
+
+
+def _betainc(a: float, b: float, x: float) -> float:
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    ln_bt = (math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
+             + a * math.log(x) + b * math.log(1.0 - x))
+    bt = math.exp(ln_bt)
+    if x < (a + 1.0) / (a + b + 2.0):
+        return bt * _betacf(a, b, x) / a
+    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+
+
+def _t_cdf(t: float, df: float) -> float:
+    x = df / (df + t * t)
+    ib = _betainc(df / 2.0, 0.5, x)
+    return 1.0 - 0.5 * ib if t > 0 else 0.5 * ib
+
+
+def _t_ppf(p: float, df: float) -> float:
+    lo, hi = -1.0e4, 1.0e4
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if _t_cdf(mid, df) < p:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
 def _sensitivity_stats(burns, confidence: float):
     """Mean and two-sided confidence interval for burned cells."""
-    from scipy.stats import t as student_t
-
     n = len(burns)
     mean = float(np.asarray(burns, dtype=float).mean())
     if n > 1:
         std = float(np.asarray(burns, dtype=float).std(ddof=1))
-        half = float(student_t.ppf(1.0 - (1.0 - confidence) / 2.0, n - 1)
-                     * std / (len(burns) ** 0.5))
+        t_val = _t_ppf(1.0 - (1.0 - confidence) / 2.0, n - 1)
+        half = float(t_val * std / (n ** 0.5))
     else:
         half = 0.0
     return mean, max(mean - half, 0.0), mean + half
@@ -495,16 +610,19 @@ def _sensitivity_stats(burns, confidence: float):
 def export_sensitivity(cfg: dict, out_dir: str | Path,
                        strategies: list[str] | None = None,
                        layers: dict | None = None,
-                       wind: "np.ndarray | None" = None) -> Path:
-    """Write ``results/sensitivity.csv`` per contract section 8.
+                       wind: "np.ndarray | None" = None,
+                       fireline_cfg: dict | None = None,
+                       scenario: str | None = None) -> Path:
+    """Write ``results/sensitivity.csv`` and ``sensitivity_runs.csv`` (contract 8).
 
-    For each strategy and each ``n_units`` value in
-    ``cfg["sensitivity"]["n_units"]``, run the first
-    ``cfg["sensitivity"]["seeds"]`` run seeds and store the mean burned
-    cells plus the confidence interval.
+    The sweep uses the FIRELINE engine on the real scenario (platform
+    ``paths.scenario``, default wind_shift) so ``burned_cells`` has the
+    contract meaning (value 2 in the final ``fire_state`` frame). For each
+    strategy and ``n_units`` value in ``cfg["sensitivity"]["n_units"]`` the
+    scenario is run with its first N units (resources.csv order) and the first
+    ``cfg["sensitivity"]["seeds"]`` run seeds. The full-unit row therefore
+    matches the same-seed run files from :func:`export_run`.
     """
-    if _mock_simulate is None:
-        raise RuntimeError("platform.mock.make_mock.simulate is not importable")
     if not (isinstance(cfg, dict) and "sensitivity" in cfg and "runs" in cfg):
         import yaml
 
@@ -513,27 +631,10 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
     out = Path(out_dir)
     results_dir = out / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
-    proc = out / "data" / "processed"
-    if layers is None:
-        layers = {}
-        layer_dirs = [proc, _REPO_ROOT / "platform" / "data" / "processed"]
-        for d in layer_dirs:
-            if all((d / f"{name}.npy").is_file() for name in
-                   ("elevation", "slope", "vegetation", "moisture", "risk_map")):
-                for name in ("elevation", "slope", "vegetation", "moisture", "risk_map"):
-                    layers[name] = np.load(d / f"{name}.npy", allow_pickle=False)
-                break
-        if not layers:
-            raise FileNotFoundError("processed layers not found for sensitivity")
-    if wind is None:
-        wind_candidates = [proc / "wind_schedule.npy",
-                           _REPO_ROOT / "platform" / "data" / "processed" / "wind_schedule.npy"]
-        for candidate in wind_candidates:
-            if candidate.is_file():
-                wind = np.load(candidate, allow_pickle=False)
-                break
-        if wind is None:
-            raise FileNotFoundError("wind_schedule.npy not found for sensitivity")
+    base = load_config(ROOT / "config.yaml") if fireline_cfg is None else fireline_cfg
+    scen = scenario or (cfg.get("paths") or {}).get("scenario") or "wind_shift"
+    base_sc = apply_scenario(base, scen)
+    n_steps = int(base_sc.get("max_steps", 144))
 
     seeds_all = [int(s) for s in cfg["runs"]["seeds"]]
     n_sens = int(cfg["sensitivity"]["seeds"])
@@ -548,11 +649,22 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
     rows = []
     raw_rows = []
     for strategy in strategies:
+        if strategy not in STRATEGY_REGISTRY:
+            raise KeyError(
+                f"No strategy factory for {strategy!r}; known: {sorted(STRATEGY_REGISTRY)}"
+            )
         for nu in n_units_list:
+            unit_cfg = copy.deepcopy(base_sc)
+            unit_cfg["units"] = copy.deepcopy((base_sc.get("units") or [])[:nu])
             burns = []
             for seed in sens_seeds:
-                burned = int(_mock_simulate(layers, wind, cfg, strategy, seed,
-                                            n_units=nu, record=False)["metrics"]["burned_cells"])
+                state = make_state(unit_cfg, seed=seed)
+                result = simulate(
+                    state, STRATEGY_REGISTRY[strategy](unit_cfg),
+                    seed=seed, cfg=unit_cfg,
+                )
+                fs, _up = _timeline(result, n_steps)
+                burned = int((fs[n_steps] == 2).sum())
                 burns.append(burned)
                 raw_rows.append({
                     "strategy": strategy,

@@ -9,7 +9,7 @@ max_steps: 144                # 144 steps x 10 min = 24 hours
 
 # Ignition cells [row, col]. Fire starts here at step 0.
 ignition:
-  - [32, 32]
+  - [32, 31]
   - [40, 33]
 
 # Real data from the summit-expedition repo (Nilgiris 64x64 layers).
@@ -134,6 +134,9 @@ units:
   # start cells, so the fire runs unopposed. 0 = dispatch at step 0.
   # Recommended default from the 30-seed sweep (was 0 before the sweep).
   dispatch_after_step: 12
+  # Active units: null = all units, an int N = first N units, or a list of
+  # unit ids (filtered in resources.csv order). Lets sweeps use 1..6 units.
+  active: null
   items:
     - {id: u1, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 0]}
     - {id: u2, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 63]}
@@ -174,6 +177,8 @@ weather:
                               # matching outputs/<name>/ risk, vulnerability, prior
   scenario_aliases:           # fireline scenario -> platform scenario file name
     calm: calm_baseline
+    # demo_wind_shift: our own what-if scenario, NOT an organiser scenario.
+    # It is the platform wind_shift demo (ignition [8,54], windy weather window).
     windy_shift: wind_shift
     dry_multi_ignition: windy_dry
   wind_speed_base: 3.0        # m/s
@@ -202,7 +207,7 @@ moisture_base: 0.35
 scenarios:
   calm:
     weather_window: calm
-    ignition: [[32, 32]]
+    ignition: [[32, 31]]      # C2015 in engine orientation (row 0 = north)
     num_units: 2
   windy_shift:
     weather_window: windy
@@ -219,6 +224,29 @@ scenarios:
     weather_window: dry
     ignition: [[28, 28], [36, 34], [44, 30]]
     num_units: 4
+  # Official organiser scenarios (data/core/scenario_catalog.csv): C2015 ->
+  # core (31,31) -> engine (32,31), 72 steps, cleaned weather_packets.csv per
+  # scenario (availability filtered: packets with available_step <= t).
+  CAL01:
+    ignition: [[32, 31]]
+    n_steps: 72
+    weather_source: core_packets
+    weather_scenario_id: CAL01
+  BLIND01:
+    ignition: [[32, 31]]
+    n_steps: 72
+    weather_source: core_packets
+    weather_scenario_id: BLIND01
+  BLIND02:
+    ignition: [[32, 31]]
+    n_steps: 72
+    weather_source: core_packets
+    weather_scenario_id: BLIND02
+  # Harder our-own stress scenario: dry (windy_dry) weather, two ignitions.
+  hard_windy_dry:
+    weather_window: dry
+    ignition: [[28, 28], [36, 34]]
+    num_units: 6
 
 # Default seed for make_state() and simulate() when none is given
 rng_default_seed: 42

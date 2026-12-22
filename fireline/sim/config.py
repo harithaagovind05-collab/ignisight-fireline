@@ -8,6 +8,33 @@ from pathlib import Path
 import yaml
 
 
+def apply_active_units(units: list[dict], active) -> list[dict]:
+    """Select active units from ``units`` in resources.csv order.
+
+    ``active``: None = all units, an int N = first N units, or a list of unit
+    ids. The order of ``units`` is kept, so the result is in resources.csv
+    order. Unknown ids raise ValueError.
+    """
+    units = list(units or [])
+    if active is None:
+        return units
+    if isinstance(active, bool):
+        raise ValueError(f"units.active={active!r} must be a count or a list of ids")
+    if isinstance(active, int):
+        if active < 0:
+            raise ValueError(f"units.active={active} must be >= 0")
+        return units[:active]
+    if isinstance(active, (list, tuple)):
+        wanted = [str(x) for x in active]
+        known = {str(u.get("id")) for u in units}
+        missing = [x for x in wanted if x not in known]
+        if missing:
+            raise ValueError(f"units.active has unknown unit id(s): {missing}")
+        keep = set(wanted)
+        return [u for u in units if str(u.get("id")) in keep]
+    raise ValueError(f"units.active={active!r} must be a count or a list of ids")
+
+
 def load_config(path: str | Path = "config.yaml") -> dict:
     """Read ``path`` and return the config as a dict.
 
@@ -90,6 +117,12 @@ def load_config(path: str | Path = "config.yaml") -> dict:
     else:
         cfg["units"] = raw_units or []
 
+    # Units.active: null = all, int N = first N, list = ids in CSV order.
+    active = raw_units.get("active") if isinstance(raw_units, dict) else None
+    cfg["units_options"]["active"] = copy.deepcopy(active)
+    if active is not None:
+        cfg["units"] = apply_active_units(cfg["units"], active)
+
     # Units stay at their start cells and strategies get no orders while
     # t < units.dispatch_after_step. Default 0 = dispatch at step 0.
     if isinstance(raw_units, dict):
@@ -143,7 +176,9 @@ def apply_scenario(cfg: dict, name: str | None = None) -> dict:
 
     ``name=None`` returns a plain deep copy of ``cfg``. Scenario overrides:
     ``ignition``, ``wind_dir_base_deg``, ``wind_speed_base``,
-    ``wind_shifts``, optional ``wind_shifts_enabled``, ``moisture`` and
+    ``wind_shifts``, optional ``wind_shifts_enabled``, ``moisture``,
+    ``weather_window``, ``weather_source``, ``weather_scenario_id``,
+    ``available_step_cutoff``, ``n_steps``, ``active_units`` and
     ``num_units`` (use only the first N units from ``cfg["units"]``).
     """
     out = copy.deepcopy(cfg)
@@ -188,6 +223,13 @@ def apply_scenario(cfg: dict, name: str | None = None) -> dict:
         out["_wind_override"] = True
     if "weather_window" in sc:
         weather["window"] = sc["weather_window"]
+    if "weather_source" in sc:
+        weather["source"] = str(sc["weather_source"])
+    if "weather_scenario_id" in sc:
+        weather["scenario_id"] = str(sc["weather_scenario_id"])
+    if "available_step_cutoff" in sc:
+        cutoff = sc["available_step_cutoff"]
+        weather["available_step_cutoff"] = None if cutoff is None else int(cutoff)
     if "n_steps" in sc:
         n_steps = int(sc["n_steps"])
         if n_steps not in (72, 144):
@@ -195,6 +237,8 @@ def apply_scenario(cfg: dict, name: str | None = None) -> dict:
                 f"scenario {resolved!r} n_steps={sc.get('n_steps')!r} must be 72 or 144"
             )
         out["max_steps"] = n_steps
+    if "active_units" in sc:
+        out["units"] = apply_active_units(out.get("units") or [], sc["active_units"])
     if "num_units" in sc:
         count = max(0, int(sc["num_units"]))
         out["units"] = copy.deepcopy((out.get("units") or [])[:count])
