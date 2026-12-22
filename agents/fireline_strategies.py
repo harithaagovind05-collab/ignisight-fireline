@@ -184,8 +184,15 @@ class PriorityFirelineStrategy(BaseStrategy):
         use_firebreaks: bool | None = None,
         use_replanning: bool | None = None,
         risk_map=None,
+        allow_duplicate_targets: bool | None = None,
     ):
         self.cfg = cfg
+        if allow_duplicate_targets is None:
+            allow_duplicate_targets = (cfg.get("agents") or {}).get(
+                "allow_duplicate_targets",
+                cfg.get("allow_duplicate_targets", False),
+            )
+        self.allow_duplicate_targets = bool(allow_duplicate_targets)
         # Strategy-owned risk map. If not given, copy state["risk_map"] at t=0.
         self._custom_risk_map = risk_map is not None
         self.risk_map = (
@@ -510,26 +517,53 @@ class PriorityFirelineStrategy(BaseStrategy):
         new_targets: dict[str, tuple[str, tuple[int, int]]] = dict(valid_old)
 
         if new_units and available_suppress and threat is not None:
-            scores = np.zeros((len(new_units), len(available_suppress)), dtype=float)
-            for i, unit in enumerate(new_units):
-                for j, cell in enumerate(available_suppress):
-                    scores[i, j] = suppress_score(unit, cell)
-            rows, cols = linear_sum_assignment(-scores)
-            for i, j in zip(rows, cols):
-                uid = new_units[int(i)]["id"]
-                cell = available_suppress[int(j)]
-                if uid in open_ids:
-                    new_score = float(scores[int(i), int(j)])
-                    new_tt = max(travel_time(new_units[int(i)], cell), 1)
-                    if (
-                        new_score > old_scores[uid] * margin
-                        or old_travel[uid] > new_tt * margin
-                    ):
+            if self.allow_duplicate_targets:
+                # Each ready unit picks its own best cell; units may share a cell.
+                for unit in new_units:
+                    uid = unit["id"]
+                    cell = max(
+                        available_suppress,
+                        key=lambda c: (
+                            suppress_score(unit, c),
+                            -c[0],
+                            -c[1],
+                        ),
+                    )
+                    if uid in open_ids:
+                        new_score = suppress_score(unit, cell)
+                        new_tt = max(travel_time(unit, cell), 1)
+                        if (
+                            new_score > old_scores[uid] * margin
+                            or old_travel[uid] > new_tt * margin
+                        ):
+                            new_targets[uid] = ("suppress", cell)
+                            voluntary_ids.add(uid)
+                        # else keep the old target already in new_targets
+                    else:
                         new_targets[uid] = ("suppress", cell)
-                        voluntary_ids.add(uid)
-                    # else keep the old target already in new_targets
-                else:
-                    new_targets[uid] = ("suppress", cell)
+            else:
+                scores = np.zeros(
+                    (len(new_units), len(available_suppress)), dtype=float
+                )
+                for i, unit in enumerate(new_units):
+                    for j, cell in enumerate(available_suppress):
+                        scores[i, j] = suppress_score(unit, cell)
+                rows, cols = linear_sum_assignment(-scores)
+                for i, j in zip(rows, cols):
+                    uid = new_units[int(i)]["id"]
+                    cell = available_suppress[int(j)]
+                    if uid in open_ids:
+                        new_score = float(scores[int(i), int(j)])
+                        new_tt = max(travel_time(new_units[int(i)], cell), 1)
+                        if (
+                            new_score > old_scores[uid] * margin
+                            or old_travel[uid] > new_tt * margin
+                        ):
+                            new_targets[uid] = ("suppress", cell)
+                            voluntary_ids.add(uid)
+                        # else keep the old target already in new_targets
+                    else:
+                        new_targets[uid] = ("suppress", cell)
 
         occupied = {cell for _, cell in new_targets.values()}
         if self.use_firebreaks and self.max_firebreak_units > 0:

@@ -4,8 +4,9 @@ Usage:
     python -m agents.run_fireline_experiments --seeds 5
 
 Variants (same seeds for every variant):
-    baseline, +priority, +firebreaks, +priority+replanning, +all,
-    +priority_norisk, +priority_shuffled_risk, sim_fixture, noop
+    baseline, +priority, +priority_concentrated, +firebreaks,
+    +priority+replanning, +all, +priority_norisk, +priority_shuffled_risk,
+    sim_fixture, noop
 
 Scenarios:
     data/processed/public/scenarios/*.npz  (calm_baseline, wind_shift, windy_dry)
@@ -54,6 +55,7 @@ SCENARIOS = NPZ_SCENARIOS + FIRELINE_PRESETS
 VARIANTS = (
     "baseline",
     "+priority",
+    "+priority_concentrated",
     "+firebreaks",
     "+priority+replanning",
     "+all",
@@ -63,14 +65,15 @@ VARIANTS = (
     "noop",
 )
 
-# (use_firebreaks, use_replanning) for PriorityFirelineStrategy variants.
+# (use_firebreaks, use_replanning, allow_duplicate_targets) per variant.
 PRIORITY_TOGGLES = {
-    "+priority": (False, False),
-    "+firebreaks": (True, False),
-    "+priority+replanning": (False, True),
-    "+all": (True, True),
-    "+priority_norisk": (False, False),
-    "+priority_shuffled_risk": (False, False),
+    "+priority": (False, False, False),
+    "+priority_concentrated": (False, False, True),
+    "+firebreaks": (True, False, False),
+    "+priority+replanning": (False, True, False),
+    "+all": (True, True, False),
+    "+priority_norisk": (False, False, False),
+    "+priority_shuffled_risk": (False, False, False),
 }
 
 # Fixed seed for the shuffled-risk variant.
@@ -81,6 +84,7 @@ KEY_PAIRS = (
     ("+priority_norisk", "+priority"),
     ("+priority_shuffled_risk", "+priority"),
     ("+priority", "+firebreaks"),
+    ("+priority", "+priority_concentrated"),
 )
 
 SENSITIVITY_SCENARIOS = ("dry_multi_ignition", "windy_dry")
@@ -184,12 +188,15 @@ def make_strategy(variant: str, cfg: dict, risk_map=None):
     if variant == "baseline":
         return BaselineFirelineStrategy(cfg)
     if variant in PRIORITY_TOGGLES:
-        use_firebreaks, use_replanning = PRIORITY_TOGGLES[variant]
+        use_firebreaks, use_replanning, allow_duplicate_targets = (
+            PRIORITY_TOGGLES[variant]
+        )
         return PriorityFirelineStrategy(
             cfg,
             use_firebreaks=use_firebreaks,
             use_replanning=use_replanning,
             risk_map=risk_map,
+            allow_duplicate_targets=allow_duplicate_targets,
         )
     if variant == "sim_fixture":
         return NearestBurningStrategy()
@@ -311,6 +318,7 @@ def run_fireline_experiments(
                 if toggles is not None:
                     run_cfg.setdefault("agents", {})["use_firebreaks"] = toggles[0]
                     run_cfg["agents"]["use_replanning"] = toggles[1]
+                    run_cfg["agents"]["allow_duplicate_targets"] = toggles[2]
                 tasks.append(
                     (
                         scenario,
@@ -720,6 +728,7 @@ def run_unit_sensitivity(
                             toggles[0]
                         )
                         run_cfg["agents"]["use_replanning"] = toggles[1]
+                        run_cfg["agents"]["allow_duplicate_targets"] = toggles[2]
                     base_task = (
                         scenario,
                         "npz" if scenario in NPZ_SCENARIOS else "fireline_preset",

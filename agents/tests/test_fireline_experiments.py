@@ -92,10 +92,11 @@ def test_run_fireline_experiments_and_run_all_fireline_return_dataframe():
     runs, summary = run_fireline_experiments(seeds=[0], scenarios=["calm"])
     assert isinstance(runs, pd.DataFrame)
     assert isinstance(summary, pd.DataFrame)
-    assert len(runs) == 9
+    assert len(runs) == 10
     assert set(runs["variant"]) == {
         "baseline",
         "+priority",
+        "+priority_concentrated",
         "+firebreaks",
         "+priority+replanning",
         "+all",
@@ -133,7 +134,7 @@ def test_run_fireline_experiments_and_run_all_fireline_return_dataframe():
         "ci95_high",
     } <= set(paired.columns)
     assert "baseline" not in set(paired["variant"])
-    assert len(paired) == 1 * (9 - 1) * 6
+    assert len(paired) == 1 * (10 - 1) * 6
     burned_paired = paired[paired["metric"] == "burned_area_cells"]
     assert burned_paired["n"].eq(1).all()
     assert baseline_fixture_mismatches(runs).empty
@@ -152,12 +153,13 @@ def test_run_fireline_experiments_and_run_all_fireline_return_dataframe():
         "+priority vs +priority_norisk",
         "+priority vs +priority_shuffled_risk",
         "+firebreaks vs +priority",
+        "+priority_concentrated vs +priority",
     }
-    assert len(key_pairs) == 3 * 6
+    assert len(key_pairs) == 4 * 6
 
     df = run_all_fireline(seeds=[0], scenarios=["calm"], save=False)
     assert isinstance(df, pd.DataFrame)
-    assert len(df) == 9
+    assert len(df) == 10
 
 
 def test_variant_risk_map_is_strategy_owned_and_does_not_edit_state():
@@ -186,6 +188,10 @@ def test_variant_risk_map_is_strategy_owned_and_does_not_edit_state():
         strategy = make_strategy(variant, copy.deepcopy(cfg), risk_map=risk_map)
         simulate(state, strategy, seed=0, cfg=copy.deepcopy(cfg), max_steps=1)
         assert np.array_equal(state["risk_map"], before)
+
+    conc = make_strategy("+priority_concentrated", copy.deepcopy(cfg))
+    assert conc.allow_duplicate_targets is True
+    assert make_strategy("+priority", copy.deepcopy(cfg)).allow_duplicate_targets is False
 
 
 def test_noop_fire_history_equal_across_variants():

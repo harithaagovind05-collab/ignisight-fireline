@@ -295,6 +295,41 @@ def test_priority_spare_units_reuse_best_scored_cell():
     assert set(targets) == {(20, 20), (30, 30)}
 
 
+def test_priority_allow_duplicate_targets_concentrates_on_best_cell():
+    cfg = _sim_cfg()
+    state = _priority_state(
+        burning=[(20, 20, 1), (20, 25, 1), (30, 30, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 20), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 25), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    state["risk_map"][:] = 0.1
+    state["risk_map"][20, 20] = 0.9
+    state["risk_map"][20, 25] = 0.2
+
+    unique = PriorityFirelineStrategy(cfg).act(copy.deepcopy(state), 0)["orders"]
+    assert len({o["target"] for o in unique}) == 2
+    assert priority_allow_default(cfg) is False
+
+    conc = PriorityFirelineStrategy(cfg, allow_duplicate_targets=True).act(
+        copy.deepcopy(state), 0
+    )["orders"]
+    _check_priority_orders(conc, state, allow_duplicates=True)
+    assert [o["target"] for o in conc] == [(20, 20), (20, 20)]
+
+    cfg_toggle = copy.deepcopy(cfg)
+    cfg_toggle["agents"] = {"allow_duplicate_targets": True}
+    from_cfg = PriorityFirelineStrategy(cfg_toggle).act(
+        copy.deepcopy(state), 0
+    )["orders"]
+    assert [o["target"] for o in from_cfg] == [(20, 20), (20, 20)]
+
+
+def priority_allow_default(cfg):
+    return PriorityFirelineStrategy(cfg).allow_duplicate_targets
+
+
 def test_priority_custom_ones_risk_map_differs_from_real_map():
     cfg = _sim_cfg()
     state = _priority_state(
