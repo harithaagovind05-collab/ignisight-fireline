@@ -22,6 +22,8 @@ from sim.engine import simulate  # noqa: E402
 from sim.state import BURNED, BURNING, make_controlled_state  # noqa: E402
 from sim.strategy import NoOpStrategy  # noqa: E402
 
+pytestmark = pytest.mark.slow
+
 SEEDS = 30
 BASE_SEED = 2000
 HORIZON = 30  # short enough that fire does not fill the whole uniform grid

@@ -115,11 +115,24 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
             st["fire_state"][r, c] = BURNING
             st["burn_timer"][r, c] = burn_steps_lookup[fuel]
 
+    initial_fire_state = st["fire_state"].copy()
+    initial_unit_positions = np.asarray(
+        [[int(u["pos"][0]), int(u["pos"][1])] for u in st["units"]],
+        dtype=np.int32,
+    ).reshape(len(st["units"]), 2)
+    ignition_cells = [
+        [int(row), int(col)]
+        for row, col in (cfg.get("ignition", []) or [])
+        if 0 <= int(row) < n and 0 <= int(col) < n
+    ] if start_t == 0 else []
+
     history: list[np.ndarray] = []
     burning_per_step: list[int] = []
     weather_history: list[dict] = []
+    weather_used: list[dict] = []
     actions_log: list[dict] = []
     unit_positions: list[list[list[int]]] = []
+    unit_events: list[dict] = []
     containment_step: int | None = None
 
     refresh_cfg = cfg.get("layers_refresh", {}) or {}
@@ -138,6 +151,12 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         }
         st["weather"] = dict(weather)
         weather_history.append(dict(weather))
+        weather_used.append({
+            "t": t,
+            "wind_speed": float(ws),
+            "wind_dir_from_deg": float(wd),
+            "moisture_scale": float(ms),
+        })
 
         # 2. Optional layer refresh
         if (
@@ -172,6 +191,10 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
                     st["fire_state"][r, c] = SUPPRESSED
                     st["burn_timer"][r, c] = 0
         unit_result = execute_units(st, cfg, action, weather)
+        for ev in unit_result.get("events", []):
+            ev = dict(ev)
+            ev["step"] = t
+            unit_events.append(ev)
         log_entry = dict(action)
         log_entry["rejected_orders"] = unit_result["rejected_orders"]
         actions_log.append(log_entry)
@@ -235,4 +258,11 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         "resources_used_per_unit": res_per_unit,
         "actions_log": actions_log,
         "runtime_seconds": float(time.perf_counter() - t_wall),
+        # Added for the contract exporter (existing keys unchanged).
+        "initial_fire_state": initial_fire_state,
+        "initial_unit_positions": initial_unit_positions,
+        "unit_events": unit_events,
+        "weather_used": weather_used,
+        "ignition_cells": ignition_cells,
+        "scenario": cfg.get("_scenario_name"),
     }

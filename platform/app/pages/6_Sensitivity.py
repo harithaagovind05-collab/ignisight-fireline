@@ -37,7 +37,13 @@ _mock_data_banner()
 import json
 
 cfg = player_data.load_config(str(ROOT))
-sens = player_data.load_csv(str(ROOT), "results/sensitivity.csv")
+player_data.require_items(str(ROOT), ["results/sensitivity.csv"])
+sens_rel = player.results_rel(cfg, "sensitivity.csv")
+try:
+    sens = player_data.load_csv(str(ROOT), sens_rel)
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    st.stop()
 
 with st.sidebar:
     st.header("Sensitivity")

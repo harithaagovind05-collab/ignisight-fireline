@@ -61,6 +61,7 @@ def scenario_runs(base_cfg):
     return out
 
 
+@pytest.mark.slow
 def test_realdata_noop_burned_area_varies_per_scenario(scenario_runs):
     for name in SCENARIOS:
         noop = scenario_runs[name]["noop"]
@@ -68,6 +69,7 @@ def test_realdata_noop_burned_area_varies_per_scenario(scenario_runs):
         assert len(np.unique(noop)) > 1, f"{name}: all runs burned the same area"
 
 
+@pytest.mark.slow
 def test_nearest_burning_beats_noop_on_realdata(scenario_runs):
     for name in SCENARIOS:
         noop_mean = float(scenario_runs[name]["noop"].mean())
@@ -77,6 +79,7 @@ def test_nearest_burning_beats_noop_on_realdata(scenario_runs):
         )
 
 
+@pytest.mark.slow
 def test_realdata_run_deterministic_fixed_seed(base_cfg):
     for name in SCENARIOS:
         cfg = apply_scenario(base_cfg, name)
@@ -118,7 +121,35 @@ def test_weather_windows_stay_inside_series(base_cfg):
         ws, wd, ms = weather_at(t, cfg)
         assert np.isfinite(ws) and np.isfinite(wd) and np.isfinite(ms)
 
-    # A window that extends past the series end is clamped.
+    # Out-of-range windows raise a clear error (no silent clamping).
     bad_win = {"start_step": n_series - 5, "length": 100}
-    ws, wd, ms = series_weather_at(50, path, window=bad_win)
-    assert np.isfinite(ws) and np.isfinite(wd) and np.isfinite(ms)
+    with pytest.raises(ValueError):
+        series_weather_at(50, path, window=bad_win)
+    with pytest.raises(ValueError):
+        series_weather_at(0, path, window={"start_step": -1, "length": 10})
+    with pytest.raises(ValueError):
+        series_weather_at(0, path, window={"start_step": 0, "length": 0})
+
+
+def test_named_weather_windows_vary_inside_series(base_cfg):
+    cfg = load_config(ROOT / "config.yaml")
+    path = weather_series_path(cfg)
+    assert path is not None, "real weather series not found"
+    n_series = len(_load_weather_series(path)["wind_speed"])
+    max_steps = int(cfg["max_steps"])
+    for name, win in cfg["weather"]["scenarios_real"].items():
+        start = int(win["start_step"])
+        length = int(win["length"])
+        assert 0 <= start, f"{name}: start_step < 0"
+        assert length > 0, f"{name}: length <= 0"
+        assert start + length <= n_series, f"{name}: window runs past series"
+
+        run_cfg = apply_scenario(cfg, None)
+        run_cfg["weather"]["window"] = name
+        speeds, dirs = [], []
+        for t in range(max_steps):
+            ws, wd, _ = weather_at(t, run_cfg)
+            speeds.append(ws)
+            dirs.append(wd)
+        assert len(np.unique(speeds)) > 1, f"{name}: wind speed is constant"
+        assert len(np.unique(dirs)) > 1, f"{name}: wind direction is constant"

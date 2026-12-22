@@ -1,55 +1,76 @@
-# Mission 01: The Fireline
+# Mission 01: The Fireline (platform)
 
-Offline wildfire simulation and decision-support platform.
-64 x 64 grid (100 m cells), 10-minute steps, 144 steps (24 h).
-Python + Streamlit. No live APIs, no CDN calls.
-
-## Quick start
+## Setup
 
 ```bash
-cd fireline
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python run_all.py --mock      # build mock data, then check the contract
 ```
 
-`run_all.py --mock` writes all handover files and prints a PASS/FAIL table.
-Exit code 0 means every file matches `docs/contract.md`.
-
-Other commands:
+## Run the mock pipeline
 
 ```bash
-python mock/make_mock.py      # mock data only
-python check_contract.py      # contract check only
-python run_all.py             # real pipeline (hooks are wired in later phases)
+python run_all.py --mock
+```
 
-# Offline dashboard launch (local only, no usage telemetry)
+Exits 0 when all contract checks and tests pass.
+
+## Run the real-data adapters
+
+```bash
+python run_all.py --real
+```
+
+Exit code 2 means one or more contract items are still missing. The coverage table and owner roles show what is missing.
+
+## Launch the dashboard
+
+```bash
 streamlit run app/Home.py --server.address 127.0.0.1 --browser.gatherUsageStats false
 ```
 
-## Structure
+## Folder map
 
-```
-fireline/
-  config.yaml              all tunable numbers
-  requirements.txt         pinned dependencies
-  run_all.py               one-command runner (--mock for Phase 1)
-  check_contract.py        contract checker with PASS/FAIL table
-  data/raw/                raw inputs (not used by the mock)
-  data/processed/          layers, wind_schedule, model_metrics.json
-  results/                 run files, burn_prob, leaderboard.csv, sensitivity.csv
-  src/{data,model,sim,agents,viz}/   teammate modules (wired in later phases)
-  app/Home.py, app/pages/  Streamlit dashboard (later phases)
-  mock/make_mock.py        mock data generator
-  docs/                    contract, cleaning log, assumptions, limitations
-  tests/                   contract test
-```
+- `app/` - Streamlit pages
+- `src/` - data, viz and helper code
+- `mock/` - mock data generator
+- `tests/` - pytest suite
+- `docs/` - contract and notes
+- `data/`, `data_real/`, `results/`, `results_real/` - generated data
 
-## Strategies
+## Contract
 
-`none`, `nearest`, `risk`, `risk_firebreak`.
-The same names are used in code, file names and charts.
+See [docs/contract.md](docs/contract.md).
 
-## Phase status
+## Owners (from config.yaml)
 
-- Phase 1 (done): repo structure, config, contract, mock data, contract checker, runner.
-- Phase 2+: data and model pages, real pipeline wiring, simulation, agents, dashboard pages.
+| Match | Owner |
+|---|---|
+| config.yaml | Integration |
+| data/processed/wind_schedule.npy | Simulation engineer |
+| data/processed/ | ML lead |
+| docs/cleaning_log.md | ML lead |
+| docs/ | Integration |
+| results/leaderboard.csv | Agents lead |
+| results/sensitivity.csv | Agents lead |
+| results/sensitivity_runs.csv | Agents lead |
+| results/ | Simulation engineer |
+| data_real/processed/wind_schedule.npy | Simulation engineer |
+| data_real/processed/ | ML lead |
+| data_real/docs/cleaning_log.md | ML lead |
+| data_real/docs/data_issues_log.md | ML lead |
+| data_real/docs/ | Integration |
+| data_real/ | Integration |
+| results_real/leaderboard.csv | Agents lead |
+| results_real/sensitivity.csv | Agents lead |
+| results_real/sensitivity_runs.csv | Agents lead |
+| results_real/ | Simulation engineer |
+
+## Offline rule
+
+Tests and the mock pipeline run offline. Do not add network calls to tests or mock generation.
+
+## Data licence
+
+Data sources and licences are listed in `docs/data_sources.md` in the repository root. Datasets and weights are not committed to Git; manifests are committed.

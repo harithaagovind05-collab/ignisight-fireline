@@ -1,0 +1,1299 @@
+{
+  "seeds": 30,
+  "refs": [
+    10.0,
+    6.0,
+    4.0
+  ],
+  "chosen_ref": 4.0,
+  "default_risk_alpha": 0.8,
+  "default_prior_beta": 0.5,
+  "wind_factor": {
+    "ref_10": {
+      "calm": {
+        "wind_factor_downwind_mean": 1.0298377069263596,
+        "wind_factor_downwind_max": 1.0857659454110875,
+        "wind_speed_mean": 0.85407954454422,
+        "wind_speed_max": 2.359999895095825
+      },
+      "windy_shift": {
+        "wind_factor_downwind_mean": 1.1114728252444839,
+        "wind_factor_downwind_max": 1.170752659028914,
+        "wind_speed_mean": 3.127246856689453,
+        "wind_speed_max": 4.75
+      },
+      "dry_multi_ignition": {
+        "wind_factor_downwind_mean": 1.0633897136074426,
+        "wind_factor_downwind_max": 1.1750509449101143,
+        "wind_speed_mean": 1.7763102054595947,
+        "wind_speed_max": 4.789999961853027
+      }
+    },
+    "ref_4": {
+      "calm": {
+        "wind_factor_downwind_mean": 1.0768825650261684,
+        "wind_factor_downwind_max": 1.2284020716089552,
+        "wind_speed_mean": 0.85407954454422,
+        "wind_speed_max": 2.359999895095825
+      },
+      "windy_shift": {
+        "wind_factor_downwind_mean": 1.305644596916048,
+        "wind_factor_downwind_max": 1.4830742075988055,
+        "wind_speed_mean": 3.127246856689453,
+        "wind_speed_max": 4.75
+      },
+      "dry_multi_ignition": {
+        "wind_factor_downwind_mean": 1.171154625560658,
+        "wind_factor_downwind_max": 1.4967240604142336,
+        "wind_speed_mean": 1.7763102054595947,
+        "wind_speed_max": 4.789999961853027
+      }
+    }
+  },
+  "sweep": {
+    "ref_10": {
+      "calm": {
+        "burnable_fraction_mean": 0.19999117698958888,
+        "burnable_fraction_std": 0.04046575495392831,
+        "burnable_fraction_min": 0.13763896241397564,
+        "burnable_fraction_max": 0.31604023292747485,
+        "elongation_bbox_mean": 0.9617677138411211,
+        "downwind_upwind_mean": 0.9968151932375394,
+        "containment_step_mean": 144.0,
+        "contained_within_20": 0
+      },
+      "windy_shift": {
+        "burnable_fraction_mean": 0.2880359978824775,
+        "burnable_fraction_std": 0.043360840632166234,
+        "burnable_fraction_min": 0.19851773425092642,
+        "burnable_fraction_max": 0.42376919004764424,
+        "elongation_bbox_mean": 1.1083602985694605,
+        "downwind_upwind_mean": 1.1598366639630575,
+        "containment_step_mean": 144.0,
+        "contained_within_20": 0
+      },
+      "dry_multi_ignition": {
+        "burnable_fraction_mean": 0.4443356273160402,
+        "burnable_fraction_std": 0.06123964325282485,
+        "burnable_fraction_min": 0.26892535733192163,
+        "burnable_fraction_max": 0.55214399152991,
+        "elongation_bbox_mean": 0.9136755801112909,
+        "downwind_upwind_mean": 0.9749309133656581,
+        "containment_step_mean": 144.0,
+        "contained_within_20": 0
+      }
+    },
+    "ref_6": {
+      "calm": {
+        "burnable_fraction_mean": 0.2021792835715546,
+        "burnable_fraction_std": 0.040875479890480786,
+        "burnable_fraction_min": 0.13737427210164108,
+        "burnable_fraction_max": 0.3208046585494971,
+        "elongation_bbox_mean": 0.9715719783491096,
+        "downwind_upwind_mean": 1.0149781398969422,
+        "containment_step_mean": 144.0,
+        "contained_within_20": 0
+      },
+      "windy_shift": {
+        "burnable_fraction_mean": 0.2931886359625905,
+        "burnable_fraction_std": 0.05110873766139638,
+        "burnable_fraction_min": 0.17946003176283748,
+        "burnable_fraction_max": 0.45685547908946533,
+        "elongation_bbox_mean": 1.104482411188657,
+        "downwind_upwind_mean": 1.2418128075236443,
+        "containment_step_mean": 144.0,
+        "contained_within_20": 0
+      },
+      "dry_multi_ignition": {
+        "burnable_fraction_mean": 0.44343568025410274,
+        "burnable_fraction_std": 0.06110621655541159,
+        "burnable_fraction_min": 0.2678665960825834,
+        "burnable_fraction_max": 0.5394388565378507,
+        "elongation_bbox_mean": 0.9123742944720422,
+        "downwind_upwind_mean": 0.9933224147400986,
+        "containment_step_mean": 144.0,
+        "contained_within_20": 0
+      }
+    },
+    "ref_4": {
+      "calm": {
+        "burnable_fraction_mean": 0.201155814363861,
+        "burnable_fraction_std": 0.041070548635733006,
+        "burnable_fraction_min": 0.12996294335627315,
+        "burnable_fraction_max": 0.3173636844891477,
+        "elongation_bbox_mean": 0.9804271271511829,
+        "downwind_upwind_mean": 1.027138494413967,
+        "containment_step_mean": 144.0,
+        "contained_within_20": 0
+      },
+      "windy_shift": {
+        "burnable_fraction_mean": 0.29149461796364917,
+        "burnable_fraction_std": 0.061575217595990515,
+        "burnable_fraction_min": 0.1826363155108523,
+        "burnable_fraction_max": 0.47750132345156165,
+        "elongation_bbox_mean": 1.1141457466132054,
+        "downwind_upwind_mean": 1.377456117060221,
+        "containment_step_mean": 144.0,
+        "contained_within_20": 0
+      },
+      "dry_multi_ignition": {
+        "burnable_fraction_mean": 0.44628551261690497,
+        "burnable_fraction_std": 0.06275393430224832,
+        "burnable_fraction_min": 0.262572789835892,
+        "burnable_fraction_max": 0.5587612493382742,
+        "elongation_bbox_mean": 0.9201632552752983,
+        "downwind_upwind_mean": 1.0383175870350319,
+        "containment_step_mean": 144.0,
+        "contained_within_20": 0
+      }
+    }
+  },
+  "calibration": {
+    "calm": {
+      "burnable_fraction_mean": 0.201155814363861,
+      "burnable_fraction_std": 0.041070548635733006,
+      "burnable_fraction_min": 0.12996294335627315,
+      "burnable_fraction_max": 0.3173636844891477,
+      "elongation_bbox_mean": 0.9804271271511829,
+      "downwind_upwind_mean": 1.027138494413967,
+      "containment_step_mean": 144.0,
+      "contained_within_20": 0,
+      "nearest_burning_burnable_fraction_mean": 0.0999647079583554,
+      "wind_factor": {
+        "wind_factor_downwind_mean": 1.0768825650261684,
+        "wind_factor_downwind_max": 1.2284020716089552,
+        "wind_speed_mean": 0.85407954454422,
+        "wind_speed_max": 2.359999895095825
+      }
+    },
+    "windy_shift": {
+      "burnable_fraction_mean": 0.29149461796364917,
+      "burnable_fraction_std": 0.061575217595990515,
+      "burnable_fraction_min": 0.1826363155108523,
+      "burnable_fraction_max": 0.47750132345156165,
+      "elongation_bbox_mean": 1.1141457466132054,
+      "downwind_upwind_mean": 1.377456117060221,
+      "containment_step_mean": 144.0,
+      "contained_within_20": 0,
+      "nearest_burning_burnable_fraction_mean": 0.18242456326098466,
+      "wind_factor": {
+        "wind_factor_downwind_mean": 1.305644596916048,
+        "wind_factor_downwind_max": 1.4830742075988055,
+        "wind_speed_mean": 3.127246856689453,
+        "wind_speed_max": 4.75
+      }
+    },
+    "dry_multi_ignition": {
+      "burnable_fraction_mean": 0.44628551261690497,
+      "burnable_fraction_std": 0.06275393430224832,
+      "burnable_fraction_min": 0.262572789835892,
+      "burnable_fraction_max": 0.5587612493382742,
+      "elongation_bbox_mean": 0.9201632552752983,
+      "downwind_upwind_mean": 1.0383175870350319,
+      "containment_step_mean": 144.0,
+      "contained_within_20": 0,
+      "nearest_burning_burnable_fraction_mean": 0.28385389094759134,
+      "wind_factor": {
+        "wind_factor_downwind_mean": 1.171154625560658,
+        "wind_factor_downwind_max": 1.4967240604142336,
+        "wind_speed_mean": 1.7763102054595947,
+        "wind_speed_max": 4.789999961853027
+      }
+    }
+  },
+  "risk": {
+    "quartile_thresholds": {
+      "q25": 0.13814204931259155,
+      "q75": 0.23192055523395538
+    },
+    "top_cells": 1082,
+    "bottom_cells": 1340,
+    "calm": {
+      "0,0": {
+        "risk_alpha": 0.0,
+        "prior_beta": 0.0,
+        "top_quartile_burned_fraction_mean": 0.265033887861984,
+        "bottom_quartile_burned_fraction_mean": 0.09017412935323382,
+        "top_quartile_burned_fraction_std": 0.05476971024390527,
+        "bottom_quartile_burned_fraction_std": 0.04374139567165835,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.019354838709677417
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.11710843373493977
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.16972301814708693
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.3497598463016331
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.4444444444444444
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      },
+      "default,0": {
+        "risk_alpha": 0.8,
+        "prior_beta": 0.0,
+        "top_quartile_burned_fraction_mean": 0.44004929143561305,
+        "bottom_quartile_burned_fraction_mean": 0.1631094527363184,
+        "top_quartile_burned_fraction_std": 0.07269196915568867,
+        "bottom_quartile_burned_fraction_std": 0.07405745035324231,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.07108721624850657
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.1954016064257028
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.2626313276026743
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.6085494716618637
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.7156250000000001
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      },
+      "0,default": {
+        "risk_alpha": 0.0,
+        "prior_beta": 0.5,
+        "top_quartile_burned_fraction_mean": 0.273690696241528,
+        "bottom_quartile_burned_fraction_mean": 0.09828358208955225,
+        "top_quartile_burned_fraction_std": 0.0556464751831174,
+        "bottom_quartile_burned_fraction_std": 0.04786375415600916,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.020310633213859026
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.12493975903614458
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.17435530085959888
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.3632084534101825
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.45763888888888893
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      },
+      "default,default": {
+        "risk_alpha": 0.8,
+        "prior_beta": 0.5,
+        "top_quartile_burned_fraction_mean": 0.45268022181146034,
+        "bottom_quartile_burned_fraction_mean": 0.16950248756218902,
+        "top_quartile_burned_fraction_std": 0.0685728899361784,
+        "bottom_quartile_burned_fraction_std": 0.07463650020726474,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.07873357228195937
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.20162650602409637
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.27125119388729707
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.6246878001921229
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.7319444444444444
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      }
+    },
+    "windy_shift": {
+      "0,0": {
+        "risk_alpha": 0.0,
+        "prior_beta": 0.0,
+        "top_quartile_burned_fraction_mean": 0.3128465804066544,
+        "bottom_quartile_burned_fraction_mean": 0.2313432835820895,
+        "top_quartile_burned_fraction_std": 0.06290307254039053,
+        "bottom_quartile_burned_fraction_std": 0.06650673249150321,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.03990442054958184
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.2634337349397591
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.25322349570200575
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.3718539865513929
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.45868055555555554
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      },
+      "default,0": {
+        "risk_alpha": 0.8,
+        "prior_beta": 0.0,
+        "top_quartile_burned_fraction_mean": 0.5023105360443624,
+        "bottom_quartile_burned_fraction_mean": 0.33019900497512433,
+        "top_quartile_burned_fraction_std": 0.11179346649981868,
+        "bottom_quartile_burned_fraction_std": 0.07009597143739563,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.12664277180406214
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.36554216867469874
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.4040114613180516
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.6001921229586935
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.6972222222222223
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      },
+      "0,default": {
+        "risk_alpha": 0.0,
+        "prior_beta": 0.5,
+        "top_quartile_burned_fraction_mean": 0.32264325323475057,
+        "bottom_quartile_burned_fraction_mean": 0.2330099502487562,
+        "top_quartile_burned_fraction_std": 0.06460884588768769,
+        "bottom_quartile_burned_fraction_std": 0.06766992651818356,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.04097968936678614
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.2660240963855422
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.26215377268385864
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.3808837656099904
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.47361111111111104
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      },
+      "default,default": {
+        "risk_alpha": 0.8,
+        "prior_beta": 0.5,
+        "top_quartile_burned_fraction_mean": 0.5132778804682686,
+        "bottom_quartile_burned_fraction_mean": 0.33216417910447754,
+        "top_quartile_burned_fraction_std": 0.11455101977481431,
+        "bottom_quartile_burned_fraction_std": 0.07008660005055085,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.12843488649940263
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.3685341365461847
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.4131805157593123
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.612776176753122
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.7065972222222222
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      }
+    },
+    "dry_multi_ignition": {
+      "0,0": {
+        "risk_alpha": 0.0,
+        "prior_beta": 0.0,
+        "top_quartile_burned_fraction_mean": 0.531577325939618,
+        "bottom_quartile_burned_fraction_mean": 0.3131592039800995,
+        "top_quartile_burned_fraction_std": 0.06638153926270722,
+        "bottom_quartile_burned_fraction_std": 0.056332651408068875,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.05352449223416965
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.3663654618473896
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.3865090735434574
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.6756964457252642
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.7756944444444445
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      },
+      "default,0": {
+        "risk_alpha": 0.8,
+        "prior_beta": 0.0,
+        "top_quartile_burned_fraction_mean": 0.7344423906346271,
+        "bottom_quartile_burned_fraction_mean": 0.43253731343283575,
+        "top_quartile_burned_fraction_std": 0.05758843907100238,
+        "bottom_quartile_burned_fraction_std": 0.08844770746334187,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.16260454002389488
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.513855421686747
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.603868194842407
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.8601344860710856
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.936111111111111
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      },
+      "0,default": {
+        "risk_alpha": 0.0,
+        "prior_beta": 0.5,
+        "top_quartile_burned_fraction_mean": 0.552433764633395,
+        "bottom_quartile_burned_fraction_mean": 0.31741293532338305,
+        "top_quartile_burned_fraction_std": 0.07325740107256282,
+        "bottom_quartile_burned_fraction_std": 0.057692675795756314,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.059020310633213856
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.3727309236947791
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.40062082139446037
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.7020172910662824
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.795138888888889
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      },
+      "default,default": {
+        "risk_alpha": 0.8,
+        "prior_beta": 0.5,
+        "top_quartile_burned_fraction_mean": 0.7415896487985213,
+        "bottom_quartile_burned_fraction_mean": 0.4379601990049752,
+        "top_quartile_burned_fraction_std": 0.054117522348069116,
+        "bottom_quartile_burned_fraction_std": 0.0882800879382659,
+        "burn_prob_bins": [
+          {
+            "bin": 0,
+            "risk_lo": 0.0,
+            "risk_hi": 0.1,
+            "count": 279,
+            "mean_risk": 0.07227129481172048,
+            "burn_prob": 0.16905615292712067
+          },
+          {
+            "bin": 1,
+            "risk_lo": 0.1,
+            "risk_hi": 0.2,
+            "count": 1660,
+            "mean_risk": 0.14476905605161047,
+            "burn_prob": 0.5198393574297189
+          },
+          {
+            "bin": 2,
+            "risk_lo": 0.2,
+            "risk_hi": 0.30000000000000004,
+            "count": 1396,
+            "mean_risk": 0.23430903191894378,
+            "burn_prob": 0.613228271251194
+          },
+          {
+            "bin": 3,
+            "risk_lo": 0.30000000000000004,
+            "risk_hi": 0.4,
+            "count": 347,
+            "mean_risk": 0.34762615807118263,
+            "burn_prob": 0.8647454370797311
+          },
+          {
+            "bin": 4,
+            "risk_lo": 0.4,
+            "risk_hi": 0.5,
+            "count": 96,
+            "mean_risk": 0.4319895403459668,
+            "burn_prob": 0.9392361111111112
+          },
+          {
+            "bin": 5,
+            "risk_lo": 0.5,
+            "risk_hi": 0.6000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 6,
+            "risk_lo": 0.6000000000000001,
+            "risk_hi": 0.7000000000000001,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 7,
+            "risk_lo": 0.7000000000000001,
+            "risk_hi": 0.8,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 8,
+            "risk_lo": 0.8,
+            "risk_hi": 0.9,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          },
+          {
+            "bin": 9,
+            "risk_lo": 0.9,
+            "risk_hi": 1.0,
+            "count": 0,
+            "mean_risk": 0.0,
+            "burn_prob": 0.0
+          }
+        ]
+      }
+    }
+  },
+  "runtime_seconds": 1043.0509881973267
+}

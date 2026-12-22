@@ -57,9 +57,11 @@ def _mock_data_banner() -> None:
         st.warning(notice)
 
 
+cfg = player_data.load_config(str(ROOT))
+
+
 def _owner_message(rel: str) -> None:
     """Show missing-file message with path and owner role from config.yaml -> owners."""
-    cfg = player_data.load_config(str(ROOT))
     owner = player.owner_for(cfg, rel)
     st.error(f"file missing: {rel} (owner: {owner})")
 
@@ -70,9 +72,9 @@ st.title("Data and Risk")
 _mock_data_banner()
 
 # --------------------------------------------------------------------------
-# Load processed layers from data/processed/
+# Load processed layers for the active data_profile (mock or real)
 # --------------------------------------------------------------------------
-proc_dir = ROOT / "data" / "processed"
+proc_dir = ROOT / player.processed_dir(cfg)
 layers = {
     "elevation": proc_dir / "elevation.npy",
     "slope": proc_dir / "slope.npy",
@@ -82,37 +84,47 @@ layers = {
 
 st.header("Fire risk layers")
 cols = st.columns(4)
-for i, (name, path) in enumerate(layers.items()):
+for i, name in enumerate(("elevation", "slope", "vegetation", "moisture")):
     with cols[i]:
-        if path.exists():
-            data = np.load(path)
+        try:
+            data = player_data.load_layer(str(ROOT), name)
+        except (player.MissingFileError, player.InvalidFileError) as exc:
+            st.error(str(exc))
+        else:
             st.caption(f"{name}: shape {data.shape}, range [{float(data.min()):.1f}, {float(data.max()):.1f}]")
             st.plotly_chart(
                 _figure_from_array(data, name),
                 use_container_width=True,
             )
-        else:
-            _owner_message(str(path.relative_to(ROOT)))
 
 # Risk heatmap
-risk_path = proc_dir / "risk_map.npy"
 st.header("Risk heatmap")
-if risk_path.exists():
-    risk = np.load(risk_path)
+try:
+    risk = player_data.load_layer(str(ROOT), "risk_map")
+except (player.MissingFileError, player.InvalidFileError) as exc:
+    st.error(str(exc))
+else:
     st.caption(f"risk_map: shape {risk.shape}, range [{float(risk.min()):.3f}, {float(risk.max()):.3f}]")
     st.plotly_chart(
         _figure_from_array(risk, "Risk map"),
         use_container_width=True,
     )
-else:
-    _owner_message("data/processed/risk_map.npy")
 
 # Model metrics
 st.header("Model metrics")
-metrics_path = proc_dir / "model_metrics.json"
-if metrics_path.exists():
-    import json
-    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+metrics_rel = player.processed_rel(cfg, "model_metrics.json")
+metrics_invalid = False
+try:
+    metrics = player_data.load_json(str(ROOT), metrics_rel)
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    metrics = None
+    metrics_invalid = True
+if metrics_invalid:
+    pass
+elif metrics is None:
+    _owner_message(metrics_rel)
+else:
     c1, c2, c3 = st.columns(3)
     c1.metric("ROC-AUC", f"{metrics.get('roc_auc', 0):.3f}")
     c2.metric("Precision", f"{metrics.get('precision', 0):.3f}")
@@ -129,17 +141,20 @@ if metrics_path.exists():
         fig = player_chart.build_feature_importance_figure(metrics)
         if fig is not None:
             st.plotly_chart(fig, use_container_width=True)
-else:
-    _owner_message("data/processed/model_metrics.json")
 
-# "What we cleaned" panel
+# "What we cleaned" panel (real profile: data_real/docs/cleaning_log.md)
 st.header("What we cleaned")
-cl_path = ROOT / "docs" / "cleaning_log.md"
-if cl_path.exists():
-    text = cl_path.read_text(encoding="utf-8").strip()
-    if text:
-        st.markdown(text)
-    else:
-        _owner_message("docs/cleaning_log.md")
+cl_rel = player.profile_rel(cfg, "docs/cleaning_log.md")
+cl_invalid = False
+try:
+    text = player_data.load_text(str(ROOT), cl_rel)
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    text = None
+    cl_invalid = True
+if cl_invalid:
+    pass
+elif not text or not text.strip():
+    _owner_message(cl_rel)
 else:
-    _owner_message("docs/cleaning_log.md")
+    st.markdown(text)

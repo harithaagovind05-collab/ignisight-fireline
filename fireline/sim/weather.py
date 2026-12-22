@@ -31,6 +31,12 @@ def weather_at(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
     speed = float(w.get("wind_speed_base", 0.0))
     direction = float(w.get("wind_dir_base_deg", 0.0))
 
+    # Platform scenario npz weather (opt-in: weather.source='scenario_npz').
+    if str(w.get("source", "weather_10min")) == "scenario_npz" and not cfg.get("_wind_override", False):
+        from .realdata import scenario_npz_path, scenario_weather_at
+
+        return scenario_weather_at(t, scenario_npz_path(cfg))
+
     # Real 10-minute weather series from the repo (off when the wind settings
     # differ from the defaults, e.g. a scenario or test override).
     snap = cfg.get("_weather_snapshot")

@@ -183,7 +183,13 @@ def execute_units(state: dict, cfg: dict, action: dict, weather: dict) -> dict:
         weather: Weather dict at this step (for wind direction).
 
     Returns:
-        {"rejected_orders": [...]}
+        {"rejected_orders": [...], "events": [...]}
+
+    ``events`` has one dict per unit per call (same order as ``units``):
+    ``unit_id``, ``kind`` ("move", "suppress", "firebreak" or "idle"),
+    ``from``, ``to``, ``target`` ([row, col] or None), ``distance_cells`` and
+    ``cells_treated``. A unit can move and act in the same step; then ``kind``
+    is the action and ``from`` != ``to``.
     """
     fire_state = state["fire_state"]
     burn_timer = state["burn_timer"]
@@ -226,12 +232,29 @@ def execute_units(state: dict, cfg: dict, action: dict, weather: dict) -> dict:
             continue
         order_map[uid] = {"target": (tr, tc), "action": act}
 
+    events: list[dict] = []
     for unit in units:
+        start = (int(unit["pos"][0]), int(unit["pos"][1]))
+
+        def _event(kind: str, target=None, distance_cells: float = 0.0,
+                   cells_treated: int = 0) -> None:
+            events.append({
+                "unit_id": unit["id"],
+                "kind": kind,
+                "from": [start[0], start[1]],
+                "to": [int(unit["pos"][0]), int(unit["pos"][1])],
+                "target": None if target is None else [int(target[0]), int(target[1])],
+                "distance_cells": float(distance_cells),
+                "cells_treated": int(cells_treated),
+            })
+
         if unit["cooldown_remaining"] > 0:
             unit["cooldown_remaining"] -= 1
+            _event("idle")
             continue
         order = order_map.get(unit["id"])
         if order is None:
+            _event("idle")
             continue
         target = order["target"]
         act = order["action"]
@@ -240,15 +263,18 @@ def execute_units(state: dict, cfg: dict, action: dict, weather: dict) -> dict:
         )
         unit["pos"] = (int(new_pos[0]), int(new_pos[1]))
         unit["distance_travelled"] += float(moved)
-        if act == "hold":
-            continue
-        if max(abs(unit["pos"][0] - target[0]), abs(unit["pos"][1] - target[1])) <= 1:
+        kind = "move" if moved > 0.0 else "idle"
+        treated = 0
+        if act != "hold" and max(
+            abs(unit["pos"][0] - target[0]), abs(unit["pos"][1] - target[1])
+        ) <= 1:
             if act == "suppress":
                 treated = _execute_suppress(
                     fire_state, burn_timer, target, suppress_radius, int(unit["capacity"])
                 )
                 unit["resources_used"] += treated
                 unit["cooldown_remaining"] = int(unit["cooldown"])
+                kind = "suppress"
             elif act == "firebreak":
                 treated = _execute_firebreak(
                     fire_state, burn_timer, target, wind_dir,
@@ -256,5 +282,9 @@ def execute_units(state: dict, cfg: dict, action: dict, weather: dict) -> dict:
                 )
                 unit["resources_used"] += treated
                 unit["cooldown_remaining"] = int(unit["cooldown"]) + fb_extra
+                kind = "firebreak"
+        _event(kind, target=target, distance_cells=float(moved), cells_treated=treated)
+
+    return {"rejected_orders": rejected, "events": events}
 
     return {"rejected_orders": rejected}

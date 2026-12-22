@@ -67,6 +67,100 @@ def _fuel_from_density(density: np.ndarray) -> np.ndarray:
     return fuel
 
 
+def _repo_dir(cfg: dict, key: str, default: str) -> Path:
+    rd = cfg.get("repo_data") or {}
+    return repo_root(cfg) / rd.get(key, default)
+
+
+def scenario_canonical_name(cfg: dict) -> str | None:
+    """Platform scenario name for the active run (aliases applied)."""
+    w = cfg.get("weather") or {}
+    name = (
+        cfg.get("_weather_scenario")
+        or cfg.get("_scenario_name")
+        or w.get("scenario")
+        or w.get("window")
+    )
+    if name is None:
+        return None
+    aliases = w.get("scenario_aliases") or {}
+    return aliases.get(name, name)
+
+
+def scenario_npz_path(cfg: dict, name: str | None = None) -> str:
+    """Path to data/processed/public/scenarios/<name>.npz."""
+    name = name or scenario_canonical_name(cfg)
+    if not name:
+        raise ValueError(
+            "weather.source='scenario_npz' needs a scenario name "
+            "(use apply_scenario or set weather.scenario)."
+        )
+    path = _repo_dir(cfg, "scenarios_dir", "data/processed/public/scenarios") / f"{name}.npz"
+    if not path.exists():
+        raise FileNotFoundError(f"scenario weather file missing: {path}")
+    return str(path)
+
+
+@lru_cache(maxsize=8)
+def _load_scenario_series(path: str) -> dict:
+    with np.load(path, allow_pickle=False) as z:
+        return {
+            "wind_speed": z["wind_speed"].astype(np.float32),
+            "wind_direction": z["wind_direction"].astype(np.float32),
+            "moisture": z["moisture"].astype(np.float32),
+        }
+
+
+def scenario_weather_at(t: int, path: str) -> tuple[float, float, float]:
+    """Weather from a platform scenario npz at step ``t``.
+
+    Returns (wind_speed m/s, wind_direction FROM deg, moisture 0..1).
+    ``moisture`` is absolute: make_state sets the moisture layer to 1.0 when
+    weather.source='scenario_npz', so moisture * moisture_scale = moisture[t].
+    """
+    s = _load_scenario_series(path)
+    n = len(s["wind_speed"])
+    i = int(t) % n
+    return (
+        float(s["wind_speed"][i]),
+        float(s["wind_direction"][i]),
+        float(s["moisture"][i]),
+    )
+
+
+def load_scenario_layers(cfg: dict) -> dict | None:
+    """Risk / vulnerability / spread prior from outputs/<scenario>/.
+
+    Active only when ``weather.source == 'scenario_npz'`` and the run does
+    not override wind or moisture.
+    """
+    w = cfg.get("weather") or {}
+    if str(w.get("source", "weather_10min")) != "scenario_npz":
+        return None
+    if cfg.get("_wind_override", False):
+        return None
+    name = scenario_canonical_name(cfg)
+    if not name:
+        return None
+    out_dir = _repo_dir(cfg, "outputs_dir", "data/processed/public/outputs") / name
+    if not out_dir.is_dir():
+        return None
+    layers: dict = {}
+    p = out_dir / "risk_map.npy"
+    if p.exists():
+        layers["risk_map"] = np.clip(np.load(p).astype(np.float32), 0.0, 1.0)
+    p = out_dir / "vulnerability_map.npy"
+    if p.exists():
+        layers["vulnerability_map"] = np.clip(np.load(p).astype(np.float32), 0.0, 1.0)
+    p = out_dir / "spread_prior_example_step.npy"
+    if p.exists():
+        prior = np.load(p).astype(np.float32)
+        if prior.ndim == 3:
+            prior = prior.mean(axis=0)
+        layers["spread_prior"] = np.clip(prior, 0.0, 1.0)
+    return layers or None
+
+
 def load_repo_layers(cfg: dict) -> dict | None:
     """Return layer dict from the repo, or None when repo_data is disabled."""
     rd = cfg.get("repo_data") or {}
@@ -193,8 +287,10 @@ def series_weather_at(t: int, path: str, window: dict | None = None
     """Weather at step ``t`` from the 10-minute repo series.
 
     ``window`` is an optional ``{start_step, length}`` dict. Step ``t`` maps
-    to ``start_step + (t % length)`` so the window repeats and always stays
-    inside the series. Without a window the whole series wraps.
+    to ``start_step + (t % length)`` so the window repeats inside the series.
+    A window that is outside the series or has a bad length raises
+    ``ValueError`` (no silent clamping). Without a window the whole series
+    wraps.
 
     Returns (wind_speed, wind_dir_deg FROM, moisture_scale). The scale
     multiplies the mean moisture field, so the result equals the series
@@ -204,9 +300,12 @@ def series_weather_at(t: int, path: str, window: dict | None = None
     n = len(s["wind_speed"])
     if window:
         start = int(window.get("start_step", 0))
-        start = max(0, min(start, n - 1))
         length = int(window.get("length", n - start))
-        length = max(1, min(length, n - start))
+        if start < 0 or length <= 0 or start + length > n:
+            raise ValueError(
+                f"Weather window {window!r} is outside the series "
+                f"(length {n}); need 0 <= start_step and start_step + length <= {n}."
+            )
         i = start + (int(t) % length)
     else:
         i = int(t) % n

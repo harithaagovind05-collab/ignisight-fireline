@@ -398,361 +398,361 @@
       "per_seed": [
         {
           "seed": 0,
-          "burned_area_cells": 472,
-          "burned_fraction_grid": 0.115234375,
-          "burned_fraction_burnable": 0.12493382742191636,
+          "burned_area_cells": 1114,
+          "burned_fraction_grid": 0.27197265625,
+          "burned_fraction_burnable": 0.29486500794070936,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 43,
-          "distance_travelled_total": 138.95331880577407
+          "resources_used_total": 39,
+          "distance_travelled_total": 127.09545442950497
         },
         {
           "seed": 1,
-          "burned_area_cells": 455,
-          "burned_fraction_grid": 0.111083984375,
-          "burned_fraction_burnable": 0.12043409211222869,
+          "burned_area_cells": 719,
+          "burned_fraction_grid": 0.175537109375,
+          "burned_fraction_burnable": 0.1903123345685548,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 48,
-          "distance_travelled_total": 121.19595949289335
+          "resources_used_total": 40,
+          "distance_travelled_total": 115.61017305526642
         },
         {
           "seed": 2,
-          "burned_area_cells": 633,
-          "burned_fraction_grid": 0.154541015625,
-          "burned_fraction_burnable": 0.16754896770778188,
+          "burned_area_cells": 910,
+          "burned_fraction_grid": 0.22216796875,
+          "burned_fraction_burnable": 0.24086818422445738,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 48,
-          "distance_travelled_total": 126.61017305526644
+          "resources_used_total": 40,
+          "distance_travelled_total": 121.09545442950497
         },
         {
           "seed": 3,
-          "burned_area_cells": 213,
-          "burned_fraction_grid": 0.052001953125,
-          "burned_fraction_burnable": 0.0563790365272631,
+          "burned_area_cells": 861,
+          "burned_fraction_grid": 0.210205078125,
+          "burned_fraction_burnable": 0.22789835892006352,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 48,
-          "distance_travelled_total": 119.78174593052026
+          "resources_used_total": 40,
+          "distance_travelled_total": 115.4386001800126
         },
         {
           "seed": 4,
-          "burned_area_cells": 0,
-          "burned_fraction_grid": 0.0,
-          "burned_fraction_burnable": 0.0,
-          "containment_step": 23,
-          "containment_step_effective": 23,
-          "contained": true,
-          "resources_used_total": 8,
-          "distance_travelled_total": 73.88225099390858
+          "burned_area_cells": 625,
+          "burned_fraction_grid": 0.152587890625,
+          "burned_fraction_burnable": 0.16543144520910535,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 38,
+          "distance_travelled_total": 133.33809511662423
         },
         {
           "seed": 5,
           "burned_area_cells": 0,
           "burned_fraction_grid": 0.0,
           "burned_fraction_burnable": 0.0,
-          "containment_step": 12,
-          "containment_step_effective": 12,
+          "containment_step": 10,
+          "containment_step_effective": 10,
           "contained": true,
           "resources_used_total": 2,
-          "distance_travelled_total": 72.12489168102788
+          "distance_travelled_total": 85.85281374238569
         },
         {
           "seed": 6,
-          "burned_area_cells": 1222,
-          "burned_fraction_grid": 0.29833984375,
-          "burned_fraction_burnable": 0.3234515616728428,
+          "burned_area_cells": 1034,
+          "burned_fraction_grid": 0.25244140625,
+          "burned_fraction_burnable": 0.27368978295394386,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 47,
-          "distance_travelled_total": 124.71067811865477
+          "resources_used_total": 40,
+          "distance_travelled_total": 108.78174593052022
         },
         {
           "seed": 7,
           "burned_area_cells": 0,
           "burned_fraction_grid": 0.0,
           "burned_fraction_burnable": 0.0,
-          "containment_step": 12,
-          "containment_step_effective": 12,
+          "containment_step": 17,
+          "containment_step_effective": 17,
           "contained": true,
-          "resources_used_total": 4,
-          "distance_travelled_total": 71.46803743153549
+          "resources_used_total": 3,
+          "distance_travelled_total": 89.85281374238569
         },
         {
           "seed": 8,
-          "burned_area_cells": 2,
-          "burned_fraction_grid": 0.00048828125,
-          "burned_fraction_burnable": 0.0005293806246691371,
-          "containment_step": 34,
-          "containment_step_effective": 34,
-          "contained": true,
-          "resources_used_total": 9,
-          "distance_travelled_total": 79.46803743153549
+          "burned_area_cells": 288,
+          "burned_fraction_grid": 0.0703125,
+          "burned_fraction_burnable": 0.07623080995235575,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 40,
+          "distance_travelled_total": 135.92388155425118
         },
         {
           "seed": 9,
-          "burned_area_cells": 1216,
-          "burned_fraction_grid": 0.296875,
-          "burned_fraction_burnable": 0.32186341979883537,
+          "burned_area_cells": 1232,
+          "burned_fraction_grid": 0.30078125,
+          "burned_fraction_burnable": 0.3260984647961885,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 48,
-          "distance_travelled_total": 131.95331880577407
+          "resources_used_total": 38,
+          "distance_travelled_total": 119.50966799187806
         },
         {
           "seed": 10,
-          "burned_area_cells": 1155,
-          "burned_fraction_grid": 0.281982421875,
-          "burned_fraction_burnable": 0.30571731074642666,
+          "burned_area_cells": 862,
+          "burned_fraction_grid": 0.21044921875,
+          "burned_fraction_burnable": 0.2281630492323981,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 45,
-          "distance_travelled_total": 142.2670273047588
+          "resources_used_total": 40,
+          "distance_travelled_total": 114.85281374238569
         },
         {
           "seed": 11,
-          "burned_area_cells": 1098,
-          "burned_fraction_grid": 0.26806640625,
-          "burned_fraction_burnable": 0.29062996294335625,
+          "burned_area_cells": 1196,
+          "burned_fraction_grid": 0.2919921875,
+          "burned_fraction_burnable": 0.31656961355214397,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 48,
-          "distance_travelled_total": 119.19595949289335
+          "resources_used_total": 39,
+          "distance_travelled_total": 120.50966799187808
         },
         {
           "seed": 12,
-          "burned_area_cells": 616,
-          "burned_fraction_grid": 0.150390625,
-          "burned_fraction_burnable": 0.16304923239809424,
+          "burned_area_cells": 234,
+          "burned_fraction_grid": 0.05712890625,
+          "burned_fraction_burnable": 0.06193753308628904,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 48,
-          "distance_travelled_total": 128.09545442950503
+          "resources_used_total": 39,
+          "distance_travelled_total": 127.82337649086281
         },
         {
           "seed": 13,
           "burned_area_cells": 0,
           "burned_fraction_grid": 0.0,
           "burned_fraction_burnable": 0.0,
-          "containment_step": 12,
-          "containment_step_effective": 12,
+          "containment_step": 10,
+          "containment_step_effective": 10,
           "contained": true,
           "resources_used_total": 1,
-          "distance_travelled_total": 73.53910524340097
+          "distance_travelled_total": 88.68124086713189
         },
         {
           "seed": 14,
-          "burned_area_cells": 1060,
-          "burned_fraction_grid": 0.2587890625,
-          "burned_fraction_burnable": 0.28057173107464267,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 47,
-          "distance_travelled_total": 131.85281374238573
-        },
-        {
-          "seed": 15,
-          "burned_area_cells": 866,
-          "burned_fraction_grid": 0.21142578125,
-          "burned_fraction_burnable": 0.22922181048173637,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 46,
-          "distance_travelled_total": 132.61017305526644
-        },
-        {
-          "seed": 16,
-          "burned_area_cells": 0,
-          "burned_fraction_grid": 0.0,
-          "burned_fraction_burnable": 0.0,
-          "containment_step": 12,
-          "containment_step_effective": 12,
-          "contained": true,
-          "resources_used_total": 2,
-          "distance_travelled_total": 72.71067811865478
-        },
-        {
-          "seed": 17,
-          "burned_area_cells": 1054,
-          "burned_fraction_grid": 0.25732421875,
-          "burned_fraction_burnable": 0.27898358920063526,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 48,
-          "distance_travelled_total": 124.12489168102788
-        },
-        {
-          "seed": 18,
-          "burned_area_cells": 209,
-          "burned_fraction_grid": 0.051025390625,
-          "burned_fraction_burnable": 0.05532027527792483,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 47,
-          "distance_travelled_total": 141.68124086713192
-        },
-        {
-          "seed": 19,
-          "burned_area_cells": 0,
-          "burned_fraction_grid": 0.0,
-          "burned_fraction_burnable": 0.0,
-          "containment_step": 12,
-          "containment_step_effective": 12,
-          "contained": true,
-          "resources_used_total": 2,
-          "distance_travelled_total": 72.12489168102788
-        },
-        {
-          "seed": 20,
-          "burned_area_cells": 710,
-          "burned_fraction_grid": 0.17333984375,
-          "burned_fraction_burnable": 0.18793012175754367,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 48,
-          "distance_travelled_total": 117.12489168102788
-        },
-        {
-          "seed": 21,
-          "burned_area_cells": 471,
-          "burned_fraction_grid": 0.114990234375,
-          "burned_fraction_burnable": 0.12466913710958179,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 46,
-          "distance_travelled_total": 140.58073580374358
-        },
-        {
-          "seed": 22,
-          "burned_area_cells": 894,
-          "burned_fraction_grid": 0.21826171875,
-          "burned_fraction_burnable": 0.2366331392271043,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 46,
-          "distance_travelled_total": 121.05382386916239
-        },
-        {
-          "seed": 23,
-          "burned_area_cells": 1120,
-          "burned_fraction_grid": 0.2734375,
-          "burned_fraction_burnable": 0.29645314981471677,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 46,
-          "distance_travelled_total": 134.53910524340097
-        },
-        {
-          "seed": 24,
-          "burned_area_cells": 1306,
-          "burned_fraction_grid": 0.31884765625,
-          "burned_fraction_burnable": 0.3456855479089465,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 48,
-          "distance_travelled_total": 124.12489168102788
-        },
-        {
-          "seed": 25,
-          "burned_area_cells": 0,
-          "burned_fraction_grid": 0.0,
-          "burned_fraction_burnable": 0.0,
-          "containment_step": 12,
-          "containment_step_effective": 12,
-          "contained": true,
-          "resources_used_total": 3,
-          "distance_travelled_total": 71.29646455628168
-        },
-        {
-          "seed": 26,
-          "burned_area_cells": 255,
-          "burned_fraction_grid": 0.062255859375,
-          "burned_fraction_burnable": 0.06749602964531498,
-          "containment_step": null,
-          "containment_step_effective": 144,
-          "contained": false,
-          "resources_used_total": 47,
-          "distance_travelled_total": 135.85281374238573
-        },
-        {
-          "seed": 27,
-          "burned_area_cells": 2,
-          "burned_fraction_grid": 0.00048828125,
-          "burned_fraction_burnable": 0.0005293806246691371,
-          "containment_step": 35,
-          "containment_step_effective": 35,
-          "contained": true,
-          "resources_used_total": 11,
-          "distance_travelled_total": 79.29646455628168
-        },
-        {
-          "seed": 28,
           "burned_area_cells": 636,
           "burned_fraction_grid": 0.1552734375,
           "burned_fraction_burnable": 0.16834303864478561,
           "containment_step": null,
           "containment_step_effective": 144,
           "contained": false,
-          "resources_used_total": 46,
-          "distance_travelled_total": 125.29646455628168
+          "resources_used_total": 39,
+          "distance_travelled_total": 120.8528137423857
         },
         {
-          "seed": 29,
+          "seed": 15,
           "burned_area_cells": 0,
           "burned_fraction_grid": 0.0,
           "burned_fraction_burnable": 0.0,
-          "containment_step": 12,
-          "containment_step_effective": 12,
+          "containment_step": 17,
+          "containment_step_effective": 17,
           "contained": true,
           "resources_used_total": 4,
-          "distance_travelled_total": 71.88225099390858
+          "distance_travelled_total": 87.4386001800126
+        },
+        {
+          "seed": 16,
+          "burned_area_cells": 0,
+          "burned_fraction_grid": 0.0,
+          "burned_fraction_burnable": 0.0,
+          "containment_step": 10,
+          "containment_step_effective": 10,
+          "contained": true,
+          "resources_used_total": 2,
+          "distance_travelled_total": 88.68124086713189
+        },
+        {
+          "seed": 17,
+          "burned_area_cells": 1145,
+          "burned_fraction_grid": 0.279541015625,
+          "burned_fraction_burnable": 0.303070407623081,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 39,
+          "distance_travelled_total": 121.68124086713189
+        },
+        {
+          "seed": 18,
+          "burned_area_cells": 677,
+          "burned_fraction_grid": 0.165283203125,
+          "burned_fraction_burnable": 0.17919534145050292,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 40,
+          "distance_travelled_total": 116.50966799187805
+        },
+        {
+          "seed": 19,
+          "burned_area_cells": 0,
+          "burned_fraction_grid": 0.0,
+          "burned_fraction_burnable": 0.0,
+          "containment_step": 10,
+          "containment_step_effective": 10,
+          "contained": true,
+          "resources_used_total": 2,
+          "distance_travelled_total": 85.85281374238569
+        },
+        {
+          "seed": 20,
+          "burned_area_cells": 798,
+          "burned_fraction_grid": 0.19482421875,
+          "burned_fraction_burnable": 0.2112228692429857,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 40,
+          "distance_travelled_total": 135.50966799187805
+        },
+        {
+          "seed": 21,
+          "burned_area_cells": 938,
+          "burned_fraction_grid": 0.22900390625,
+          "burned_fraction_burnable": 0.2482795129698253,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 39,
+          "distance_travelled_total": 122.50966799187808
+        },
+        {
+          "seed": 22,
+          "burned_area_cells": 843,
+          "burned_fraction_grid": 0.205810546875,
+          "burned_fraction_burnable": 0.2231339332980413,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 39,
+          "distance_travelled_total": 124.85281374238568
+        },
+        {
+          "seed": 23,
+          "burned_area_cells": 1458,
+          "burned_fraction_grid": 0.35595703125,
+          "burned_fraction_burnable": 0.385918475383801,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 40,
+          "distance_travelled_total": 124.50966799187805
+        },
+        {
+          "seed": 24,
+          "burned_area_cells": 1247,
+          "burned_fraction_grid": 0.304443359375,
+          "burned_fraction_burnable": 0.330068819481207,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 38,
+          "distance_travelled_total": 128.58073580374355
+        },
+        {
+          "seed": 25,
+          "burned_area_cells": 0,
+          "burned_fraction_grid": 0.0,
+          "burned_fraction_burnable": 0.0,
+          "containment_step": 10,
+          "containment_step_effective": 10,
+          "contained": true,
+          "resources_used_total": 2,
+          "distance_travelled_total": 85.85281374238569
+        },
+        {
+          "seed": 26,
+          "burned_area_cells": 29,
+          "burned_fraction_grid": 0.007080078125,
+          "burned_fraction_burnable": 0.007676019057702488,
+          "containment_step": 67,
+          "containment_step_effective": 67,
+          "contained": true,
+          "resources_used_total": 18,
+          "distance_travelled_total": 106.09545442950497
+        },
+        {
+          "seed": 27,
+          "burned_area_cells": 1022,
+          "burned_fraction_grid": 0.24951171875,
+          "burned_fraction_burnable": 0.27051349920592904,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 37,
+          "distance_travelled_total": 136.65180361560903
+        },
+        {
+          "seed": 28,
+          "burned_area_cells": 231,
+          "burned_fraction_grid": 0.056396484375,
+          "burned_fraction_burnable": 0.06114346214928534,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 38,
+          "distance_travelled_total": 132.33809511662423
+        },
+        {
+          "seed": 29,
+          "burned_area_cells": 592,
+          "burned_fraction_grid": 0.14453125,
+          "burned_fraction_burnable": 0.15669666490206458,
+          "containment_step": null,
+          "containment_step_effective": 144,
+          "contained": false,
+          "resources_used_total": 39,
+          "distance_travelled_total": 123.33809511662426
         }
       ],
       "summary": {
         "burned_area_cells": {
-          "mean": 522.1666666666666,
-          "std": 467.97600247116185
+          "mean": 623.0333333333333,
+          "std": 465.5497455219534
         },
         "burned_fraction_grid": {
-          "mean": 0.12748209635416666,
-          "std": 0.114251953728311
+          "mean": 0.15210774739583333,
+          "std": 0.11365960584032066
         },
         "burned_fraction_burnable": {
-          "mean": 0.13821245809070057,
-          "std": 0.12386871425917466
+          "mean": 0.16491088759484737,
+          "std": 0.12322650754948475
         },
         "containment_step": {
-          "mean": 101.86666666666666,
-          "std": 59.81456530162384
+          "mean": 110.63333333333334,
+          "std": 56.14474349591617
         },
         "resources_used_total": {
-          "mean": 32.8,
-          "std": 20.058913230780973
+          "mean": 29.833333333333332,
+          "std": 15.682438869285887
         },
         "distance_travelled_total": {
-          "mean": 110.64661846821484,
-          "std": 26.883900604615594
+          "mean": 114.85403307326766,
+          "std": 16.718976163694443
         },
-        "pct_not_contained": 66.66666666666667,
+        "pct_not_contained": 73.33333333333333,
         "n": 30
       }
     }

@@ -188,6 +188,18 @@ def make_state(cfg: dict, seed: int | None = None) -> dict:
         for key, arr in real.items():
             state[key] = arr.astype(state[key].dtype)
 
+    # Platform scenario layers and absolute moisture (weather.source='scenario_npz').
+    from .realdata import load_scenario_layers
+
+    sc_layers = load_scenario_layers(cfg)
+    if sc_layers:
+        for key, arr in sc_layers.items():
+            if key in state:
+                state[key] = arr.astype(state[key].dtype)
+            else:
+                state[key] = arr
+        state["moisture"] = np.ones((n, n), dtype=np.float32)
+
     # Scenario moisture override replaces the moisture field.
     override = cfg.get("_moisture_override")
     if override is not None:

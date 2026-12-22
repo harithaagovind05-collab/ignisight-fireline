@@ -48,13 +48,18 @@ seeds = [int(s) for s in cfg["runs"]["seeds"]]
 n_steps = int(cfg["time"]["n_steps"])
 cell_size_m = float(cfg["grid"]["cell_size_m"])
 
-# Load leaderboard
-lb_path = ROOT / "results" / "leaderboard.csv"
+# Load leaderboard for the active data_profile
+lb_rel = player.results_rel(cfg, "leaderboard.csv")
+lb_path = ROOT / lb_rel
 if not lb_path.exists():
-    _owner_message("results/leaderboard.csv")
+    _owner_message(lb_rel)
     st.stop()
 
-lb = player_data.load_csv(str(ROOT), "results/leaderboard.csv")
+try:
+    lb = player_data.load_csv(str(ROOT), lb_rel)
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    st.stop()
 
 # Headline card
 pct = player.headline_percent(lb)
@@ -106,10 +111,13 @@ for strategy in player.STRATEGIES:
     try:
         burned_by_seed = []
         for seed in seeds:
-            run_path = ROOT / "results" / f"{strategy}_{seed}.npz"
-            if not run_path.exists():
+            try:
+                run = player_data.load_run(str(ROOT), strategy, seed)
+            except player.MissingFileError:
                 continue
-            run = np.load(run_path, allow_pickle=True)
+            except player.InvalidFileError as exc:
+                st.error(str(exc))
+                continue
             fs = run["fire_state"]
             burned_counts = [(fs[t] == 2).sum() for t in range(fs.shape[0])]
             burned_by_seed.append(burned_counts)

@@ -1,18 +1,26 @@
 """Check every handover file against docs/contract.md.
 
 Usage:
-    python check_contract.py [--root PATH] [--mock]
+    python check_contract.py [--root PATH] [--mock] [--partial]
+
+The checker reads data_profile, paths.processed and paths.results from
+config.yaml. With data_profile=real it checks data_real/processed and
+results_real instead.
 
 Correctness checks are hard failures in both modes.
 Outcome checks (strategy ordering and sensitivity trend) are hard failures
 with --mock and warnings without it (real data).
-Prints a PASS/FAIL/WARN table and exits with code 1 on any hard failure.
+With --partial the checker checks only items that exist, lists missing items
+as MISSING with their owner role, and exits with code 2 when any item is
+missing.
+Prints a PASS/FAIL/WARN/MISSING table and exits with code 1 on any hard failure.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -39,7 +47,10 @@ REQUIRED_CONFIG = {
     "monte_carlo": ["runs", "seed_base", "snapshot_every"],
     "sensitivity": ["n_units", "seeds", "confidence"],
     "checks": ["summary_tolerance", "distance_tolerance_m", "metric_tolerance"],
+    "paths": ["processed", "results", "scenario", "real_root", "real_results"],
 }
+SQRT2 = math.sqrt(2.0)
+PROFILES = ("mock", "real")
 LEADERBOARD_COLS = ["strategy", "n_seeds",
                     "burned_cells_mean", "burned_cells_std",
                     "containment_step_mean", "containment_step_std",
@@ -55,9 +66,19 @@ class OutcomeWarning(Exception):
     """Outcome check failed in real-data mode: show WARN, do not fail."""
 
 
+class MissingItem(AssertionError):
+    """A handover file is missing. Carries the path and the owner role."""
+
+    def __init__(self, rel: str, owner: str):
+        self.rel = _norm_rel(rel)
+        self.owner = owner
+        super().__init__(f"file missing: {self.rel} (owner: {owner})")
+
+
 class Report:
-    def __init__(self) -> None:
+    def __init__(self, partial: bool = False) -> None:
         self.rows: list[tuple[str, str, str]] = []
+        self.partial = bool(partial)
 
     def add(self, name: str, fn) -> None:
         try:
@@ -65,6 +86,9 @@ class Report:
             self.rows.append((name, "PASS", "" if detail is None else str(detail)))
         except OutcomeWarning as exc:
             self.rows.append((name, "WARN", str(exc)))
+        except MissingItem as exc:
+            status = "MISSING" if self.partial else "FAIL"
+            self.rows.append((name, status, str(exc)))
         except Exception as exc:  # noqa: BLE001 - every failure must show up in the table
             self.rows.append((name, "FAIL", f"{type(exc).__name__}: {exc}"))
 
@@ -72,17 +96,23 @@ class Report:
     def ok(self) -> bool:
         return all(status != "FAIL" for _, status, _ in self.rows)
 
+    @property
+    def complete(self) -> bool:
+        return all(status != "MISSING" for _, status, _ in self.rows)
+
     def print(self) -> None:
         name_w = max([len("Check")] + [len(n) for n, _, _ in self.rows])
-        print(f"{'Check'.ljust(name_w)}  {'Status':<6}  Detail")
+        print(f"{'Check'.ljust(name_w)}  {'Status':<7}  Detail")
         print("-" * (name_w + 8 + 60))
         for name, status, detail in self.rows:
-            print(f"{name.ljust(name_w)}  {status:<6}  {detail}")
+            print(f"{name.ljust(name_w)}  {status:<7}  {detail}")
         n_pass = sum(1 for _, s, _ in self.rows if s == "PASS")
         n_warn = sum(1 for _, s, _ in self.rows if s == "WARN")
         n_fail = sum(1 for _, s, _ in self.rows if s == "FAIL")
+        n_missing = sum(1 for _, s, _ in self.rows if s == "MISSING")
         print("-" * (name_w + 8 + 60))
-        print(f"TOTAL: {len(self.rows)} checks, {n_pass} passed, {n_warn} warnings, {n_fail} failed")
+        print(f"TOTAL: {len(self.rows)} checks, {n_pass} passed, {n_warn} warnings, "
+              f"{n_fail} failed, {n_missing} missing")
 
 
 def expect(cond: bool, msg: str) -> None:
@@ -125,7 +155,57 @@ def owner_for(cfg: dict | None, rel: str) -> str:
 
 def require_file(path: Path, rel: str, cfg: dict | None) -> None:
     if not path.exists():
-        raise AssertionError(f"file missing: {_norm_rel(rel)} (owner: {owner_for(cfg, rel)})")
+        raise MissingItem(rel, owner_for(cfg, rel))
+
+
+def profile_data_dirs(cfg: dict | None) -> tuple[str, str]:
+    """(processed rel dir, results rel dir) for the active data_profile."""
+    cfg = cfg or {}
+    paths = cfg.get("paths") or {}
+    profile = str(cfg.get("data_profile", "mock")).lower()
+    if profile == "real":
+        real_root = _norm_rel(paths.get("real_root", "data_real")).strip("/")
+        real_results = _norm_rel(paths.get("real_results", "results_real")).strip("/")
+        return f"{real_root}/processed", real_results
+    processed = _norm_rel(paths.get("processed", "data/processed")).strip("/")
+    results = _norm_rel(paths.get("results", "results")).strip("/")
+    return processed, results
+
+
+def step_budget(speed) -> int:
+    """Max cell steps a unit may move in one step: floor(speed_cells_per_step)."""
+    return int(math.floor(float(speed) + 1e-9))
+
+
+def chebyshev_cells(a, b) -> int:
+    """Chebyshev distance in cells: max(|dr|, |dc|)."""
+    return max(abs(int(a[0]) - int(b[0])), abs(int(a[1]) - int(b[1])))
+
+
+def move_distance_cells(before, after) -> float:
+    """Engine distance in cells: 1 per orthogonal cell step, sqrt(2) per diagonal step."""
+    dr = abs(int(before[0]) - int(after[0]))
+    dc = abs(int(before[1]) - int(after[1]))
+    return min(dr, dc) * SQRT2 + (max(dr, dc) - min(dr, dc))
+
+
+def move_rule_violation(before, after, target, speed) -> str | None:
+    """Check one move against the movement rule. Return a message, or None if valid.
+
+    Per step a unit moves at most floor(speed) cells in 8 directions (Chebyshev).
+    After the move it is not farther (Chebyshev) from its target than before.
+    """
+    budget = step_budget(speed)
+    cells = chebyshev_cells(before, after)
+    if cells > budget:
+        return (f"moves {cells} cells in one step > floor(speed) {budget} cells "
+                f"(units.speed_cells_per_step)")
+    before_d = chebyshev_cells(before, target)
+    after_d = chebyshev_cells(after, target)
+    if after_d > before_d:
+        return (f"ends {after_d} cells (Chebyshev) from target {list(target)}, "
+                f"farther than before ({before_d} cells)")
+    return None
 
 
 def _outcome_fail(msg: str, strict: bool) -> None:
@@ -168,13 +248,30 @@ def check_config(cfg: dict) -> str:
                f"owners[{i}].owner={entry['owner']!r} is not one of {OWNER_ROLES}")
     have_roles = {entry["owner"] for entry in entries if isinstance(entry, dict) and entry.get("owner")}
     expect(set(OWNER_ROLES) <= have_roles, f"owners mapping must use all roles {OWNER_ROLES}, got {sorted(have_roles)}")
+    profile = cfg.get("data_profile", "mock")
+    expect(isinstance(profile, str) and profile.lower() in PROFILES,
+           f"data_profile={profile!r} must be one of {list(PROFILES)}")
+    for key in ("processed", "results", "scenario", "real_root", "real_results"):
+        val = (cfg.get("paths") or {}).get(key)
+        expect(isinstance(val, str) and len(val.strip()) > 0, f"paths.{key}={val!r} must be a non-empty string")
+    sp = cfg["units"]["start_position"]
+    expect(isinstance(sp, list) and len(sp) > 0, "units.start_position must be a non-empty list")
+    if isinstance(sp[0], (list, tuple)):
+        starts = sp
+    else:
+        starts = [sp]
+    expect(all(isinstance(p, (list, tuple)) and len(p) == 2 and all(_is_int(v) for v in p) for p in starts),
+           f"units.start_position={sp!r} must be [row, col] or a list of [row, col] cells")
+    size = int(cfg["grid"]["size"])
+    expect(all(0 <= int(p[0]) < size and 0 <= int(p[1]) < size for p in starts),
+           f"units.start_position={sp!r} is outside the {size} x {size} grid")
     return (f"size={cfg['grid']['size']}, n_steps={cfg['time']['n_steps']}, "
-            f"n_units={cfg['units']['n_units']}, seeds={seeds}")
+            f"n_units={cfg['units']['n_units']}, seeds={seeds}, profile={profile}")
 
 
-def check_layer(proc: Path, name: str, size: int, cfg: dict):
+def check_layer(proc: Path, name: str, size: int, cfg: dict, base_rel: str = "data/processed"):
     def run() -> str:
-        rel = f"data/processed/{name}.npy"
+        rel = f"{base_rel}/{name}.npy"
         p = proc / f"{name}.npy"
         require_file(p, rel, cfg)
         a = np.load(p, allow_pickle=False)
@@ -192,9 +289,9 @@ def check_layer(proc: Path, name: str, size: int, cfg: dict):
     return run
 
 
-def check_wind(proc: Path, n_steps: int, cfg: dict):
+def check_wind(proc: Path, n_steps: int, cfg: dict, base_rel: str = "data/processed"):
     def run() -> str:
-        rel = "data/processed/wind_schedule.npy"
+        rel = f"{base_rel}/wind_schedule.npy"
         p = proc / "wind_schedule.npy"
         require_file(p, rel, cfg)
         w = np.load(p, allow_pickle=False)
@@ -208,9 +305,9 @@ def check_wind(proc: Path, n_steps: int, cfg: dict):
     return run
 
 
-def check_model_metrics(proc: Path, cfg: dict):
+def check_model_metrics(proc: Path, cfg: dict, base_rel: str = "data/processed"):
     def run() -> str:
-        rel = "data/processed/model_metrics.json"
+        rel = f"{base_rel}/model_metrics.json"
         p = proc / "model_metrics.json"
         require_file(p, rel, cfg)
         m = json.loads(p.read_text(encoding="utf-8"))
@@ -238,9 +335,10 @@ def check_model_metrics(proc: Path, cfg: dict):
     return run
 
 
-def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, n_units: int, cfg: dict):
+def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, n_units: int, cfg: dict,
+              base_rel: str = "results"):
     def run() -> str:
-        rel = f"results/{strategy}_{seed}.npz"
+        rel = f"{base_rel}/{strategy}_{seed}.npz"
         p = results / f"{strategy}_{seed}.npz"
         require_file(p, rel, cfg)
         with np.load(p, allow_pickle=True) as z:
@@ -253,7 +351,7 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
             raw_events = z["replan_events"]
             raw_metrics = z["metrics"]
 
-        speed = int(cfg["units"]["speed_cells_per_step"])
+        speed = float(cfg["units"]["speed_cells_per_step"])
         cell_m = float(cfg["grid"]["cell_size_m"])
         dist_tol = float(cfg["checks"]["distance_tolerance_m"])
 
@@ -272,13 +370,15 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
         expect(np.issubdtype(up.dtype, np.integer), f"unit_positions dtype {up.dtype} is not integer")
         expect(up.min() >= 0 and up.max() < size, f"unit_positions range [{up.min()}, {up.max()}] outside 0..{size - 1}")
 
-        # unit speed, Chebyshev distance per step
+        # unit speed: at most floor(speed) cell steps per step (8 directions, Chebyshev)
         up_i = up.astype(np.int64)
-        cheb = np.abs(np.diff(up_i, axis=0)).max(axis=2)  # (n_steps, n_units)
-        worst_t, worst_k = np.unravel_index(int(np.argmax(cheb)), cheb.shape)
-        expect(int(cheb.max()) <= speed,
-               f"unit speed (Chebyshev): unit {int(worst_k)} moves {int(cheb[worst_t, worst_k])} cells "
-               f"at step {int(worst_t)} > speed {speed} cells (units.speed_cells_per_step)")
+        step_d = np.abs(np.diff(up_i, axis=0))  # (n_steps, n_units, 2)
+        step_cells = step_d.max(axis=2)  # (n_steps, n_units) Chebyshev cells moved
+        budget = step_budget(speed)
+        worst_t, worst_k = np.unravel_index(int(np.argmax(step_cells)), step_cells.shape)
+        expect(int(step_cells.max()) <= budget,
+               f"unit speed: unit {int(worst_k)} moves {int(step_cells[worst_t, worst_k])} cells in one step "
+               f"at step {int(worst_t)} > floor(speed) {budget} cells (units.speed_cells_per_step)")
 
         # unit_actions
         expect(isinstance(raw_actions, np.ndarray) and raw_actions.dtype == object, "unit_actions must be an object array")
@@ -303,14 +403,13 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
             after = [int(v) for v in up[t_int + 1, k_int]]
             if a["action"] == "move":
                 target = [int(v) for v in tgt]
-                expect(target == after,
-                       f"move action {i} (step {t_int}, unit {k_int}): target {target} != "
-                       f"unit_positions[{t_int + 1}, {k_int}] {after}")
-                moved = max(abs(after[0] - before[0]), abs(after[1] - before[1]))
-                expect(moved <= speed, f"move action {i} moves {moved} cells (Chebyshev) > speed {speed}")
+                violation = move_rule_violation(before, after, target, speed)
+                expect(violation is None,
+                       f"move action {i} (step {t_int}, unit {k_int}): {violation}")
+                moved = move_distance_cells(before, after)
                 want_m = moved * cell_m
                 expect(abs(float(a["distance"]) - want_m) <= dist_tol,
-                       f"move action {i}: distance {a['distance']} != Chebyshev {moved} cells x {cell_m} m = {want_m}")
+                       f"move action {i}: distance {a['distance']} != {moved:.3f} cells x {cell_m} m = {want_m}")
                 move_keys.add((t_int, k_int))
             else:
                 expect(float(a["distance"]) == 0.0, f"action {i} is {a['action']} but distance != 0")
@@ -318,7 +417,7 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
                        f"{a['action']} action {i} (step {t_int}, unit {k_int}) changed the unit position "
                        f"from {before} to {after}")
         # every position change must come from a move action at that step
-        for t_int, k_int in zip(*np.nonzero(cheb > 0)):
+        for t_int, k_int in zip(*np.nonzero(step_cells > 0)):
             expect((int(t_int), int(k_int)) in move_keys,
                    f"unit {int(k_int)} changed position at step {int(t_int)} without a move action")
         if strategy == "none":
@@ -366,9 +465,10 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
     return run
 
 
-def check_burn_prob(results: Path, strategy: str, n_steps: int, size: int, every: int, cfg: dict):
+def check_burn_prob(results: Path, strategy: str, n_steps: int, size: int, every: int, cfg: dict,
+                    base_rel: str = "results"):
     def run() -> str:
-        rel = f"results/burn_prob_{strategy}.npz"
+        rel = f"{base_rel}/burn_prob_{strategy}.npz"
         p = results / f"burn_prob_{strategy}.npz"
         require_file(p, rel, cfg)
         with np.load(p, allow_pickle=False) as z:
@@ -388,9 +488,9 @@ def check_burn_prob(results: Path, strategy: str, n_steps: int, size: int, every
     return run
 
 
-def check_leaderboard(results: Path, seeds: list[int], cfg: dict):
+def check_leaderboard(results: Path, seeds: list[int], cfg: dict, base_rel: str = "results"):
     def run() -> str:
-        rel = "results/leaderboard.csv"
+        rel = f"{base_rel}/leaderboard.csv"
         p = results / "leaderboard.csv"
         require_file(p, rel, cfg)
         df = pd.read_csv(p)
@@ -408,7 +508,7 @@ def check_leaderboard(results: Path, seeds: list[int], cfg: dict):
             row = lb.loc[strategy]
             metrics = []
             for seed in seeds:
-                run_rel = f"results/{strategy}_{seed}.npz"
+                run_rel = f"{base_rel}/{strategy}_{seed}.npz"
                 run_path = results / f"{strategy}_{seed}.npz"
                 require_file(run_path, run_rel, cfg)
                 with np.load(run_path, allow_pickle=True) as z:
@@ -430,12 +530,15 @@ def check_leaderboard(results: Path, seeds: list[int], cfg: dict):
     return run
 
 
-def _load_sensitivity_raw(root: Path, cfg: dict) -> dict:
+def _load_sensitivity_raw(root: Path, cfg: dict, proc_rel: str = "data/processed",
+                          results_rel: str = "results") -> dict:
     """Per-seed burned cells for every (strategy, n_units) of the sweep.
 
-    Uses results/sensitivity_runs.csv when it exists. Otherwise (Phase 1 mock
-    data) it recomputes with the deterministic mock generator. The result is
-    cached by config + layer + wind content, so repeated checks are fast.
+    Uses {results}/sensitivity_runs.csv when it exists. Otherwise, in the mock
+    profile only, it recomputes with the deterministic mock generator. The real
+    profile never recomputes real sensitivity from the mock generator. The
+    result is cached by config + layer + wind content, so repeated checks are
+    fast.
     """
     seeds = [int(s) for s in cfg["runs"]["seeds"]]
     n_sens = int(cfg["sensitivity"]["seeds"])
@@ -445,7 +548,10 @@ def _load_sensitivity_raw(root: Path, cfg: dict) -> dict:
     n_units_list = [int(n) for n in cfg["sensitivity"]["n_units"]]
     expected_pairs = {(s, nu) for s in STRATEGIES for nu in n_units_list}
 
-    raw_path = root / "results" / "sensitivity_runs.csv"
+    raw_rel = f"{results_rel}/sensitivity_runs.csv"
+    raw_path = root / results_rel / "sensitivity_runs.csv"
+    if not raw_path.exists() and str(cfg.get("data_profile", "mock")).lower() == "real":
+        require_file(raw_path, raw_rel, cfg)
     if raw_path.exists():
         rdf = pd.read_csv(raw_path)
         expect(list(rdf.columns) == SENSITIVITY_RUNS_COLS,
@@ -462,16 +568,16 @@ def _load_sensitivity_raw(root: Path, cfg: dict) -> dict:
 
     size = int(cfg["grid"]["size"])
     n_steps = int(cfg["time"]["n_steps"])
-    proc = root / "data" / "processed"
+    proc = root / proc_rel
     layers = {}
     for name in ("elevation", "slope", "vegetation", "moisture", "risk_map"):
-        rel = f"data/processed/{name}.npy"
+        rel = f"{proc_rel}/{name}.npy"
         path = proc / f"{name}.npy"
         require_file(path, rel, cfg)
         arr = np.load(path, allow_pickle=False)
         expect(arr.shape == (size, size), f"{rel} shape {arr.shape} != {(size, size)}")
         layers[name] = arr
-    wind_rel = "data/processed/wind_schedule.npy"
+    wind_rel = f"{proc_rel}/wind_schedule.npy"
     wind_path = proc / "wind_schedule.npy"
     require_file(wind_path, wind_rel, cfg)
     wind = np.load(wind_path, allow_pickle=False)
@@ -520,9 +626,10 @@ def _sensitivity_stats(burns: np.ndarray, confidence: float) -> tuple[float, flo
     return mean, max(mean - half, 0.0), mean + half
 
 
-def check_sensitivity(results: Path, cfg: dict):
+def check_sensitivity(results: Path, cfg: dict, root: Path | None = None,
+                      proc_rel: str = "data/processed", results_rel: str = "results"):
     def run() -> str:
-        rel = "results/sensitivity.csv"
+        rel = f"{results_rel}/sensitivity.csv"
         p = results / "sensitivity.csv"
         require_file(p, rel, cfg)
         df = pd.read_csv(p)
@@ -540,7 +647,8 @@ def check_sensitivity(results: Path, cfg: dict):
         # Recompute mean and 95% CI from the raw runs.
         tol = float(cfg["checks"]["summary_tolerance"])
         confidence = float(cfg["sensitivity"]["confidence"])
-        raw = _load_sensitivity_raw(results.parent, cfg)
+        base_root = results.parent if root is None else root
+        raw = _load_sensitivity_raw(base_root, cfg, proc_rel, results_rel)
         for row in df.itertuples(index=False):
             key = (str(row.strategy), int(row.n_units))
             expect(key in raw, f"sensitivity: no raw runs for strategy={key[0]}, n_units={key[1]}")
@@ -555,9 +663,9 @@ def check_sensitivity(results: Path, cfg: dict):
     return run
 
 
-def check_outcome_ordering(results: Path, cfg: dict, strict: bool):
+def check_outcome_ordering(results: Path, cfg: dict, strict: bool, base_rel: str = "results"):
     def run() -> str:
-        rel = "results/leaderboard.csv"
+        rel = f"{base_rel}/leaderboard.csv"
         p = results / "leaderboard.csv"
         require_file(p, rel, cfg)
         df = pd.read_csv(p)
@@ -572,9 +680,9 @@ def check_outcome_ordering(results: Path, cfg: dict, strict: bool):
     return run
 
 
-def check_outcome_sensitivity_trend(results: Path, cfg: dict, strict: bool):
+def check_outcome_sensitivity_trend(results: Path, cfg: dict, strict: bool, base_rel: str = "results"):
     def run() -> str:
-        rel = "results/sensitivity.csv"
+        rel = f"{base_rel}/sensitivity.csv"
         p = results / "sensitivity.csv"
         require_file(p, rel, cfg)
         df = pd.read_csv(p)
@@ -597,28 +705,38 @@ def check_outcome_sensitivity_trend(results: Path, cfg: dict, strict: bool):
 # --------------------------------------------------------------------------
 # Entry points
 # --------------------------------------------------------------------------
-def build_report(root: Path = ROOT, mock: bool = True) -> Report:
+def build_report(root: Path = ROOT, mock: bool = True, partial: bool = False,
+                 profile: str | None = None) -> Report:
     """Run all checks on the handover files under root.
 
     mock=True (default) makes outcome checks hard failures, as for the Phase 1
     mock data. The CLI passes mock=False unless --mock is given, so outcome
     checks are warnings on real data.
+    partial=True checks only items that exist and lists missing items as
+    MISSING with their owner role. profile overrides data_profile from config
+    (used by run_all.py --real).
     """
     root = Path(root)
-    rep = Report()
-    proc = root / "data" / "processed"
-    results = root / "results"
+    rep = Report(partial=partial)
 
     cfg: dict = {}
     try:
         cfg_path = root / "config.yaml"
         expect(cfg_path.exists(), f"file missing: config.yaml (owner: {owner_for(None, 'config.yaml')})")
         cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        if profile is not None and isinstance(cfg, dict):
+            cfg = dict(cfg)
+            cfg["data_profile"] = profile
     except Exception as exc:  # noqa: BLE001
         rep.add("config.yaml", lambda e=exc: (_ for _ in ()).throw(e))
         return rep
 
     rep.add("config.yaml", lambda: check_config(cfg))
+    if not isinstance(cfg, dict):
+        return rep
+    proc_rel, results_rel = profile_data_dirs(cfg)
+    proc = root / proc_rel
+    results = root / results_rel
     size = int(cfg["grid"]["size"])
     n_steps = int(cfg["time"]["n_steps"])
     n_units = int(cfg["units"]["n_units"])
@@ -626,32 +744,45 @@ def build_report(root: Path = ROOT, mock: bool = True) -> Report:
     every = int(cfg["monte_carlo"]["snapshot_every"])
 
     for name in LAYERS:
-        rep.add(f"data/processed/{name}.npy", check_layer(proc, name, size, cfg))
-    rep.add("data/processed/wind_schedule.npy", check_wind(proc, n_steps, cfg))
-    rep.add("data/processed/model_metrics.json", check_model_metrics(proc, cfg))
+        rep.add(f"{proc_rel}/{name}.npy", check_layer(proc, name, size, cfg, base_rel=proc_rel))
+    rep.add(f"{proc_rel}/wind_schedule.npy", check_wind(proc, n_steps, cfg, base_rel=proc_rel))
+    rep.add(f"{proc_rel}/model_metrics.json", check_model_metrics(proc, cfg, base_rel=proc_rel))
 
     for strategy in STRATEGIES:
         for seed in seeds:
-            rep.add(f"results/{strategy}_{seed}.npz", check_run(results, strategy, seed, n_steps, size, n_units, cfg))
+            rep.add(f"{results_rel}/{strategy}_{seed}.npz",
+                    check_run(results, strategy, seed, n_steps, size, n_units, cfg, base_rel=results_rel))
     for strategy in STRATEGIES:
-        rep.add(f"results/burn_prob_{strategy}.npz", check_burn_prob(results, strategy, n_steps, size, every, cfg))
+        rep.add(f"{results_rel}/burn_prob_{strategy}.npz",
+                check_burn_prob(results, strategy, n_steps, size, every, cfg, base_rel=results_rel))
 
-    rep.add("results/leaderboard.csv", check_leaderboard(results, seeds, cfg))
-    rep.add("results/sensitivity.csv", check_sensitivity(results, cfg))
-    rep.add("outcome: strategy ordering (burned area)", check_outcome_ordering(results, cfg, mock))
-    rep.add("outcome: sensitivity falls as n_units rises", check_outcome_sensitivity_trend(results, cfg, mock))
+    rep.add(f"{results_rel}/leaderboard.csv", check_leaderboard(results, seeds, cfg, base_rel=results_rel))
+    rep.add(f"{results_rel}/sensitivity.csv",
+            check_sensitivity(results, cfg, root, proc_rel, results_rel))
+    rep.add("outcome: strategy ordering (burned area)",
+            check_outcome_ordering(results, cfg, mock, base_rel=results_rel))
+    rep.add("outcome: sensitivity falls as n_units rises",
+            check_outcome_sensitivity_trend(results, cfg, mock, base_rel=results_rel))
     return rep
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Check handover files against docs/contract.md.")
-    ap.add_argument("--root", default=str(ROOT), help="project root (default: fireline/)")
+    ap.add_argument("--root", default=str(ROOT), help="project root (default: platform/)")
     ap.add_argument("--mock", action="store_true",
                     help="make outcome checks (ordering, sensitivity trend) hard failures, for mock data")
+    ap.add_argument("--partial", action="store_true",
+                    help="check only items that exist; list missing items as MISSING and exit 2")
+    ap.add_argument("--profile", choices=["mock", "real"], default=None,
+                    help="override data_profile from config.yaml (default: read config)")
     args = ap.parse_args(argv)
-    rep = build_report(Path(args.root), mock=args.mock)
+    rep = build_report(Path(args.root), mock=args.mock, partial=args.partial, profile=args.profile)
     rep.print()
-    return 0 if rep.ok else 1
+    if not rep.ok:
+        return 1
+    if args.partial and not rep.complete:
+        return 2
+    return 0
 
 
 if __name__ == "__main__":

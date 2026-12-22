@@ -1,0 +1,22 @@
+[
+  "sim_p_burning",
+  "sim_p_affected",
+  "ev_latest_burn",
+  "ev_latest_aff",
+  "ev_latest_age",
+  "has_obs",
+  "ev_max_burn_ever",
+  "ev_n_readings",
+  "ev_disagreement",
+  "ev_nbr_max_burn",
+  "ev_nbr_ever_hot",
+  "burnable",
+  "fuel_density",
+  "moisture",
+  "sim_burn_lag1",
+  "sim_burn_lag2",
+  "sim_burn_lag3",
+  "sim_burn_lag4",
+  "sim_burn_lag5",
+  "sim_burn_lag6"
+]

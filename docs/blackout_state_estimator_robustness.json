@@ -1,0 +1,76 @@
+{
+  "source_drop": [
+    {
+      "dropped_source": "none",
+      "cutoff": 30,
+      "pr_auc_burning": 0.29956357088295155,
+      "pr_auc_affected": 0.8584404989254263
+    },
+    {
+      "dropped_source": "none",
+      "cutoff": 54,
+      "pr_auc_burning": 0.14645637976676598,
+      "pr_auc_affected": 0.9028916428064016
+    },
+    {
+      "dropped_source": "DRONE_A",
+      "cutoff": 30,
+      "pr_auc_burning": 0.27722653669605735,
+      "pr_auc_affected": 0.8459857752503197
+    },
+    {
+      "dropped_source": "DRONE_A",
+      "cutoff": 54,
+      "pr_auc_burning": 0.1523629477402407,
+      "pr_auc_affected": 0.8962006350595423
+    },
+    {
+      "dropped_source": "DRONE_B",
+      "cutoff": 30,
+      "pr_auc_burning": 0.27599851031611694,
+      "pr_auc_affected": 0.8442258950333955
+    },
+    {
+      "dropped_source": "DRONE_B",
+      "cutoff": 54,
+      "pr_auc_burning": 0.14370579587934407,
+      "pr_auc_affected": 0.8947115599029342
+    },
+    {
+      "dropped_source": "SAT_A",
+      "cutoff": 30,
+      "pr_auc_burning": 0.306376733665697,
+      "pr_auc_affected": 0.8559242150540824
+    },
+    {
+      "dropped_source": "SAT_A",
+      "cutoff": 54,
+      "pr_auc_burning": 0.1481850857831017,
+      "pr_auc_affected": 0.9017527545037797
+    },
+    {
+      "dropped_source": "GROUND_A",
+      "cutoff": 30,
+      "pr_auc_burning": 0.2682796176607892,
+      "pr_auc_affected": 0.8639520586926529
+    },
+    {
+      "dropped_source": "GROUND_A",
+      "cutoff": 54,
+      "pr_auc_burning": 0.13754855182935488,
+      "pr_auc_affected": 0.9021769729829606
+    }
+  ],
+  "corruption": [
+    {
+      "cutoff": 30,
+      "pr_auc_burning": 0.2729262950419585,
+      "pr_auc_affected": 0.8522332749657776
+    },
+    {
+      "cutoff": 54,
+      "pr_auc_burning": 0.13649763076941077,
+      "pr_auc_affected": 0.8907343874338038
+    }
+  ]
+}
