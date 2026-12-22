@@ -26,6 +26,7 @@ H = 64
 W = 64
 N_CELLS = H * W
 SENTINEL_AGE = 99
+FRESH_AGE = 3
 
 FEATURES = [
     "sim_p_burning",
@@ -49,6 +50,35 @@ FEATURES = [
     "sim_burn_lag5",
     "sim_burn_lag6",
 ]
+
+FRESH_FEATURES = [
+    "ev_fresh_burn",
+    "ev_fresh_aff",
+    "ev_fresh_age",
+    "ev_fresh_has_obs",
+    "ev_fresh_max_burn",
+    "ev_fresh_n_readings",
+    "ev_fresh_disagreement",
+    "ev_fresh_nbr_max_burn",
+    "ev_fresh_nbr_hot",
+]
+
+# Burning uses fresh readings only (age <= 3). Affected keeps all-history.
+BURN_FEATURES = [
+    "sim_p_burning",
+    "sim_p_affected",
+    *FRESH_FEATURES,
+    "burnable",
+    "fuel_density",
+    "moisture",
+    "sim_burn_lag1",
+    "sim_burn_lag2",
+    "sim_burn_lag3",
+    "sim_burn_lag4",
+    "sim_burn_lag5",
+    "sim_burn_lag6",
+]
+AFF_FEATURES = list(FEATURES)
 
 _SIM_CACHE: Dict[Tuple, Dict[str, Any]] = {}
 
@@ -287,6 +317,14 @@ def compute_evidence(
     ev_n = np.zeros((H, W), dtype=int)
     ev_disagree = np.zeros((H, W), dtype=float)
 
+    ev_fresh_burn = np.zeros((H, W), dtype=float)
+    ev_fresh_aff = np.zeros((H, W), dtype=float)
+    ev_fresh_age = np.full((H, W), SENTINEL_AGE, dtype=float)
+    ev_fresh_has = np.zeros((H, W), dtype=int)
+    ev_fresh_max = np.zeros((H, W), dtype=float)
+    ev_fresh_n = np.zeros((H, W), dtype=int)
+    ev_fresh_disagree = np.zeros((H, W), dtype=float)
+
     if len(avail) > 0:
         for cid, g in avail.groupby("cell_id"):
             try:
@@ -313,21 +351,49 @@ def compute_evidence(
                 if len(src_vals) >= 2:
                     ev_disagree[r, c] = float(src_vals.max() - src_vals.min())
 
+            # Fresh readings only: age <= FRESH_AGE.
+            gf = g[g["event_step"] >= cutoff - FRESH_AGE]
+            if len(gf) > 0:
+                max_f = int(gf["event_step"].max())
+                cand_f = gf[gf["event_step"] == max_f]
+                if len(cand_f) > 1:
+                    latest_f = cand_f.loc[cand_f["available_step"].idxmax()]
+                else:
+                    latest_f = cand_f.iloc[0]
+                ev_fresh_burn[r, c] = float(latest_f["p_burn_event"])
+                ev_fresh_aff[r, c] = float(latest_f["p_aff_event"])
+                ev_fresh_age[r, c] = float(cutoff - int(latest_f["event_step"]))
+                ev_fresh_has[r, c] = 1
+                ev_fresh_max[r, c] = float(gf["p_burn_event"].max())
+                ev_fresh_n[r, c] = int(len(gf))
+                src_f = gf.groupby("source_id")["p_burn_event"].max()
+                if len(src_f) >= 2:
+                    ev_fresh_disagree[r, c] = float(src_f.max() - src_f.min())
+
     ev_nbr_max = np.zeros((H, W), dtype=float)
     ev_nbr_ever_hot = np.zeros((H, W), dtype=int)
+    ev_fresh_nbr_max = np.zeros((H, W), dtype=float)
+    ev_fresh_nbr_hot = np.zeros((H, W), dtype=int)
     offs = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
     for rr in range(H):
         for cc in range(W):
             vals = []
             hot = 0
+            fvals = []
+            fhot = 0
             for dr, dc in offs:
                 nr, nc = rr + dr, cc + dc
                 if 0 <= nr < H and 0 <= nc < W:
                     vals.append(ev_latest_burn[nr, nc])
                     if ev_max_burn[nr, nc] > 0.5:
                         hot += 1
+                    fvals.append(ev_fresh_burn[nr, nc])
+                    if ev_fresh_max[nr, nc] > 0.5:
+                        fhot += 1
             ev_nbr_max[rr, cc] = float(max(vals)) if vals else 0.0
             ev_nbr_ever_hot[rr, cc] = int(hot)
+            ev_fresh_nbr_max[rr, cc] = float(max(fvals)) if fvals else 0.0
+            ev_fresh_nbr_hot[rr, cc] = int(fhot)
 
     return {
         "ev_latest_burn": ev_latest_burn,
@@ -339,6 +405,15 @@ def compute_evidence(
         "ev_disagreement": ev_disagree,
         "ev_nbr_max_burn": ev_nbr_max,
         "ev_nbr_ever_hot": ev_nbr_ever_hot,
+        "ev_fresh_burn": ev_fresh_burn,
+        "ev_fresh_aff": ev_fresh_aff,
+        "ev_fresh_age": ev_fresh_age,
+        "ev_fresh_has_obs": ev_fresh_has,
+        "ev_fresh_max_burn": ev_fresh_max,
+        "ev_fresh_n_readings": ev_fresh_n,
+        "ev_fresh_disagreement": ev_fresh_disagree,
+        "ev_fresh_nbr_max_burn": ev_fresh_nbr_max,
+        "ev_fresh_nbr_hot": ev_fresh_nbr_hot,
         "burnable": burnable_2d,
         "fuel_density": fuel_2d,
         "moisture": moist_2d,
@@ -360,6 +435,8 @@ def build_cutoff_frame(
     seed: int = 42,
     burn_model: Any = None,
     aff_model: Any = None,
+    prior: Optional[Dict[str, Any]] = None,
+    evidence: Optional[Dict[str, np.ndarray]] = None,
 ) -> pd.DataFrame:
     from src.core.fire_sim import load_core_layers
 
@@ -374,22 +451,26 @@ def build_cutoff_frame(
     else:
         bm, am = burn_model, aff_model
 
-    prior = sim_prior(
-        scenario_id=scenario_id,
-        cutoff=cutoff,
-        weather_df=weather_df,
-        layers=layers,
-        n_runs=n_runs,
-        seed=seed,
-    )
-    ev = compute_evidence(
-        scenario_id=scenario_id,
-        cutoff=cutoff,
-        thermal_df=thermal_df,
-        layers=layers,
-        burn_model=bm,
-        aff_model=am,
-    )
+    if prior is None:
+        prior = sim_prior(
+            scenario_id=scenario_id,
+            cutoff=cutoff,
+            weather_df=weather_df,
+            layers=layers,
+            n_runs=n_runs,
+            seed=seed,
+        )
+    if evidence is None:
+        ev = compute_evidence(
+            scenario_id=scenario_id,
+            cutoff=cutoff,
+            thermal_df=thermal_df,
+            layers=layers,
+            burn_model=bm,
+            aff_model=am,
+        )
+    else:
+        ev = evidence
 
     truth = None
     if truth_df is not None:
@@ -436,6 +517,15 @@ def build_cutoff_frame(
             "ev_disagreement": ev["ev_disagreement"].ravel(),
             "ev_nbr_max_burn": ev["ev_nbr_max_burn"].ravel(),
             "ev_nbr_ever_hot": ev["ev_nbr_ever_hot"].ravel().astype(int),
+            "ev_fresh_burn": ev["ev_fresh_burn"].ravel(),
+            "ev_fresh_aff": ev["ev_fresh_aff"].ravel(),
+            "ev_fresh_age": ev["ev_fresh_age"].ravel(),
+            "ev_fresh_has_obs": ev["ev_fresh_has_obs"].ravel().astype(int),
+            "ev_fresh_max_burn": ev["ev_fresh_max_burn"].ravel(),
+            "ev_fresh_n_readings": ev["ev_fresh_n_readings"].ravel().astype(int),
+            "ev_fresh_disagreement": ev["ev_fresh_disagreement"].ravel(),
+            "ev_fresh_nbr_max_burn": ev["ev_fresh_nbr_max_burn"].ravel(),
+            "ev_fresh_nbr_hot": ev["ev_fresh_nbr_hot"].ravel().astype(int),
             "burnable": burnable_flat.astype(int),
             "fuel_density": fuel_flat,
             "moisture": moist_flat,
