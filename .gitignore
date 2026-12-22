@@ -99,3 +99,6 @@ Desktop.ini
 
 # Raw data drop — never commit anything under data/raw/
 data/raw/
+
+# Local copy of the blackout core dataset (never commit)
+data/core/

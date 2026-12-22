@@ -100,6 +100,14 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         }
 
     burn_steps_lookup = _fuel_value_lookup(cfg, "burn_steps")
+    # The fitted core model uses one global burn duration when configured.
+    spread_cfg = cfg.get("spread", {}) or {}
+    if str(spread_cfg.get("model", "legacy")).strip().lower() == "fitted":
+        fitted_burn = (spread_cfg.get("fitted") or {}).get("burn_steps")
+        if fitted_burn is not None:
+            burn_steps_lookup = np.full_like(
+                burn_steps_lookup, max(1, int(fitted_burn))
+            )
 
     # Initial ignition at t=0 before the first step.
     if start_t == 0:
