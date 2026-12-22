@@ -215,6 +215,10 @@ agents:
   results_dir: "agents/results"
 
   # Unit tunables
+  # use_real_resources: true overrides scenario units with all 6 units from
+  # data/raw/core_reference/resources.csv (row flip, floor speed, ceil cooldown).
+  # It ignores scenario num_units. Output rows get config_source="real_resources".
+  use_real_resources: false
   unit_count: 5
   speed_cells_per_step: 4
   water_capacity: 5

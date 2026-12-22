@@ -39,6 +39,11 @@ from agents.fireline_strategies import (
     BaselineFirelineStrategy,
     PriorityFirelineStrategy,
 )
+from agents.real_resources import (
+    apply_real_resources,
+    config_source_from_agents,
+    use_real_resources,
+)
 from fireline.sim.config import apply_scenario, load_config as load_sim_config
 from fireline.sim.engine import simulate
 from fireline.sim.state import make_state
@@ -168,7 +173,9 @@ def build_npz_scenario_cfg(
     cfg["_moisture_override"] = moisture_mean
     cfg["moisture_base"] = moisture_mean
     cfg["agents"] = copy.deepcopy(root_agents)
-    return cfg
+    # With use_real_resources true: all 6 real units replace scenario units
+    # (scenario num_units is ignored). cfg is a fresh deepcopy.
+    return apply_real_resources(cfg, root_agents)
 
 
 def build_scenario_cfg(
@@ -183,7 +190,9 @@ def build_scenario_cfg(
     if scenario in FIRELINE_PRESETS:
         cfg = apply_scenario(base_cfg, scenario)
         cfg["agents"] = copy.deepcopy(root_agents)
-        return cfg
+        # With use_real_resources true: all 6 real units replace the
+        # scenario's num_units subset (2 or 4). cfg is a fresh deepcopy.
+        return apply_real_resources(cfg, root_agents)
     raise KeyError(
         f"Unknown scenario {scenario!r}; choose from {list(SCENARIOS)}"
     )
@@ -253,6 +262,7 @@ def _run_one(task) -> dict:
     return {
         "scenario": scenario,
         "scenario_source": scenario_source,
+        "config_source": config_source_from_agents(run_cfg.get("agents")),
         "variant": variant,
         "seed": seed,
         "burned_area_cells": burned_area,
@@ -358,17 +368,28 @@ def run_fireline_experiments(
     return runs, summary
 
 
+def _source_group_keys(runs: pd.DataFrame, base: tuple[str, ...]) -> list[str]:
+    """Add config_source to group keys when present so sources never mix."""
+    keys = list(base)
+    if "config_source" in runs.columns and "config_source" not in keys:
+        keys.append("config_source")
+    return keys
+
+
 def summarize_fireline(
     runs: pd.DataFrame,
     confidence: float = 0.95,
     grid_size: int = 64,
     stopped_small_frac: float = 0.05,
-    group_cols: tuple[str, ...] = ("scenario", "variant"),
+    group_cols: tuple[str, ...] | None = None,
 ) -> pd.DataFrame:
     """Mean, median, 95% CI and stop rates per group and metric."""
     rows = []
     threshold = stopped_small_frac * grid_size * grid_size
-    group_cols = list(group_cols)
+    if group_cols is None:
+        group_cols = ["scenario", "variant"]
+    # Never merge sim_defaults and real_resources into one group.
+    group_cols = _source_group_keys(runs, tuple(group_cols))
     for key, group in runs.groupby(group_cols, sort=False):
         key_values = key if isinstance(key, tuple) else (key,)
         bases = dict(zip(group_cols, key_values))
@@ -433,7 +454,10 @@ def paired_vs_baseline(
     Pairs use the same scenario and seed for variant and baseline.
     """
     rows = []
-    for scenario, group in runs.groupby("scenario", sort=False):
+    group_keys = _source_group_keys(runs, ("scenario",))
+    for key, group in runs.groupby(group_keys, sort=False):
+        key_values = key if isinstance(key, tuple) else (key,)
+        bases = dict(zip(group_keys, key_values))
         base = group[group["variant"] == "baseline"].set_index("seed")
         for variant in VARIANTS:
             if variant == "baseline":
@@ -467,9 +491,9 @@ def paired_vs_baseline(
                         half = 0.0
                     ci_low = mean_diff - half
                     ci_high = mean_diff + half
-                rows.append(
+                row = dict(bases)
+                row.update(
                     {
-                        "scenario": scenario,
                         "variant": variant,
                         "metric": metric,
                         "n": int(n),
@@ -478,6 +502,7 @@ def paired_vs_baseline(
                         "ci95_high": ci_high,
                     }
                 )
+                rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -486,7 +511,10 @@ def paired_vs_variant(
 ) -> pd.DataFrame:
     """Paired mean difference (target - reference) and 95% CI per scenario."""
     rows = []
-    for scenario, group in runs.groupby("scenario", sort=False):
+    group_keys = _source_group_keys(runs, ("scenario",))
+    for key, group in runs.groupby(group_keys, sort=False):
+        key_values = key if isinstance(key, tuple) else (key,)
+        bases = dict(zip(group_keys, key_values))
         ref = group[group["variant"] == reference].set_index("seed")
         tgt = group[group["variant"] == target].set_index("seed")
         for metric in METRICS:
@@ -517,9 +545,9 @@ def paired_vs_variant(
                     half = 0.0
                 ci_low = mean_diff - half
                 ci_high = mean_diff + half
-            rows.append(
+            row = dict(bases)
+            row.update(
                 {
-                    "scenario": scenario,
                     "variant": target,
                     "reference": reference,
                     "metric": metric,
@@ -529,6 +557,7 @@ def paired_vs_variant(
                     "ci95_high": ci_high,
                 }
             )
+            rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -562,7 +591,7 @@ def key_pairwise_comparisons(
 
 def baseline_fixture_mismatches(runs: pd.DataFrame) -> pd.DataFrame:
     """Seeds where baseline and sim_fixture burned area differ (sanity row)."""
-    keys = ["scenario", "seed"]
+    keys = _source_group_keys(runs, ("scenario", "seed"))
     base = runs[runs["variant"] == "baseline"].set_index(keys)[
         "burned_area_cells"
     ]
@@ -577,19 +606,34 @@ def baseline_fixture_mismatches(runs: pd.DataFrame) -> pd.DataFrame:
 
 
 def plot_ablation_fireline(summary: pd.DataFrame, output_path) -> None:
-    """Burned area per variant, one panel per scenario, error bars = 95% CI."""
-    scenarios = list(dict.fromkeys(summary["scenario"]))
-    n_scenarios = len(scenarios)
+    """Burned area per variant, one panel per scenario (and config_source).
+
+    sim_defaults and real_resources panels are always separate.
+    """
+    has_source = "config_source" in summary.columns
+    if has_source:
+        panels = list(
+            dict.fromkeys(
+                zip(summary["scenario"], summary["config_source"])
+            )
+        )
+        single_source = summary["config_source"].nunique() <= 1
+    else:
+        panels = [(s, None) for s in dict.fromkeys(summary["scenario"])]
+        single_source = True
+    n_scenarios = len(panels)
     ncols = 2 if n_scenarios > 1 else 1
     nrows = max(1, math.ceil(n_scenarios / ncols))
     fig, axes = plt.subplots(
         nrows, ncols, figsize=(6 * ncols, 3.6 * nrows), squeeze=False
     )
-    for ax, scenario in zip(axes.flat, scenarios):
-        sub = summary[
-            (summary["scenario"] == scenario)
-            & (summary["metric"] == "burned_area_cells")
-        ].set_index("variant")
+    for ax, (scenario, source) in zip(axes.flat, panels):
+        mask = (summary["scenario"] == scenario) & (
+            summary["metric"] == "burned_area_cells"
+        )
+        if source is not None:
+            mask &= summary["config_source"] == source
+        sub = summary[mask].set_index("variant")
         sub = sub.reindex(list(VARIANTS))
         means = np.nan_to_num(sub["mean"].to_numpy(dtype=float))
         low = np.nan_to_num(sub["ci95_low"].to_numpy(dtype=float))
@@ -603,7 +647,7 @@ def plot_ablation_fireline(summary: pd.DataFrame, output_path) -> None:
             capsize=3,
             color="#c0504d",
         )
-        ax.set_title(scenario)
+        ax.set_title(scenario if single_source else f"{scenario} ({source})")
         ax.set_ylabel("burned area (cells)")
         ax.tick_params(axis="x", rotation=25)
         ax.grid(axis="y", alpha=0.3, linestyle="--")
@@ -702,6 +746,11 @@ def run_unit_sensitivity(
     root_config = root_config or load_config()
     root_agents = root_config.get("agents") or {}
     base_cfg = base_cfg or load_sim_config(FIRELINE_CONFIG_PATH)
+    if use_real_resources(root_agents):
+        raise ValueError(
+            "unit-count sensitivity is not supported when "
+            "agents.use_real_resources is true: real data fixes all 6 units"
+        )
     if scenarios_dir is None:
         scenarios_dir = _scenario_dir(root_config)
     scenario_names = list(
