@@ -1001,9 +1001,22 @@ def main(argv: list[str] | None = None) -> int:
                     help="check only items that exist; list missing items as MISSING and exit 2")
     ap.add_argument("--profile", choices=["mock", "real"], default=None,
                     help="override data_profile from config.yaml (default: read config)")
+    ap.add_argument("--write-known-issues", default=None,
+                    help="write current FAIL/WARN lines to this path")
     args = ap.parse_args(argv)
     rep = build_report(Path(args.root), mock=args.mock, partial=args.partial, profile=args.profile)
     rep.print()
+    if args.write_known_issues:
+        out = Path(args.write_known_issues)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        issue_rows = [row for row in rep.rows if row[1] in ("FAIL", "WARN")]
+        lines = ["# Known issues", ""]
+        if issue_rows:
+            for name, status, detail in issue_rows:
+                lines.append(f"- {status}: {name}: {detail}")
+        else:
+            lines.append("No FAIL or WARN lines in the last checker run.")
+        out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     if not rep.ok:
         return 1
     if args.partial and not rep.complete:

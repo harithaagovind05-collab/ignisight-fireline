@@ -77,3 +77,55 @@ Tests and the mock pipeline run offline. Do not add network calls to tests or mo
 ## Data licence
 
 Data sources and licences are listed in `docs/data_sources.md` in the repository root. Datasets and weights are not committed to Git; manifests are committed.
+
+## Real profile from a fresh clone
+
+Windows commands are shown first.
+
+### Windows
+
+```powershell
+git pull
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python run_all.py --real
+```
+
+### macOS / Linux
+
+```bash
+git pull
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python run_all.py --real
+```
+
+### Exit codes for `python run_all.py --real`
+
+- `0`: adapters and existing contract items passed.
+- `1`: one or more hard failures in existing data.
+- `2`: one or more contract items are missing.
+
+### Banner meanings
+
+- `MOCK DATA`: every number comes from `data_mock/` and `results_mock/`.
+- `PARTIAL REAL DATA`: the real profile is missing some items; the dashboard still runs.
+- `data source unknown`: an adapter failed or a path is wrong.
+- `layer source public`: the layer comes from the public supplementary data.
+
+### Where teammate files go
+
+- Core layers: `../data/processed/core/`
+- Real dataset metadata: `../real dataset/real_dataset.json`
+- Real resources: `../real dataset/core_reference/resources.csv`
+- Supplementary public layers: `../data/processed/public/`
+
+### Mock profile from a fresh clone
+
+```powershell
+python run_all.py --mock
+```
+
+Mock mode regenerates `data_mock/` and `results_mock/`, then runs the checker and pytest.

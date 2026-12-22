@@ -174,3 +174,17 @@ else:
 # 9. Data sources and licences
 st.header("Data sources and licences")
 _render_doc("docs/data_sources.md")
+
+
+# 10. Known issues (from checker FAIL/WARN lines written by run_all.py)
+st.header("Known issues")
+_known_rel = "docs/known_issues.md"
+try:
+    _known_text = player_data.load_text(str(ROOT), _known_rel)
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    _known_text = None
+if not _known_text or not _known_text.strip():
+    st.caption("Known issues file not found. Run `python run_all.py` to generate it.")
+else:
+    st.markdown(_known_text)

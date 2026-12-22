@@ -70,3 +70,12 @@
   synthetic-data notice until the ML lead replaces it.
 - Mock and real folders are separate. Real adapters never write into `data/`
   or `results/`.
+
+## Final docs additions
+
+- Real data is loaded through the adapters in `player_data.py`: core layers from `../data/processed/core/`, weather from `../data/processed/core/wind_hourly.csv`, resources from `../real dataset/core_reference/resources.csv`, and scenario metadata from `../real dataset/real_dataset.json`.
+- Cooldown is rounded up with `math.ceil`. A zero or negative cooldown is treated as no cooldown.
+- Wind direction is converted from FROM to TOWARD. Wind speed is converted from m/s to km/h.
+- Unit movement is limited by a step budget. A unit can move at most its step budget per step.
+- `strategy_map` maps platform names to teammate names: `none` -> `no_suppression`, `closest` -> `nearest_fire`, `threat` -> `threat_based`, `full` -> `full_suppression`.
+- "Ever ignited" is computed by the dashboard from the run arrays. It is not stored in the run files.

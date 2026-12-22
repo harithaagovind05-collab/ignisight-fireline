@@ -35,3 +35,23 @@ public layers, not the core datasets.
 | ESA WorldCover 2021 v200 (10 m) | land cover and vegetation density (`vegetation.npy`) | ESA WorldCover 2021 v200, tile N09E075 | CC BY 4.0. Attribution: "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium" (Zanaga et al., 2022, doi:10.5281/zenodo.7254221) |
 | Open-Meteo Historical Weather API | hourly weather, wind and moisture proxy (`weather_10min.npz`, `moisture.npy`, wind layers) | https://archive-api.open-meteo.com/v1/archive | API data CC BY 4.0. Attribution: "Weather data by Open-Meteo.com" (https://open-meteo.com/). Underlying models ERA5/ECMWF and national weather services keep their own open licences |
 | Open-Meteo Elevation API (old cache, not used in the current build) | Old 16 x 16 elevation cache only | https://api.open-meteo.com/v1/elevation | API data CC BY 4.0; elevation data from Copernicus DEM GLO-90 with the Copernicus attribution notice |
+
+## Which core files the platform reads
+
+The platform reads these core files through `player_data.py`:
+
+- `elevation.npy`
+- `slope.npy`
+- `fuel_density.npy`
+- `fuel_moisture.npy`
+- `wind_hourly.csv`
+- `resources.csv`
+
+The platform does not read these core files directly:
+
+- `ignition_points.csv`
+- `suppression_resources.csv`
+- `historical_transitions.csv`
+- `scenario_catalog.csv`
+
+TODO owner: ML lead: say whether any of the unread core files should be used by the platform.

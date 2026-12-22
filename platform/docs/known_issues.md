@@ -1,0 +1,23 @@
+# Known issues
+
+- WARN: results/none_7.npz: run does not record its scenario
+- WARN: results/none_13.npz: run does not record its scenario
+- WARN: results/none_21.npz: run does not record its scenario
+- WARN: results/none_42.npz: run does not record its scenario
+- WARN: results/none_99.npz: run does not record its scenario
+- WARN: results/nearest_7.npz: run does not record its scenario
+- WARN: results/nearest_13.npz: run does not record its scenario
+- WARN: results/nearest_21.npz: run does not record its scenario
+- WARN: results/nearest_42.npz: run does not record its scenario
+- WARN: results/nearest_99.npz: run does not record its scenario
+- WARN: results/risk_7.npz: run does not record its scenario
+- WARN: results/risk_13.npz: run does not record its scenario
+- WARN: results/risk_21.npz: run does not record its scenario
+- WARN: results/risk_42.npz: run does not record its scenario
+- WARN: results/risk_99.npz: run does not record its scenario
+- WARN: results/risk_firebreak_7.npz: run does not record its scenario
+- WARN: results/risk_firebreak_13.npz: run does not record its scenario
+- WARN: results/risk_firebreak_21.npz: run does not record its scenario
+- WARN: results/risk_firebreak_42.npz: run does not record its scenario
+- WARN: results/risk_firebreak_99.npz: run does not record its scenario
+- FAIL: results/sensitivity.csv: AssertionError: sensitivity ('none', 1): mean_burned=104.6 != recomputed 3210.600
