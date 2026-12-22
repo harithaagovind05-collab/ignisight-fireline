@@ -48,6 +48,21 @@ RAW DATA (core + supplementary)
 
 ---
 
+## Getting the data
+
+The organiser datasets are not committed. Never commit `data/raw/`.
+
+1. Extract the organisers' zip into `data/raw/`.
+2. From the repository root, rebuild every platform handover file from `data/raw` and `data/processed/core`:
+
+```powershell
+python -m src.core.export_platform_layers
+```
+
+This writes the four base layers (`elevation.npy`, `slope.npy`, `vegetation.npy`, `moisture.npy`), `risk_map.npy`, `risk_map_c2015.npy`, `arrival_time_c2015.npy` and `model_metrics.json` under `platform/data/processed/`. All spatial layers use engine orientation (row 0 = north). Simulator parameters are read from `models/fire_sim_params.json`.
+
+---
+
 ## 3. Quick start (Windows, PowerShell)
 
 ```powershell
