@@ -31,9 +31,9 @@ def test_fresh_rows_include_expected_totals_after_18():
     by18 = [r for r in rows if r["cutoff"] == 18]
     assert len(by18) == 1
     r = by18[0]
-    assert r["expected_total"] > 0.0
-    assert r.get("before_expected_total", 0) > 0.0
-    assert r.get("true_burning", 0) == 94
+    assert r["after_expected_total"] > 0.0
+    assert r["before_expected_total"] > 0.0
+    assert r["true_burning"] == 94
 
 
 def test_warm_rows_18_matches_open_loop():
