@@ -174,6 +174,15 @@ class PriorityFirelineStrategy(BaseStrategy):
     assigned to cells with scipy ``linear_sum_assignment``, so targets are
     unique and no unit ever targets code 3. Supports optional firebreak and
     replanning stages.
+
+    ``scoring="fuelslope"`` keeps the same dispatch logic but changes the
+    scores:
+
+        threat = clip(0.50*fuel + 0.30*slope_norm + 0.10*dry
+                      + 0.05*plain_prior + 0.05*prior_dir, 0, 1)
+        score  = sqrt(risk_map[cell]) * threat[cell] / max(travel_time, 1)
+
+    with wind ignored (wind_max = 1, dir prior uses slope only).
     """
 
     name = "priority"
@@ -185,8 +194,16 @@ class PriorityFirelineStrategy(BaseStrategy):
         use_replanning: bool | None = None,
         risk_map=None,
         allow_duplicate_targets: bool | None = None,
+        scoring: str | None = None,
     ):
         self.cfg = cfg
+        if scoring is None:
+            scoring = (cfg.get("agents") or {}).get(
+                "scoring", cfg.get("scoring", "priority")
+            )
+        if scoring not in ("priority", "fuelslope"):
+            raise ValueError(f"Unknown scoring mode {scoring!r}")
+        self.scoring = str(scoring)
         if allow_duplicate_targets is None:
             allow_duplicate_targets = (cfg.get("agents") or {}).get(
                 "allow_duplicate_targets",
@@ -305,11 +322,15 @@ class PriorityFirelineStrategy(BaseStrategy):
         )
         slope_norm = np.clip(slope_max / max(max_slope_factor, 1e-9), 0.0, 1.0)
 
-        wind_by_offset = {
-            offset: wind_factor(calc_state, calc_cfg, wind_speed, wind_dir, *offset)
-            for offset in NEIGHBOUR_OFFSETS
-        }
-        wind_max = max(wind_by_offset.values()) if wind_by_offset else 1.0
+        wind_ignored = self.scoring == "fuelslope"
+        if wind_ignored:
+            wind_max = 1.0
+        else:
+            wind_by_offset = {
+                offset: wind_factor(calc_state, calc_cfg, wind_speed, wind_dir, *offset)
+                for offset in NEIGHBOUR_OFFSETS
+            }
+            wind_max = max(wind_by_offset.values()) if wind_by_offset else 1.0
 
         state_prior = state.get("spread_prior")
         plain_prior = None
@@ -322,12 +343,16 @@ class PriorityFirelineStrategy(BaseStrategy):
                 plain_prior = np.clip(arr.astype(float), 0.0, 1.0)
 
         # Directional prior weighted by wind and slope in each spread direction.
+        # fuelslope mode ignores wind, so it weights by slope only.
         dir_score = np.zeros(shape, dtype=float)
         for sdr, sdc in NEIGHBOUR_OFFSETS:
             # Sim offset for spread in direction (sdr, sdc) is (-sdr, -sdc).
-            wf = wind_factor(calc_state, calc_cfg, wind_speed, wind_dir, -sdr, -sdc)
             sf = slope_factor(calc_state, calc_cfg, -sdr, -sdc)
-            dir_score += prior_offsets[(sdr, sdc)] * wf * sf
+            if wind_ignored:
+                dir_score += prior_offsets[(sdr, sdc)] * sf
+            else:
+                wf = wind_factor(calc_state, calc_cfg, wind_speed, wind_dir, -sdr, -sdc)
+                dir_score += prior_offsets[(sdr, sdc)] * wf * sf
         dir_score /= float(len(NEIGHBOUR_OFFSETS))
         dir_max = float(dir_score.max()) if dir_score.size else 0.0
         prior_dir_norm = dir_score / dir_max if dir_max > 0.0 else np.zeros(shape)
@@ -335,13 +360,22 @@ class PriorityFirelineStrategy(BaseStrategy):
         plain_term = (
             plain_prior if plain_prior is not None else np.zeros(shape, dtype=float)
         )
-        threat = (
-            0.35 * fuel
-            + 0.20 * slope_norm
-            + 0.15 * dry
-            + 0.15 * plain_term
-            + 0.15 * np.clip(prior_dir_norm, 0.0, 1.0)
-        )
+        if wind_ignored:
+            threat = (
+                0.50 * fuel
+                + 0.30 * slope_norm
+                + 0.10 * dry
+                + 0.05 * plain_term
+                + 0.05 * np.clip(prior_dir_norm, 0.0, 1.0)
+            )
+        else:
+            threat = (
+                0.35 * fuel
+                + 0.20 * slope_norm
+                + 0.15 * dry
+                + 0.15 * plain_term
+                + 0.15 * np.clip(prior_dir_norm, 0.0, 1.0)
+            )
         return np.clip(threat * wind_max, 0.0, 1.0)
 
     def _firebreak_candidates(self, state: dict, occupied: set) -> list[tuple[int, int]]:
@@ -468,10 +502,15 @@ class PriorityFirelineStrategy(BaseStrategy):
             distance = math.hypot(row - pr, col - pc)
             return int(math.ceil(distance / speed))
 
+        use_sqrt_risk = self.scoring == "fuelslope"
+
         def suppress_score(unit: dict, cell: tuple[int, int]) -> float:
             row, col = cell
             denom = max(float(travel_time(unit, cell)), 1.0)
-            return float(risk[row, col]) * float(threat[row, col]) / denom
+            risk_term = float(risk[row, col])
+            if use_sqrt_risk:
+                risk_term = math.sqrt(max(risk_term, 0.0))
+            return risk_term * float(threat[row, col]) / denom
 
         margin = self.replan_margin if self.hysteresis else 1.0
         open_ids: set[str] = set()

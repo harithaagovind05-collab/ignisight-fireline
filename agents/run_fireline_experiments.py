@@ -56,6 +56,7 @@ VARIANTS = (
     "baseline",
     "+priority",
     "+priority_concentrated",
+    "+priority_fuelslope",
     "+firebreaks",
     "+priority+replanning",
     "+all",
@@ -74,7 +75,11 @@ PRIORITY_TOGGLES = {
     "+all": (True, True, False),
     "+priority_norisk": (False, False, False),
     "+priority_shuffled_risk": (False, False, False),
+    "+priority_fuelslope": (False, False, False),
 }
+
+# Strategy scoring mode per variant (default "priority").
+SCORING_VARIANTS = {"+priority_fuelslope": "fuelslope"}
 
 # Fixed seed for the shuffled-risk variant.
 SHUFFLED_RISK_SEED = 0
@@ -85,6 +90,7 @@ KEY_PAIRS = (
     ("+priority_shuffled_risk", "+priority"),
     ("+priority", "+firebreaks"),
     ("+priority", "+priority_concentrated"),
+    ("+priority", "+priority_fuelslope"),
 )
 
 SENSITIVITY_SCENARIOS = ("dry_multi_ignition", "windy_dry")
@@ -197,6 +203,7 @@ def make_strategy(variant: str, cfg: dict, risk_map=None):
             use_replanning=use_replanning,
             risk_map=risk_map,
             allow_duplicate_targets=allow_duplicate_targets,
+            scoring=SCORING_VARIANTS.get(variant, "priority"),
         )
     if variant == "sim_fixture":
         return NearestBurningStrategy()
@@ -319,6 +326,9 @@ def run_fireline_experiments(
                     run_cfg.setdefault("agents", {})["use_firebreaks"] = toggles[0]
                     run_cfg["agents"]["use_replanning"] = toggles[1]
                     run_cfg["agents"]["allow_duplicate_targets"] = toggles[2]
+                    run_cfg["agents"]["scoring"] = SCORING_VARIANTS.get(
+                        variant, "priority"
+                    )
                 tasks.append(
                     (
                         scenario,
@@ -729,6 +739,9 @@ def run_unit_sensitivity(
                         )
                         run_cfg["agents"]["use_replanning"] = toggles[1]
                         run_cfg["agents"]["allow_duplicate_targets"] = toggles[2]
+                        run_cfg["agents"]["scoring"] = SCORING_VARIANTS.get(
+                            variant, "priority"
+                        )
                     base_task = (
                         scenario,
                         "npz" if scenario in NPZ_SCENARIOS else "fireline_preset",

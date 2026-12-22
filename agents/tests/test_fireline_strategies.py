@@ -828,3 +828,74 @@ def test_runs_20_steps_in_fireline_simulate():
     positions = np.asarray(res["unit_positions"])
     assert positions.shape[1] == len(cfg["units"])
     assert positions.min() >= 0 and positions.max() < 64
+
+
+def _fuelslope_state():
+    cfg = _sim_cfg()
+    vegetation = np.ones((64, 64), dtype=np.int32)
+    vegetation[20, 18] = 1  # grass, fuel 1.0
+    vegetation[20, 22] = 2  # shola, fuel 0.6
+    state = _priority_state(
+        burning=[(20, 18, 1), (20, 22, 1)],
+        units=[{"id": "u1", "pos": (20, 20), "speed": 3.0, "cooldown_remaining": 0}],
+        vegetation=vegetation,
+    )
+    state["risk_map"][:] = 0.5  # constant risk
+    return cfg, state
+
+
+def test_priority_fuelslope_orders_valid_and_same_input_same_output():
+    cfg, state = _fuelslope_state()
+    first = PriorityFirelineStrategy(cfg, scoring="fuelslope").act(state, 0)
+    second = PriorityFirelineStrategy(cfg, scoring="fuelslope").act(
+        copy.deepcopy(state), 0
+    )
+    assert first == second
+    _check_priority_orders(first["orders"], state, allow_duplicates=True)
+
+
+def test_priority_fuelslope_input_state_is_not_changed():
+    cfg, state = _fuelslope_state()
+    before = copy.deepcopy(state)
+    PriorityFirelineStrategy(cfg, scoring="fuelslope").act(state, 0)
+    _assert_same(before, state)
+
+
+def test_priority_fuelslope_threat_and_score_differ_from_priority_with_varied_fuel():
+    import math
+
+    cfg, state = _fuelslope_state()
+    priority = PriorityFirelineStrategy(cfg)
+    fuelslope = PriorityFirelineStrategy(cfg, scoring="fuelslope")
+    threat_p = priority.spread_threat(state)
+    threat_f = fuelslope.spread_threat(state)
+    assert threat_p.shape == threat_f.shape
+    assert not np.allclose(threat_p, threat_f)
+
+    # Same risk everywhere, so score differences come from threat only.
+    risk = state["risk_map"]
+    for cell in [(20, 18), (20, 22)]:
+        row, col = cell
+        assert not math.isclose(
+            float(risk[row, col] * threat_p[row, col]),
+            float(math.sqrt(risk[row, col]) * threat_f[row, col]),
+        )
+
+
+def test_priority_fuelslope_ignores_wind_unlike_priority():
+    cfg, state = _fuelslope_state()
+    windy = copy.deepcopy(state)
+    windy["weather"] = {
+        "t": 0,
+        "wind_speed": 9.0,
+        "wind_dir_deg": 270.0,
+        "moisture_scale": 1.0,
+    }
+    priority = PriorityFirelineStrategy(cfg)
+    fuelslope = PriorityFirelineStrategy(cfg, scoring="fuelslope")
+    assert not np.allclose(
+        priority.spread_threat(state), priority.spread_threat(windy)
+    )
+    assert np.allclose(
+        fuelslope.spread_threat(state), fuelslope.spread_threat(windy)
+    )
