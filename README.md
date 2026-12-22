@@ -1,8 +1,12 @@
-# The Fireline: Autonomous Wildfire Simulation & Containment Intelligence
+# Ignisight: Autonomous Wildfire Simulation & Containment Intelligence
+
+See the fire. Predict the spread. Hold the line.
+
+Autonomous wildfire simulation and containment system for the Nilgiris (OOTY HACKS 2026, Mission 01: The Fireline) — https://github.com/harithaagovind05-collab/ignisight-fireline
+
+---
 
 **OOTY HACKS 2026 | The Summit Expedition | Mission 01**
-
-An offline, software-only decision-support platform that predicts wildfire risk, simulates fire propagation on a 64 x 64 terrain grid, coordinates a limited fleet of firefighting units, and measures how much better an optimised strategy performs than a baseline under identical conditions.
 
 > **Status note:** Parts marked *(done)* exist in this repository. Parts marked *(in progress)* or *(planned)* are being built during the event. All ML numbers produced so far come from **synthetic placeholder data** and are not findings. They will be regenerated on the provided core datasets.
 
@@ -66,8 +70,8 @@ This writes the four base layers (`elevation.npy`, `slope.npy`, `vegetation.npy`
 ## 3. Quick start (Windows, PowerShell)
 
 ```powershell
-git clone <repository-url>
-cd summit-expedition
+git clone https://github.com/harithaagovind05-collab/ignisight-fireline
+cd ignisight-fireline
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -116,7 +120,7 @@ The pipeline runs on synthetic placeholder data by default (`data.source: "synth
 ## 4. Repository layout
 
 ```
-summit-expedition/
+ignisight-fireline/
 |-- config.yaml            all tunable values and the random seed
 |-- requirements.txt
 |-- verify_setup.py
