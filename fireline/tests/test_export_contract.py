@@ -57,6 +57,13 @@ def _cfg(steps=20, units=None, ignition=None):
     cfg = copy.deepcopy(cfg)
     cfg["max_steps"] = int(steps)
     cfg["repo_data"]["enabled"] = False  # synthetic, fast, no repo files
+    cfg["spread"]["model"] = "legacy"  # legacy formula is the regression target
+    cfg["units"] = [  # old 4-unit baseline for the history hash regression
+        {"id": "u1", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [0, 0]},
+        {"id": "u2", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [0, 63]},
+        {"id": "u3", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [63, 0]},
+        {"id": "u4", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [63, 63]},
+    ]
     cfg["weather"]["wind_speed_base"] = 0.0
     cfg["weather"]["wind_dir_base_deg"] = 90.0
     cfg["weather"]["wind_shifts"] = []

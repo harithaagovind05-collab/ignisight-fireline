@@ -52,6 +52,14 @@ def weather_at(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
     if snap is not None and not cfg.get("_wind_override", False):
         unchanged = all(w.get(k) == v for k, v in snap.items())
         if unchanged:
+            rd = cfg.get("repo_data") or {}
+            source = str(rd.get("source", "core")).strip().lower()
+            if (rd.get("enabled", False) and source == "core"
+                    and str(w.get("source", "weather_10min")) == "weather_10min"):
+                from .realdata import core_weather_at
+
+                ws, wd = core_weather_at(t, cfg)
+                return float(ws), float(wd), 1.0
             from .realdata import series_weather_at, weather_series_path
 
             series = weather_series_path(cfg)

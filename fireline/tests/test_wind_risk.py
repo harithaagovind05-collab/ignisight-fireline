@@ -26,6 +26,9 @@ def base_cfg():
 
 def _windy_cfg(base_cfg):
     cfg = apply_scenario(base_cfg, "windy_shift")
+    # This test pins the legacy public-window wind and legacy spread formula.
+    cfg["repo_data"]["source"] = "legacy_public"
+    cfg["spread"]["model"] = "legacy"
     return cfg
 
 

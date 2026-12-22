@@ -20,7 +20,12 @@ ignition:
 #   weather:      use the real 10-minute weather time series
 repo_data:
   enabled: true
+  source: "core"                 # core (default) | legacy_public (explicit fallback)
   root: ".."
+  # CORE data (default): same files the dashboard reads
+  core_layers_dir: "data/processed/core"
+  core_weather_file: "data/processed/core/wind_hourly.npz"
+  # Legacy public supplemental data (fallback only; set source: legacy_public)
   layers_dir: "data/processed/public"
   models_dir: "models"
   weather: true
@@ -58,9 +63,9 @@ fuel_table:
 #       * (1 - moisture_weight * moisture_effective) * (1 + risk_alpha * risk_map)
 #       * (1 + prior_beta * spread_prior)
 spread:
-  # Spread backend: "legacy" (formula below) or "fitted" (core logistic model,
-  # coefficients under spread.fitted). The old formula stays selectable.
-  model: "legacy"
+  # Spread backend: "fitted" (default; core logistic model from calibration)
+  # or "legacy" (formula below, kept selectable for tests/fallback).
+  model: "fitted"
   base_prob: 0.054            # base ignition probability per neighbour per step
   wind_strength: 0.35         # strength of wind effect (used by wind_factor)
   slope_strength: 0.5         # strength of slope effect (used by slope_factor)
@@ -122,7 +127,7 @@ spread:
 # engine orientation (row 0 = north) because the CORE start cells use row 0 =
 # south. The loader normalises cfg["units"] to a list in both cases.
 units:
-  source: "list"
+  source: "resources_csv"
   resources_file: "../data/core/core_reference/resources.csv"
   items:
     - {id: u1, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 0]}
@@ -194,8 +199,8 @@ scenarios:
     num_units: 2
   windy_shift:
     weather_window: windy
-    ignition: [[32, 32]]
-    num_units: 2
+    ignition: [[8, 54]]      # platform dashboard wind_shift scenario (mock.ignition)
+    num_units: 6             # official 6 units from core_reference/resources.csv
   dry_multi_ignition:
     weather_window: dry
     ignition: [[28, 28], [36, 34], [44, 30]]

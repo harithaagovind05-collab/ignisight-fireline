@@ -162,16 +162,42 @@ series wraps. Supports `wind_shifts`
 (driest in the afternoon ~15:00, `moisture_daily_amplitude`), and optional
 seeded gusts (`weather.gust_std`, default 0).
 
+## Data sources
+
+CORE data is mandatory for all demo and scoring runs. With the default
+`repo_data.source: "core"` the engine reads the same CORE files as the
+dashboard:
+
+- layers: `data/processed/core/{elevation,slope,fuel_density,fuel_moisture,burnable,land_cover_code}.npy`
+  (flipped with `np.flipud` from dataset row 0 = south to engine/dashboard
+  row 0 = north; `fuel_density` is the dashboard's vegetation layer and
+  `fuel_moisture` is its moisture layer);
+- wind: `data/processed/core/wind_hourly.npz` (hourly `wind_u`/`wind_v` in m/s,
+  converted to domain-mean u/v, interpolated to 10-minute steps with the last
+  value held when the series ends, and returned as m/s + meteorological FROM
+  direction, 0 = N, 90 = E);
+- units: `data/core/core_reference/resources.csv` (6 official units; speed
+  m/min -> cells per 10-minute step at 100 m cells, cooldown minutes -> steps
+  rounded up, `start_cell` -> engine row/col).
+
+`spread.model` defaults to `fitted` for CORE runs. `repo_data.source:
+"legacy_public"` keeps the old `data/processed/public/` layers and
+`weather_10min.npz` wind path as an explicit fallback only; it is not for
+demo or scoring runs. Each run prints a short data-source report with the
+layer, wind and unit files it uses.
+
 ## Config keys
 
 - Grid/time: `grid_size`, `cell_size_m`, `time_step_minutes`, `max_steps`,
   `ignition`, `rng_default_seed`, `layers`, `moisture_base` (0..1, used by
   `make_state` when no moisture layer is loaded).
-- `spread`: `base_prob`, `wind_strength`, `slope_strength`, `moisture_weight`,
-  `risk_alpha`, `prior_beta`, `wind_speed_ref`, `min_slope_factor`,
-  `max_slope_factor`.
-- `units`: list of `{id, speed_cells_per_step, capacity_cells,
-  cooldown_steps, start: [r, c]}`.
+- `spread`: `model` (`fitted` default, or `legacy`), `base_prob`,
+  `wind_strength`, `slope_strength`, `moisture_weight`, `risk_alpha`,
+  `prior_beta`, `wind_speed_ref`, `min_slope_factor`, `max_slope_factor`,
+  plus `fitted` coefficients.
+- `units`: mapping with `source` (`resources_csv` default, or `list`),
+  `resources_file`, `items`, or a plain list of
+  `{id, speed_cells_per_step, capacity_cells, cooldown_steps, start: [r, c]}`.
 - `actions`: `suppress_radius`, `firebreak_length`,
   `firebreak_cooldown_extra`.
 - `layers_refresh`: `enabled`, `moisture_change_threshold`,
@@ -183,10 +209,12 @@ seeded gusts (`weather.gust_std`, default 0).
   `moisture_daily_amplitude`, `gust_std`. The default shift at step 20
   rotates the wind by 90 degrees.
 - `fuel_table`: per class `{name, spread_factor, burn_steps}`.
-- `repo_data`: `enabled`, `root` (repo root, relative to config file),
-  `layers_dir`, `models_dir`, `weather` (use the real time series),
-  `weather_file`. When a scenario overrides wind or moisture, the config
-  overrides apply instead of the repo weather/moisture.
+- `repo_data`: `enabled`, `source` (`core` default, or `legacy_public`),
+  `root` (repo root, relative to config file), `core_layers_dir`,
+  `core_weather_file`, `layers_dir`, `models_dir`, `weather` (use the real
+  time series), `weather_file`, `scenarios_dir`, `outputs_dir`. When a
+  scenario overrides wind or moisture, the config overrides apply instead of
+  the repo weather/moisture.
 - `scenarios`: name -> overrides for `weather_window`, `ignition`,
   `wind_dir_base_deg`, `wind_speed_base`, `wind_shifts`, `moisture`,
   `num_units`. Shipped scenarios: `calm`, `windy_shift`,

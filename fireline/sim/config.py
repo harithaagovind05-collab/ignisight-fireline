@@ -25,6 +25,15 @@ def load_config(path: str | Path = "config.yaml") -> dict:
     # Base directory for relative layer / repo_data paths.
     cfg["_config_dir"] = str(Path(path).resolve().parent)
     cfg.setdefault("repo_data", {"enabled": False})
+    if isinstance(cfg["repo_data"], dict):
+        cfg["repo_data"].setdefault("source", "core")
+        source = str(cfg["repo_data"].get("source", "core")).strip().lower()
+        if source not in ("core", "legacy_public"):
+            raise ValueError(
+                f"repo_data.source={cfg['repo_data'].get('source')!r} "
+                "must be 'core' or 'legacy_public'"
+            )
+        cfg["repo_data"]["source"] = source
     cfg.setdefault("grid_size", 64)
     cfg.setdefault("cell_size_m", 100)
     cfg.setdefault("time_step_minutes", 10)
@@ -49,14 +58,14 @@ def load_config(path: str | Path = "config.yaml") -> dict:
     spread.setdefault("risk_alpha", 0.0)
     spread.setdefault("risk_weight_alpha", spread["risk_alpha"])
     spread.setdefault("prior_beta", 0.0)
-    spread.setdefault("model", "legacy")
+    spread.setdefault("model", "fitted")
     spread.setdefault("fitted", {})
 
     # Units: either a plain list or a mapping with source/resources_file/items.
     raw_units = cfg.get("units")
     cfg["units_options"] = {"source": "list"}
     if isinstance(raw_units, dict):
-        source = str(raw_units.get("source", "list")).strip().lower()
+        source = str(raw_units.get("source", "resources_csv")).strip().lower()
         cfg["units_options"] = {
             k: v for k, v in raw_units.items() if k != "items"
         }

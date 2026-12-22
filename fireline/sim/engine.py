@@ -18,6 +18,8 @@ from .state import (
 from .units import execute_units
 from .weather import weather_at
 
+_PRINTED_DATA_SOURCES: set[str] = set()
+
 
 def _fuel_value_lookup(cfg: dict, key: str) -> np.ndarray:
     """Return array indexed by fuel class -> value (e.g. burn_steps)."""
@@ -96,6 +98,14 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         runtime_seconds.
     """
     t_wall = time.perf_counter()
+    rd = cfg.get("repo_data") or {}
+    if rd.get("enabled", False):
+        from .realdata import data_source_report
+
+        report = data_source_report(cfg)
+        if report not in _PRINTED_DATA_SOURCES:
+            print(report)
+            _PRINTED_DATA_SOURCES.add(report)
     if seed is None:
         seed = int(cfg.get("rng_default_seed", 0))
     rng = np.random.default_rng(seed)

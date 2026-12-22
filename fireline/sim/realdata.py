@@ -9,7 +9,10 @@ format:
     weather_10min.npz               -> wind speed, wind FROM direction and
                                        moisture_scale per 10-minute step
 
-Set ``repo_data.enabled: true`` in config.yaml to use it.
+With ``repo_data.source: "core"`` (the default) the engine reads the same CORE
+files as the dashboard: ``data/processed/core/`` (flipped from dataset row 0 =
+south to engine row 0 = north) and ``wind_hourly.npz`` (hourly u/v interpolated
+to 10-minute steps). ``legacy_public`` keeps the old public path as a fallback.
 """
 
 from __future__ import annotations
@@ -38,7 +41,11 @@ def repo_root(cfg: dict) -> Path:
     if not root.is_absolute():
         root = config_root(cfg) / root
     root = root.resolve()
-    sub = rd.get("layers_dir", "data/processed/public")
+    source = str(rd.get("source", "core")).strip().lower()
+    if source == "core":
+        sub = rd.get("core_layers_dir", "data/processed/core")
+    else:
+        sub = rd.get("layers_dir", "data/processed/public")
     if not (root / sub).is_dir() and (root / "repo" / sub).is_dir():
         root = root / "repo"
     return root
@@ -161,45 +168,114 @@ def load_scenario_layers(cfg: dict) -> dict | None:
     return layers or None
 
 
+_CORE_LAND_COVER_FUEL = np.array([2, 1, 0, 4], dtype=np.int32)
+
+
+def _model_layers(models_dir: Path) -> dict:
+    risk = np.load(models_dir / "risk_map.npy").astype(np.float32)
+    vuln = np.load(models_dir / "vulnerability_map.npy").astype(np.float32)
+    prior = np.load(models_dir / "spread_prior.npy").astype(np.float32)
+    if prior.ndim == 3:
+        prior = prior.mean(axis=0)
+    return {
+        "risk_map": np.clip(risk, 0.0, 1.0).astype(np.float32),
+        "vulnerability_map": np.clip(vuln, 0.0, 1.0).astype(np.float32),
+        "spread_prior": np.clip(prior, 0.0, 1.0).astype(np.float32),
+    }
+
+
+def _aspect_from_elevation(elevation: np.ndarray) -> np.ndarray:
+    d_row, d_col = np.gradient(elevation.astype(np.float64))
+    return (np.degrees(np.arctan2(-d_col, -d_row)) % 360.0).astype(np.float32)
+
+
+def _load_core_repo_layers(cfg: dict, root: Path, rd: dict,
+                           models_dir: Path) -> dict:
+    core_dir = root / rd.get("core_layers_dir", "data/processed/core")
+
+    def _load(name: str) -> np.ndarray:
+        path = core_dir / f"{name}.npy"
+        if not path.exists():
+            raise FileNotFoundError(f"CORE layer missing: {path}")
+        return np.load(path, allow_pickle=False)
+
+    # CORE files use dataset orientation (row 0 = south). The engine and the
+    # dashboard use row 0 = north, so flip rows once.
+    elevation = np.flipud(_load("elevation")).astype(np.float32)
+    slope = np.flipud(_load("slope")).astype(np.float32)
+    fuel_density = np.clip(np.flipud(_load("fuel_density")).astype(np.float32), 0.0, 1.0)
+    moisture = np.clip(np.flipud(_load("fuel_moisture")).astype(np.float32), 0.0, 1.0)
+    burnable = np.flipud(_load("burnable")).astype(np.float32) > 0.5
+    land_cover_code = np.rint(
+        np.flipud(_load("land_cover_code")).astype(np.float32)
+    ).astype(np.int32)
+    code = np.clip(land_cover_code, 0, len(_CORE_LAND_COVER_FUEL) - 1)
+    vegetation = _CORE_LAND_COVER_FUEL[code].astype(np.int32)
+    vegetation[~burnable] = 0
+
+    layers = {
+        "elevation": elevation,
+        "slope": slope,
+        "aspect": _aspect_from_elevation(elevation),
+        "vegetation": vegetation,
+        "fuel_density": fuel_density,
+        "moisture": moisture,
+        "burnable": burnable,
+        "land_cover_code": land_cover_code,
+    }
+    layers.update(_model_layers(models_dir))
+    return layers
+
+
+def _load_legacy_public_repo_layers(rd: dict, root: Path,
+                                    models_dir: Path) -> dict:
+    layers_dir = root / rd.get("layers_dir", "data/processed/public")
+    elevation = np.load(layers_dir / "elevation.npy").astype(np.float32)
+    slope = np.load(layers_dir / "slope.npy").astype(np.float32)
+    density = np.clip(
+        np.load(layers_dir / "vegetation.npy").astype(np.float32), 0.0, 1.0
+    )
+    vegetation = _fuel_from_density(density)
+    moisture = np.clip(
+        np.load(layers_dir / "moisture.npy").astype(np.float32), 0.0, 1.0
+    )
+    layers = {
+        "elevation": elevation,
+        "slope": slope,
+        "aspect": _aspect_from_elevation(elevation),
+        "vegetation": vegetation,
+        "fuel_density": density,
+        "moisture": moisture,
+    }
+    layers.update(_model_layers(models_dir))
+    return layers
+
+
 def load_repo_layers(cfg: dict) -> dict | None:
     """Return layer dict from the repo, or None when repo_data is disabled."""
     rd = cfg.get("repo_data") or {}
     if not rd.get("enabled", False):
         return None
     root = repo_root(cfg)
-    layers_dir = root / rd.get("layers_dir", "data/processed/public")
+    source = str(rd.get("source", "core")).strip().lower()
+    if source not in ("core", "legacy_public"):
+        raise ValueError(
+            f"repo_data.source={source!r} must be 'core' or 'legacy_public'"
+        )
     models_dir = root / rd.get("models_dir", "models")
-
-    key = ("layers", str(layers_dir), str(models_dir))
+    if source == "core":
+        core_dir = root / rd.get("core_layers_dir", "data/processed/core")
+        key = ("layers_core", str(core_dir), str(models_dir))
+    else:
+        layers_dir = root / rd.get("layers_dir", "data/processed/public")
+        key = ("layers_legacy_public", str(layers_dir), str(models_dir))
     if key in _CACHE:
         return _CACHE[key]
 
-    elevation = np.load(layers_dir / "elevation.npy").astype(np.float32)
-    slope = np.load(layers_dir / "slope.npy").astype(np.float32)
-    vegetation = _fuel_from_density(np.load(layers_dir / "vegetation.npy"))
-    moisture = np.clip(
-        np.load(layers_dir / "moisture.npy").astype(np.float32), 0.0, 1.0
-    )
-
-    d_row, d_col = np.gradient(elevation.astype(np.float64))
-    aspect = (np.degrees(np.arctan2(-d_col, -d_row)) % 360.0).astype(np.float32)
-
-    risk = np.load(models_dir / "risk_map.npy").astype(np.float32)
-    vuln = np.load(models_dir / "vulnerability_map.npy").astype(np.float32)
-    prior = np.load(models_dir / "spread_prior.npy").astype(np.float32)
-    if prior.ndim == 3:
-        prior = prior.mean(axis=0)
-
-    layers = {
-        "elevation": elevation,
-        "slope": slope,
-        "aspect": aspect,
-        "vegetation": vegetation,
-        "moisture": moisture,
-        "risk_map": np.clip(risk, 0.0, 1.0).astype(np.float32),
-        "vulnerability_map": np.clip(vuln, 0.0, 1.0).astype(np.float32),
-        "spread_prior": np.clip(prior, 0.0, 1.0).astype(np.float32),
-    }
+    if source == "core":
+        layers = _load_core_repo_layers(cfg, root, rd, models_dir)
+    else:
+        layers = _load_legacy_public_repo_layers(rd, root, models_dir)
     _CACHE[key] = layers
     return layers
 
@@ -240,6 +316,143 @@ def weather_series_path(cfg: dict) -> str | None:
     if raw:
         return str(resolve_path(cfg, raw))
     return None
+
+
+def core_weather_path(cfg: dict) -> str | None:
+    """Path to CORE wind_hourly.npz when repo_data source is core."""
+    rd = cfg.get("repo_data") or {}
+    if not (rd.get("enabled", False) and rd.get("weather", True)):
+        return None
+    if str(rd.get("source", "core")).strip().lower() != "core":
+        return None
+    p = repo_root(cfg) / rd.get(
+        "core_weather_file", "data/processed/core/wind_hourly.npz"
+    )
+    return str(p) if p.exists() else None
+
+
+@lru_cache(maxsize=8)
+def _load_core_wind_hourly(path: str):
+    """Hourly CORE wind arrays, reduced to domain-mean u/v components."""
+    with np.load(path, allow_pickle=False) as z:
+        hours = z["hours"].astype(np.float64)
+        u = z["wind_u"].astype(np.float64)
+        v = z["wind_v"].astype(np.float64)
+    order = np.argsort(hours)
+    hours = hours[order]
+    u = u[order]
+    v = v[order]
+    axes = tuple(range(1, u.ndim))
+    u_mean = u.mean(axis=axes) if axes else u
+    v_mean = v.mean(axis=axes) if axes else v
+    return hours, u_mean, v_mean
+
+
+@lru_cache(maxsize=16)
+def _core_wind_series_cached(path: str, n_steps: int,
+                             step_minutes: float):
+    hours, u_h, v_h = _load_core_wind_hourly(path)
+    t_hours = np.arange(int(n_steps), dtype=np.float64) * (float(step_minutes) / 60.0)
+    # Interpolate u/v components, not the angle. Hold first/last value outside
+    # the hourly series (including when the series is shorter than the run).
+    u = np.interp(t_hours, hours, u_h, left=float(u_h[0]), right=float(u_h[-1]))
+    v = np.interp(t_hours, hours, v_h, left=float(v_h[0]), right=float(v_h[-1]))
+    speed = np.hypot(u, v)
+    # Meteorological FROM direction from the wind components (u east, v north):
+    # u = -speed*sin(dir), v = -speed*cos(dir).
+    direction = np.degrees(np.arctan2(-u, -v)) % 360.0
+    direction = np.where(speed > 1e-12, direction, 0.0)
+    return speed, direction, u, v
+
+
+def core_wind_series(cfg: dict) -> dict:
+    """Engine wind series from CORE wind_hourly.npz (m/s, FROM deg)."""
+    path = core_weather_path(cfg)
+    if path is None:
+        raise FileNotFoundError(
+            "CORE wind_hourly.npz not found (repo_data.core_weather_file)"
+        )
+    n_steps = int(cfg.get("max_steps", 144))
+    step_minutes = float(cfg.get("time_step_minutes", 10))
+    speed, direction, u, v = _core_wind_series_cached(
+        path, n_steps, step_minutes
+    )
+    hours, _u_h, _v_h = _load_core_wind_hourly(path)
+    return {
+        "path": path,
+        "hours": hours,
+        "speed": speed,
+        "direction_from_deg": direction,
+        "u": u,
+        "v": v,
+    }
+
+
+def core_weather_at(t: int, cfg: dict) -> tuple[float, float]:
+    """Wind at step t from CORE wind: (speed m/s, FROM deg)."""
+    series = core_wind_series(cfg)
+    speed = series["speed"]
+    idx = int(np.clip(int(t), 0, len(speed) - 1))
+    return float(speed[idx]), float(series["direction_from_deg"][idx])
+
+
+def data_source_report(cfg: dict) -> str:
+    """One-screen report of the layer, wind and unit files used by a run."""
+    rd = cfg.get("repo_data") or {}
+    if not rd.get("enabled", False):
+        return ("[FIRELINE] data source: synthetic (repo_data.enabled=false); "
+                f"units={cfg.get('units_options', {}).get('source', 'list')} "
+                f"({len(cfg.get('units', []) or [])} units)")
+    root = repo_root(cfg)
+    source = str(rd.get("source", "core")).strip().lower()
+    models_dir = root / rd.get("models_dir", "models")
+    model_files = ", ".join(
+        str(models_dir / name)
+        for name in ("risk_map.npy", "vulnerability_map.npy", "spread_prior.npy")
+    )
+    if source == "core":
+        core_dir = root / rd.get("core_layers_dir", "data/processed/core")
+        layer_files = ", ".join(
+            str(core_dir / f"{name}.npy")
+            for name in ("elevation", "slope", "fuel_density", "fuel_moisture",
+                         "burnable", "land_cover_code")
+        )
+        wind_path = core_weather_path(cfg) or (
+            root / rd.get("core_weather_file", "data/processed/core/wind_hourly.npz")
+        )
+        wind_line = (f"{wind_path} (hourly wind_u/wind_v -> 10-min steps; "
+                     "m/s, direction FROM, 0=N; spatial mean)")
+    else:
+        layers_dir = root / rd.get("layers_dir", "data/processed/public")
+        layer_files = ", ".join(
+            str(layers_dir / f"{name}.npy")
+            for name in ("elevation", "slope", "vegetation", "moisture")
+        )
+        weather_file = root / rd.get(
+            "weather_file", "data/processed/public/weather_10min.npz"
+        )
+        wind_line = f"{weather_file} (10-min public weather; m/s, direction FROM)"
+
+    opts = cfg.get("units_options") or {}
+    unit_source = str(opts.get("source", "list"))
+    if unit_source == "resources_csv":
+        rel = str(opts.get(
+            "resources_file", "../data/core/core_reference/resources.csv"
+        ))
+        upath = Path(rel)
+        if not upath.is_absolute():
+            upath = config_root(cfg) / upath
+        units_line = f"{upath.resolve()} ({len(cfg.get('units', []) or [])} units)"
+    else:
+        units_line = f"config units list ({len(cfg.get('units', []) or [])} units)"
+    return "\n".join([
+        f"[FIRELINE] data source: {source}",
+        f"  layers: {layer_files} (CORE flipud -> row 0=north; models: {model_files})"
+        if source == "core" else
+        f"  layers: {layer_files} (legacy public; models: {model_files})",
+        f"  wind:   {wind_line}",
+        f"  units:  {units_line}",
+    ])
 
 
 def find_weather_windows(path: str, length: int = 144) -> dict:
