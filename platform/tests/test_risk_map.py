@@ -63,6 +63,7 @@ def _assert_risk_map_properties(risk_map: np.ndarray, vegetation: np.ndarray,
     assert np.all(np.isfinite(risk_map)), label
     assert risk_map.min() >= 0.0, label
     assert risk_map.max() <= 1.0, label
+    assert float(risk_map.std()) > 0.05, label
 
     non_burnable = np.asarray(vegetation) == 0.0
     assert np.all(risk_map[non_burnable] == 0.0), label
@@ -96,3 +97,50 @@ def test_real_risk_map_properties():
     rm = np.load(proc / "risk_map.npy")
     vegetation = np.load(proc / "vegetation.npy")
     _assert_risk_map_properties(rm, vegetation, "real risk map")
+
+
+def _platform_risk_map_path() -> Path:
+    path = ROOT / "data" / "processed" / "risk_map.npy"
+    if not path.exists():
+        pytest.skip("platform risk_map.npy not built (run python -m src.core.build_risk_map)")
+    return path
+
+
+def test_platform_risk_map_horizon_properties():
+    rm = np.load(_platform_risk_map_path())
+    assert rm.shape == (64, 64)
+    assert rm.dtype == np.float32
+    assert np.all(np.isfinite(rm))
+    assert rm.min() >= 0.0
+    assert rm.max() <= 1.0
+    assert float(rm.std()) > 0.05
+
+    burnable_path = ROOT.parent / "data" / "processed" / "core" / "burnable.npy"
+    if burnable_path.exists():
+        rock = ~np.flipud(np.load(burnable_path)).astype(bool)
+        assert np.all(rm[rock] == 0.0)
+
+
+def test_c2015_outputs():
+    root = ROOT / "data" / "processed"
+    rm_path = root / "risk_map_c2015.npy"
+    arrival_path = root / "arrival_time_c2015.npy"
+    if not rm_path.exists() or not arrival_path.exists():
+        pytest.skip("C2015 risk/arrival maps not built (run python -m src.core.build_risk_map)")
+    rm = np.load(rm_path)
+    assert rm.shape == (64, 64)
+    assert rm.dtype == np.float32
+    assert np.all(np.isfinite(rm))
+    assert rm.min() >= 0.0
+    assert rm.max() <= 1.0
+
+    arrival = np.load(arrival_path)
+    assert arrival.shape == (64, 64)
+    assert np.all(np.isfinite(arrival))
+    assert float(arrival.min()) >= 0.0
+    assert float(arrival.max()) <= 144.0
+
+    burnable_path = ROOT.parent / "data" / "processed" / "core" / "burnable.npy"
+    if burnable_path.exists():
+        rock = ~np.flipud(np.load(burnable_path)).astype(bool)
+        assert np.all(rm[rock] == 0.0)
