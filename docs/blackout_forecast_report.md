@@ -56,30 +56,40 @@ Burning uses readings with age `<= 3` steps only. Affected keeps the all-history
 | 18 | new_30 | sim_only_baseline | 0.147 | 0.020 | 124.385 | 73 | 0.019 | 7.858 |
 | 18 | new_60 | adjacent_baseline | 0.175 | 0.046 | 446.947 | 172 | 0.044 | 3.961 |
 | 18 | new_60 | sim_only_baseline | 0.274 | 0.041 | 243.510 | 172 | 0.044 | 6.200 |
+| 18 | new_30 | sim_only_calibrated | 0.147 | 0.017 | 101.725 | 73 | 0.019 | 7.860 |
+| 18 | new_60 | sim_only_calibrated | 0.275 | 0.035 | 194.381 | 172 | 0.044 | 6.224 |
 | 30 | new_30 | fused_calibrated | 0.036 | 0.032 | 196.172 | 127 | 0.033 | 1.110 |
 | 30 | new_60 | fused_calibrated | 0.062 | 0.066 | 364.098 | 275 | 0.071 | 0.878 |
 | 30 | new_30 | adjacent_baseline | 0.052 | 0.123 | 1232.329 | 127 | 0.033 | 1.606 |
 | 30 | new_30 | sim_only_baseline | 0.160 | 0.040 | 248.945 | 127 | 0.033 | 4.888 |
 | 30 | new_60 | adjacent_baseline | 0.110 | 0.133 | 1232.329 | 275 | 0.071 | 1.551 |
 | 30 | new_60 | sim_only_baseline | 0.217 | 0.085 | 472.665 | 275 | 0.071 | 3.065 |
+| 30 | new_30 | sim_only_calibrated | 0.161 | 0.030 | 153.347 | 127 | 0.033 | 4.927 |
+| 30 | new_60 | sim_only_calibrated | 0.224 | 0.059 | 301.404 | 275 | 0.071 | 3.162 |
 | 42 | new_30 | fused_calibrated | 0.060 | 0.056 | 146.341 | 229 | 0.059 | 1.025 |
 | 42 | new_60 | fused_calibrated | 0.119 | 0.096 | 263.800 | 415 | 0.107 | 1.114 |
 | 42 | new_30 | adjacent_baseline | 0.062 | 0.114 | 868.012 | 229 | 0.059 | 1.060 |
 | 42 | new_30 | sim_only_baseline | 0.113 | 0.068 | 393.565 | 229 | 0.059 | 1.926 |
 | 42 | new_60 | adjacent_baseline | 0.115 | 0.138 | 868.012 | 415 | 0.107 | 1.079 |
 | 42 | new_60 | sim_only_baseline | 0.166 | 0.133 | 724.825 | 415 | 0.107 | 1.554 |
+| 42 | new_30 | sim_only_calibrated | 0.124 | 0.054 | 177.555 | 229 | 0.059 | 2.107 |
+| 42 | new_60 | sim_only_calibrated | 0.178 | 0.092 | 323.612 | 415 | 0.107 | 1.671 |
 | 54 | new_30 | fused_calibrated | 0.060 | 0.056 | 111.809 | 226 | 0.058 | 1.026 |
 | 54 | new_60 | fused_calibrated | 0.114 | 0.101 | 170.386 | 422 | 0.108 | 1.051 |
 | 54 | new_30 | adjacent_baseline | 0.058 | 0.090 | 429.075 | 226 | 0.058 | 1.006 |
 | 54 | new_30 | sim_only_baseline | 0.076 | 0.077 | 447.330 | 226 | 0.058 | 1.301 |
 | 54 | new_60 | adjacent_baseline | 0.111 | 0.130 | 429.075 | 422 | 0.108 | 1.026 |
 | 54 | new_60 | sim_only_baseline | 0.139 | 0.148 | 754.295 | 422 | 0.108 | 1.285 |
+| 54 | new_30 | sim_only_calibrated | 0.065 | 0.056 | 151.202 | 226 | 0.058 | 1.120 |
+| 54 | new_60 | sim_only_calibrated | 0.122 | 0.102 | 217.683 | 422 | 0.108 | 1.122 |
 | 66 | new_30 | fused_calibrated | 0.084 | 0.059 | 114.966 | 242 | 0.062 | 1.355 |
 | 66 | new_60 | fused_calibrated | 0.187 | 0.095 | 163.306 | 409 | 0.105 | 1.778 |
 | 66 | new_30 | adjacent_baseline | 0.107 | 0.076 | 343.710 | 242 | 0.062 | 1.721 |
 | 66 | new_30 | sim_only_baseline | 0.101 | 0.078 | 333.030 | 242 | 0.062 | 1.619 |
 | 66 | new_60 | adjacent_baseline | 0.188 | 0.106 | 343.710 | 409 | 0.105 | 1.791 |
 | 66 | new_60 | sim_only_baseline | 0.186 | 0.124 | 447.585 | 409 | 0.105 | 1.772 |
+| 66 | new_30 | sim_only_calibrated | 0.107 | 0.058 | 118.427 | 242 | 0.062 | 1.718 |
+| 66 | new_60 | sim_only_calibrated | 0.202 | 0.094 | 159.901 | 409 | 0.105 | 1.920 |
 
 
 Truth totals for new_affected_3: 73 / 127 / 229 / 226 / 242. Truth totals for new_affected_6: 172 / 275 / 415 / 422 / 409.
@@ -159,21 +169,31 @@ Per-cutoff values:
 
 ## 5. Blind predictions
 
+
+Method used per column (and why):
+- `p_burning_now`, `p_affected_now`: warm-started logistic sensor-fusion estimator (`run_warm_chain`; fresh thermal evidence with age `<= 3` steps for burning, all-history evidence for affected, fitted on `CAL01` open-loop frames). Kept unchanged because it incorporates live thermal observations.
+- `p_new_30`, `p_new_60`: **Platt-calibrated `sim_only`** (200-member Monte Carlo rollout from each scenario's open-loop `sim_prior`, using that scenario's own weather packets up to `available_step <= cutoff` including its own wind-direction change distribution, with ignition `C2015` verified in `data/raw/scenario_catalog.csv` for `CAL01`, `BLIND01`, and `BLIND02`). Platt calibration is fitted on `CAL01` out-of-fold raw `sim_only` forecasts only. Switched to `sim_only` because on `CAL01` LOCO evaluation it substantially outperforms `fused_calibrated` in PR-AUC (especially at cutoffs 18–54).
+
+All outputs keep the required 7-column CSV format and enforce `0 <= p <= 1`, `p_affected_now >= p_burning_now`, `p_new_30 <= p_new_60 <= 1 - p_affected_now`, and `0.0` on unburnable cells.
+
 | path | rows | mean_p_new_30 | mean_p_new_60 |
 |---|---|---|---|
-| outputs\blackout\BLIND01.csv | 20480 | 0.037 | 0.064 |
-| outputs\blackout\BLIND02.csv | 20480 | 0.037 | 0.065 |
+| outputs\blackout\BLIND01.csv | 20480 | 0.034 | 0.059 |
+| outputs\blackout\BLIND02.csv | 20480 | 0.036 | 0.061 |
 
 
-Blind leakage test: `max_diff = 0.000e+00`, `pass = True`.
+Blind leakage test (overall): `max_diff = 0.000e+00`, `pass = True`.
+- `BLIND01`: `max_diff = 0.000e+00`, `pass = True`
+- `BLIND02`: `max_diff = 0.000e+00`, `pass = True`
 
 
 ## 6. Caveats
 
 
 - CAL01 is a single labelled scenario. LOCO uses only five checkpoints.
-- Wind direction changes come from CAL01 weather packets; blind scenarios may have different wind shifts. The wind-stress table shows the sensitivity.
-- The open-loop simulator-only baseline uses the simulator state at cutoff c and the same perturbed-wind forecast ensemble, without sensor fusion.
+- Blind `p_new_30`/`p_new_60` wind-direction change distributions come from each scenario's own cleaned weather packets with `available_step <= cutoff`; early cutoffs have fewer observed wind-shift pairs.
+- Initial ignition cell `C2015` is confirmed for `CAL01`, `BLIND01`, and `BLIND02` in `data/raw/scenario_catalog.csv`.
+- The open-loop simulator-only forecast uses the simulator state at cutoff c and a perturbed-wind forecast ensemble, without sensor fusion.
 - Adjacent baseline uses fused affected probability > 0.5 as the current area.
 - Sampling uses 200 ensemble members; Monte Carlo noise remains.
-- Platt calibration is fitted on four checkpoints and applied to the fifth. Blind calibration uses all CAL01 out-of-fold raw forecasts.
+- Platt calibration is fitted on four `CAL01` checkpoints and applied to the fifth (LOCO). Blind `sim_only` calibration uses all `CAL01` out-of-fold raw `sim_only` forecasts.

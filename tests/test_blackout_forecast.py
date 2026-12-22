@@ -118,6 +118,11 @@ def test_blind_leakage_flag_passes():
     leak = payload["leakage_blind"]
     assert leak["pass"] is True
     assert leak["max_diff"] <= 1e-9
+    by_s = leak["by_scenario"]
+    assert set(by_s.keys()) == {"BLIND01", "BLIND02"}
+    for s in ("BLIND01", "BLIND02"):
+        assert by_s[s]["pass"] is True
+        assert by_s[s]["max_diff"] <= 1e-9
 
 
 def test_blind_mean_forecasts_reasonable():

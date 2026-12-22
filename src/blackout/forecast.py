@@ -415,7 +415,7 @@ def _forecast_inputs(
     n_runs: int = N_SAMPLES,
     seed: int = SEED,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    pool = _direction_change_distribution(weather_df, cutoff=cutoff, scenario="CAL01")
+    pool = _direction_change_distribution(weather_df, cutoff=cutoff, scenario=scenario)
     rng = np.random.default_rng(_stable_seed(seed, scenario, cutoff, "wind-ensemble"))
     deltas = rng.choice(pool, size=n_runs, replace=True)
     speed_factors = rng.uniform(0.8, 1.2, size=n_runs)
@@ -794,20 +794,29 @@ def evaluate_cal01(
             "last_dir": fused_fc["last_dir"],
         }
 
-    # Platt calibration, leave-one-checkpoint-out.
+    # Platt calibration, leave-one-checkpoint-out (fused and sim_only).
     platt: Dict[int, Dict[str, LogisticRegression]] = {}
+    platt_sim: Dict[int, Dict[str, LogisticRegression]] = {}
     for held in CUTOFFS:
         train_cutoffs = [c for c in CUTOFFS if c != held]
         platt[held] = {}
-        for tag, rawname in (("30", "fused_raw3"), ("60", "fused_raw6")):
+        platt_sim[held] = {}
+        for tag, rawname, sim_rawname in (
+            ("30", "fused_raw3", "sim_raw3"),
+            ("60", "fused_raw6", "sim_raw6"),
+        ):
             xs = []
+            xs_sim = []
             ys = []
             for c in train_cutoffs:
                 tr_c = _truth_arrays(truth_df, c)
                 mask = tr_c["burnable"]
                 xs.append(oof[c][rawname][mask])
+                xs_sim.append(oof[c][sim_rawname][mask])
                 ys.append((tr_c["new3"] if tag == "30" else tr_c["new6"])[mask])
-            platt[held][tag] = _platt_fit(np.concatenate(xs), np.concatenate(ys))
+            y_cat = np.concatenate(ys)
+            platt[held][tag] = _platt_fit(np.concatenate(xs), y_cat)
+            platt_sim[held][tag] = _platt_fit(np.concatenate(xs_sim), y_cat)
 
     forecast_rows = []
     calibrated: Dict[int, Dict[str, np.ndarray]] = {}
@@ -854,6 +863,21 @@ def evaluate_cal01(
                 {
                     "cutoff": int(held),
                     "system": "sim_only_baseline",
+                    "target": tag,
+                    **{k: m[k] for k in ("pr_auc", "brier", "expected_total", "true_count", "chance_level", "pr_auc_over_chance")},
+                }
+            )
+        sim_cal3 = _platt_apply(platt_sim[held]["30"], oof[held]["sim_raw3"])
+        sim_cal6 = _platt_apply(platt_sim[held]["60"], oof[held]["sim_raw6"])
+        _, _, sc30, sc60 = enforce_forecast_constraints(
+            oof[held]["p_burn"], oof[held]["p_aff"], sim_cal3, sim_cal6, burnable
+        )
+        for tag, y, p in (("new_30", y3, sc30), ("new_60", y6, sc60)):
+            m = _metrics(y[bm_mask], p[bm_mask])
+            forecast_rows.append(
+                {
+                    "cutoff": int(held),
+                    "system": "sim_only_calibrated",
                     "target": tag,
                     **{k: m[k] for k in ("pr_auc", "brier", "expected_total", "true_count", "chance_level", "pr_auc_over_chance")},
                 }
@@ -926,6 +950,7 @@ def evaluate_cal01(
         "oof_raw": oof,
         "calibrated": calibrated,
         "platt": platt,
+        "platt_sim": platt_sim,
         "open_frames": open_frames,
     }
 
@@ -968,9 +993,12 @@ def _blind_chain(
         if c > max_cutoff:
             break
         w = chain[c]
+        prior_open = _open_prior(scenario, c, weather_df, layers, params, n_runs, seed)
         fc = _forecast_raw(
-            scenario, c, w["p_burning_now"], w["p_affected_now"],
-            weather_df, layers, params, n_runs, seed, state_seed_tag="blind-fused",
+            scenario, c,
+            _flat(prior_open["sim_p_burning"]),
+            _flat(prior_open["sim_p_affected"]),
+            weather_df, layers, params, n_runs, seed, state_seed_tag="blind-sim",
         )
         p30 = _platt_apply(platt_all["30"], fc["p_new_30"])
         p60 = _platt_apply(platt_all["60"], fc["p_new_60"])
@@ -1003,10 +1031,11 @@ def blind_predictions(
     mb, _ = fit_fusion_model(train_all, "burning", "logistic", BURN_FEATURES)
     ma, _ = fit_fusion_model(train_all, "affected", "logistic", AFF_FEATURES)
     oof = eval_result["oof_raw"]
-    platt_all: Dict[str, LogisticRegression] = {}
+    # Fit Platt calibration for sim_only on CAL01 out-of-fold raw forecasts only.
+    platt_sim_all: Dict[str, LogisticRegression] = {}
     for tag, rawname, truth_key in (
-        ("30", "fused_raw3", "new3"),
-        ("60", "fused_raw6", "new6"),
+        ("30", "sim_raw3", "new3"),
+        ("60", "sim_raw6", "new6"),
     ):
         xs = []
         ys = []
@@ -1015,7 +1044,7 @@ def blind_predictions(
             mask = tr["burnable"]
             xs.append(oof[c][rawname][mask])
             ys.append(tr[truth_key][mask])
-        platt_all[tag] = _platt_fit(np.concatenate(xs), np.concatenate(ys))
+        platt_sim_all[tag] = _platt_fit(np.concatenate(xs), np.concatenate(ys))
 
     out_dir = ROOT / "outputs" / "blackout"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1024,7 +1053,7 @@ def blind_predictions(
         _log(f"building blind predictions for {scenario}")
         res = _blind_chain(
             scenario, mb, ma, weather_df, thermal_df, layers, params, bm, am,
-            platt_all, max_cutoff=66, n_runs=n_runs, seed=seed,
+            platt_sim_all, max_cutoff=66, n_runs=n_runs, seed=seed,
         )
         frames = []
         for c in CUTOFFS:
@@ -1050,6 +1079,8 @@ def blind_predictions(
         for col in ("p_burning_now", "p_affected_now", "p_new_30", "p_new_60"):
             assert float(df[col].min()) >= 0.0 and float(df[col].max()) <= 1.0
         assert (df["p_affected_now"] >= df["p_burning_now"] - 1e-12).all()
+        assert (df["p_new_60"] >= df["p_new_30"] - 1e-12).all()
+        assert (df["p_new_60"] <= (1.0 - df["p_affected_now"]) + 1e-12).all()
         assert df["cell_id"].str.match(r"^C\d{4}$").all()
         summaries[scenario] = {
             "path": str(path.relative_to(ROOT)),
@@ -1057,7 +1088,7 @@ def blind_predictions(
             "mean_p_new_30": float(df["p_new_30"].mean()),
             "mean_p_new_60": float(df["p_new_60"].mean()),
         }
-    return {"models": (mb, ma), "platt_all": platt_all, "summaries": summaries}
+    return {"models": (mb, ma), "platt_all": platt_sim_all, "summaries": summaries}
 
 
 def leakage_test_blind(
@@ -1075,31 +1106,38 @@ def leakage_test_blind(
 ) -> Dict[str, Any]:
     """Add future packets (available_step > cutoff) and check no output changes."""
     cutoff = 30
-    scenario = "BLIND01"
-    base = _blind_chain(
-        scenario, model_burn, model_aff, weather_df, thermal_df, layers, params,
-        bm, am, platt_all, max_cutoff=cutoff, n_runs=n_runs, seed=seed,
-    )
-    extra_th = thermal_df.iloc[[0]].copy()
-    extra_th["scenario_id"] = scenario
-    extra_th["event_step"] = cutoff
-    extra_th["available_step"] = cutoff + 100
-    th_mod = pd.concat([thermal_df, extra_th], ignore_index=True)
-    extra_w = weather_df.iloc[[0]].copy()
-    extra_w["scenario_id"] = scenario
-    extra_w["event_step"] = cutoff
-    extra_w["available_step"] = cutoff + 100
-    w_mod = pd.concat([weather_df, extra_w], ignore_index=True)
-    mod = _blind_chain(
-        scenario, model_burn, model_aff, w_mod, th_mod, layers, params,
-        bm, am, platt_all, max_cutoff=cutoff, n_runs=n_runs, seed=seed,
-    )
-    max_diff = 0.0
-    for c in (18, 30):
-        for k in ("p_burning_now", "p_affected_now", "p_new_30", "p_new_60"):
-            diff = float(np.max(np.abs(base[c][k] - mod[c][k])))
-            max_diff = max(max_diff, diff)
-    return {"max_diff": max_diff, "pass": bool(max_diff <= 1e-9)}
+    by_scenario: Dict[str, Dict[str, Any]] = {}
+    overall_max = 0.0
+    overall_pass = True
+    for scenario in ("BLIND01", "BLIND02"):
+        base = _blind_chain(
+            scenario, model_burn, model_aff, weather_df, thermal_df, layers, params,
+            bm, am, platt_all, max_cutoff=cutoff, n_runs=n_runs, seed=seed,
+        )
+        extra_th = thermal_df.iloc[[0]].copy()
+        extra_th["scenario_id"] = scenario
+        extra_th["event_step"] = cutoff
+        extra_th["available_step"] = cutoff + 100
+        th_mod = pd.concat([thermal_df, extra_th], ignore_index=True)
+        extra_w = weather_df.iloc[[0]].copy()
+        extra_w["scenario_id"] = scenario
+        extra_w["event_step"] = cutoff
+        extra_w["available_step"] = cutoff + 100
+        w_mod = pd.concat([weather_df, extra_w], ignore_index=True)
+        mod = _blind_chain(
+            scenario, model_burn, model_aff, w_mod, th_mod, layers, params,
+            bm, am, platt_all, max_cutoff=cutoff, n_runs=n_runs, seed=seed,
+        )
+        max_diff = 0.0
+        for c in (18, 30):
+            for k in ("p_burning_now", "p_affected_now", "p_new_30", "p_new_60"):
+                diff = float(np.max(np.abs(base[c][k] - mod[c][k])))
+                max_diff = max(max_diff, diff)
+        passed = bool(max_diff <= 1e-9)
+        by_scenario[scenario] = {"max_diff": max_diff, "pass": passed}
+        overall_max = max(overall_max, max_diff)
+        overall_pass = overall_pass and passed
+    return {"max_diff": overall_max, "pass": bool(overall_pass), "by_scenario": by_scenario}
 
 
 def _mean_by(rows: List[Dict[str, Any]], key_fields: Sequence[str], value_field: str) -> List[Dict[str, Any]]:
@@ -1250,22 +1288,47 @@ def main(argv=None) -> None:
     doc.append("\nPer-cutoff values:\n")
     doc.append(md_table(eval_result["wind_rows"], wind_cut_cols))
     doc.append("\n## 5. Blind predictions\n")
-    doc.append(md_table(list(blind_result["summaries"].values())))
     doc.append(
-        f"\nBlind leakage test: `max_diff = {leak['max_diff']:.3e}`, "
-        f"`pass = {leak['pass']}`.\n"
+        "\nMethod used per column (and why):\n"
+        "- `p_burning_now`, `p_affected_now`: warm-started logistic sensor-fusion estimator "
+        "(`run_warm_chain`; fresh thermal evidence with age `<= 3` steps for burning, all-history "
+        "evidence for affected, fitted on `CAL01` open-loop frames). Kept unchanged because it "
+        "incorporates live thermal observations.\n"
+        "- `p_new_30`, `p_new_60`: **Platt-calibrated `sim_only`** (200-member Monte Carlo rollout "
+        "from each scenario's open-loop `sim_prior`, using that scenario's own weather packets up "
+        "to `available_step <= cutoff` including its own wind-direction change distribution, with "
+        "ignition `C2015` verified in `data/raw/scenario_catalog.csv` for `CAL01`, `BLIND01`, and "
+        "`BLIND02`). Platt calibration is fitted on `CAL01` out-of-fold raw `sim_only` forecasts "
+        "only. Switched to `sim_only` because on `CAL01` LOCO evaluation it substantially "
+        "outperforms `fused_calibrated` in PR-AUC (especially at cutoffs 18–54).\n"
+        "\nAll outputs keep the required 7-column CSV format and enforce `0 <= p <= 1`, "
+        "`p_affected_now >= p_burning_now`, `p_new_30 <= p_new_60 <= 1 - p_affected_now`, "
+        "and `0.0` on unburnable cells.\n"
     )
+    doc.append(md_table(list(blind_result["summaries"].values())))
+    leak_lines = [
+        f"\nBlind leakage test (overall): `max_diff = {leak['max_diff']:.3e}`, "
+        f"`pass = {leak['pass']}`.\n"
+    ]
+    for s, info in leak["by_scenario"].items():
+        leak_lines.append(
+            f"- `{s}`: `max_diff = {info['max_diff']:.3e}`, `pass = {info['pass']}`\n"
+        )
+    doc.append("".join(leak_lines))
     doc.append("\n## 6. Caveats\n")
     doc.append(
         "\n- CAL01 is a single labelled scenario. LOCO uses only five checkpoints.\n"
-        "- Wind direction changes come from CAL01 weather packets; blind scenarios "
-        "may have different wind shifts. The wind-stress table shows the sensitivity.\n"
-        "- The open-loop simulator-only baseline uses the simulator state at cutoff c "
-        "and the same perturbed-wind forecast ensemble, without sensor fusion.\n"
+        "- Blind `p_new_30`/`p_new_60` wind-direction change distributions come from each "
+        "scenario's own cleaned weather packets with `available_step <= cutoff`; early cutoffs "
+        "have fewer observed wind-shift pairs.\n"
+        "- Initial ignition cell `C2015` is confirmed for `CAL01`, `BLIND01`, and `BLIND02` "
+        "in `data/raw/scenario_catalog.csv`.\n"
+        "- The open-loop simulator-only forecast uses the simulator state at cutoff c "
+        "and a perturbed-wind forecast ensemble, without sensor fusion.\n"
         "- Adjacent baseline uses fused affected probability > 0.5 as the current area.\n"
         "- Sampling uses 200 ensemble members; Monte Carlo noise remains.\n"
-        "- Platt calibration is fitted on four checkpoints and applied to the fifth. "
-        "Blind calibration uses all CAL01 out-of-fold raw forecasts.\n"
+        "- Platt calibration is fitted on four `CAL01` checkpoints and applied to the fifth "
+        "(LOCO). Blind `sim_only` calibration uses all `CAL01` out-of-fold raw `sim_only` forecasts.\n"
     )
     out_md = ROOT / "docs" / "blackout_forecast_report.md"
     out_md.write_text("\n".join(doc), encoding="utf-8")
