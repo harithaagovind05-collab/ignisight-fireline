@@ -336,13 +336,16 @@ def _median_series(packets: list[dict], n_steps: int, wrap_invalid: bool,
 
 
 def load_weather_packets(core_dir: str | Path | None = None, scenario: str = "CAL01",
-                         n_steps: int = 73, wrap_invalid: bool = False) -> tuple[np.ndarray, np.ndarray, dict]:
+                         n_steps: int = 73, wrap_invalid: bool = False,
+                         max_available_step: int | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
     """Build the per-step wind series (m/s speed, FROM degrees) for a scenario.
 
     Rules: keep rows for the scenario, drop duplicate packet_ids, convert
     km/h -> m/s, mark direction outside 0..360 as invalid, take the median
     across stations per step, forward-fill gaps, and use only packets with
-    ``available_step <= current step``.
+    ``available_step <= current step``. If ``max_available_step`` is given,
+    packets with ``available_step > max_available_step`` are also dropped
+    (used by checkpoint forecasts, where no future packet is visible).
     """
     root = resolve_core_dir(core_dir)
     rows = _read_csv(root / "weather_packets.csv")
@@ -360,6 +363,13 @@ def load_weather_packets(core_dir: str | Path | None = None, scenario: str = "CA
         unique.append(row)
     report["duplicate_packet_ids_dropped"] = len(rows) - len(unique)
     report["packets_after_dedup"] = len(unique)
+    if max_available_step is not None:
+        cutoff = int(max_available_step)
+        before = len(unique)
+        unique = [r for r in unique if int(r["available_step"]) <= cutoff]
+        report["max_available_step"] = cutoff
+        report["packets_after_availability_filter"] = len(unique)
+        report["packets_dropped_by_availability"] = before - len(unique)
 
     # Speed conversion and parsing. Negative and > 30 m/s values are sensor
     # errors (the existing fire_sim cleaner also rejects > 30 m/s).
@@ -474,12 +484,16 @@ def weather_for_config(cfg: dict, t: int) -> tuple[float, float]:
         core_dir = path if path.is_absolute() else (base / path)
     scenario = str(w.get("scenario_id", "CAL01"))
     t = int(t)
+    available_cutoff = w.get("available_step_cutoff")
+    if available_cutoff is not None:
+        available_cutoff = int(available_cutoff)
     n_steps = max(int(w.get("n_steps", 73)), t + 1, int(cfg.get("max_steps", 144)) + 1)
     # Keep a stable cache size: build 144 steps once for normal runs.
-    key = (str(resolve_core_dir(core_dir)), scenario, n_steps)
+    key = (str(resolve_core_dir(core_dir)), scenario, n_steps, available_cutoff)
     if key not in _WEATHER_CACHE:
         speed, direction, _report = load_weather_packets(
-            core_dir=core_dir, scenario=scenario, n_steps=n_steps
+            core_dir=core_dir, scenario=scenario, n_steps=n_steps,
+            max_available_step=available_cutoff,
         )
         _WEATHER_CACHE[key] = (speed, direction, _report)
     speed, direction, _report = _WEATHER_CACHE[key]

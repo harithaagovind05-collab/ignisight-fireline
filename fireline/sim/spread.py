@@ -187,6 +187,7 @@ def step_fire_fitted(state: dict, cfg: dict, rng: np.random.Generator, t: int) -
     fitted = (cfg.get("spread") or {}).get("fitted") or {}
     intercept = float(fitted.get("intercept", 0.0))
     offset = float(fitted.get("logit_offset", 0.0))
+    wind_scale = float(fitted.get("wind_speed_scale", 1.0))
     c_fuel = float(fitted.get("fuel_density", 0.0))
     c_moist = float(fitted.get("moisture", 0.0))
     c_slope = float(fitted.get("slope_deg", 0.0))
@@ -194,6 +195,7 @@ def step_fire_fitted(state: dict, cfg: dict, rng: np.random.Generator, t: int) -
     c_dist = float(fitted.get("distance_m", 0.0))
 
     wind_speed, wind_dir_from = _wind_at_state(state, cfg, t)
+    wind_speed = wind_speed * wind_scale
     toward_rad = math.radians((wind_dir_from + 180.0) % 360.0)
     w_row = -math.cos(toward_rad)
     w_col = math.sin(toward_rad)

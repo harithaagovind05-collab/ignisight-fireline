@@ -29,6 +29,23 @@ def _fuel_value_lookup(cfg: dict, key: str) -> np.ndarray:
     return lookup
 
 
+def fitted_burn_steps_at(cfg: dict, t: int) -> int | None:
+    """Burn duration for the fitted model at step ``t``.
+
+    Returns ``burn_steps + burn_steps_slope * t`` rounded, at least 1, or
+    ``None`` when the fitted model / burn_steps is not configured.
+    """
+    spread_cfg = cfg.get("spread", {}) or {}
+    if str(spread_cfg.get("model", "legacy")).strip().lower() != "fitted":
+        return None
+    fitted_cfg = spread_cfg.get("fitted") or {}
+    base = fitted_cfg.get("burn_steps")
+    if base is None:
+        return None
+    slope = float(fitted_cfg.get("burn_steps_slope", 0.0))
+    return max(1, int(round(float(base) + slope * float(t))))
+
+
 def _weather_changed(last: dict | None, cur: dict, rcfg: dict) -> bool:
     """True if current weather moved beyond refresh thresholds since last."""
     if last is None:
@@ -101,9 +118,13 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
 
     burn_steps_lookup = _fuel_value_lookup(cfg, "burn_steps")
     # The fitted core model uses one global burn duration when configured.
+    # Optional time-varying duration: K(t) = burn_steps + burn_steps_slope * t.
     spread_cfg = cfg.get("spread", {}) or {}
+    fitted_cfg = spread_cfg.get("fitted") or {}
+    fitted_burn_slope = 0.0
     if str(spread_cfg.get("model", "legacy")).strip().lower() == "fitted":
-        fitted_burn = (spread_cfg.get("fitted") or {}).get("burn_steps")
+        fitted_burn = fitted_cfg.get("burn_steps")
+        fitted_burn_slope = float(fitted_cfg.get("burn_steps_slope", 0.0))
         if fitted_burn is not None:
             burn_steps_lookup = np.full_like(
                 burn_steps_lookup, max(1, int(fitted_burn))
@@ -213,7 +234,10 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         newly_burning = (new_fire == BURNING) & (old_fire == UNBURNT)
         if newly_burning.any():
             fuel = np.clip(st["vegetation"], 0, len(burn_steps_lookup) - 1)
-            st["burn_timer"][newly_burning] = burn_steps_lookup[fuel][newly_burning]
+            if fitted_burn_slope != 0.0:
+                st["burn_timer"][newly_burning] = fitted_burn_steps_at(cfg, t)
+            else:
+                st["burn_timer"][newly_burning] = burn_steps_lookup[fuel][newly_burning]
         st["fire_state"] = new_fire
 
         # 6. Age burning cells

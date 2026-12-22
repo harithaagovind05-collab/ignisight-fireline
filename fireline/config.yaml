@@ -82,7 +82,12 @@ spread:
   # + (wind toward the target raises ignition), moisture - (lowers ignition).
   # logit = intercept + sum(coef * feature) + logit_offset
   # Neighbour offsets use distance 100 m (orthogonal) or 141.42 m (diagonal).
-  # burn_steps and logit_offset are tuned on CAL01 (30 seeds, 72 steps).
+  # burn_steps=4 and logit_offset=0.0 were tuned on CAL01 cutoffs 18/30/42.
+  # Two extra parameters fix the late undershoot (CAL01, 12 seeds):
+  #   wind_speed_scale: 0.9       multiplier on wind speed
+  #   burn_steps_slope: 0.015     K(t) = round(burn_steps + burn_steps_slope * t)
+  # They were first fit on cutoffs 18/30/42, checked on held-out 54/66, then
+  # refit on all cutoffs (same values selected: 0.9 and 0.015).
   fitted:
     intercept: -1.128282
     fuel_density: 3.168858          # fuel_density (0..1), positive
@@ -91,8 +96,10 @@ spread:
     wind_toward_target_ms: 0.122893 # wind projected on target direction, m/s
     distance_m: -0.008826           # 100 or 141.42 m, negative
     moisture_fill: 0.277            # training median used for missing moisture
-    burn_steps: 4                   # global burn duration (steps), tuned on CAL01
-    logit_offset: 0.0               # global offset, tuned on CAL01
+    burn_steps: 4                   # base burn duration (steps) at t=0
+    logit_offset: 0.0               # global offset
+    wind_speed_scale: 0.9           # extra parameter 1: wind speed multiplier
+    burn_steps_slope: 0.015         # extra parameter 2: burn duration grows with t
 
 # Firefighting units. The strategy only decides orders; the engine executes.
 #   speed_cells_per_step: max path cells moved per step (3 cells = 300 m per 10 min)

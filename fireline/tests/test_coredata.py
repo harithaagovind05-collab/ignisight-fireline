@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
 from calibrate_core import fit_on_transitions  # noqa: E402
 from sim import coredata  # noqa: E402
 from sim.config import load_config  # noqa: E402
-from sim.engine import simulate  # noqa: E402
+from sim.engine import fitted_burn_steps_at, simulate  # noqa: E402
 from sim.montecarlo import burn_probability  # noqa: E402
 from sim.spread import step_fire  # noqa: E402
 from sim.state import BURNING, BURNT, make_controlled_state  # noqa: E402
@@ -118,6 +118,26 @@ def test_weather_packets_mixed_units_invalid_directions_and_availability(tmp_pat
     # dropped), so the circular median is 150. P5/P6 speeds are dropped (>30).
     assert np.allclose(speed[5:], 11.0)
     assert np.allclose(direction[5:], 150.0)
+
+
+def test_weather_max_available_step_excludes_late_packets(tmp_path):
+    p = tmp_path / "weather_packets.csv"
+    p.write_text(
+        "scenario_id,packet_id,station_id,event_step,available_step,x_m,y_m,"
+        "wind_speed,speed_unit,wind_from_deg,temp_c,humidity_pct\n"
+        "CAL01,P1,S1,0,0,0,0,10,m/s,90,20,50\n"
+        "CAL01,P2,S1,0,0,0,0,10,m/s,90,20,50\n"
+        "CAL01,P3,S2,3,5,0,0,20,m/s,200,20,50\n"
+        "CAL01,P4,S2,3,5,0,0,20,m/s,200,20,50\n",
+        encoding="utf-8",
+    )
+    speed, direction, rep = coredata.load_weather_packets(
+        core_dir=tmp_path, n_steps=8, max_available_step=4
+    )
+    assert rep["packets_dropped_by_availability"] == 2
+    # The event-3 packets arrive at step 5, so they are invisible at cutoff 4.
+    assert np.allclose(speed, 10.0)
+    assert np.allclose(direction, 90.0)
 
 
 def test_wrap_invalid_direction_behaviour_synthetic(tmp_path):
@@ -232,6 +252,49 @@ def test_fitted_backend_deterministic_for_fixed_seed():
     r1 = simulate(state, NoOpStrategy(), seed=7, cfg=cfg)
     r2 = simulate(state, NoOpStrategy(), seed=7, cfg=cfg)
     assert np.array_equal(r1["fire_history"], r2["fire_history"])
+
+
+def test_fitted_time_varying_burn_duration_and_wind_scale():
+    cfg = _fitted_cfg()
+    cfg["spread"]["fitted"]["burn_steps"] = 4
+    cfg["spread"]["fitted"]["burn_steps_slope"] = 0.015
+    cfg["spread"]["fitted"]["wind_speed_scale"] = 0.9
+    assert fitted_burn_steps_at(cfg, 0) == 4
+    assert fitted_burn_steps_at(cfg, 30) == 4
+    assert fitted_burn_steps_at(cfg, 40) == 5
+    assert fitted_burn_steps_at(cfg, 66) == 5
+    state = _fitted_state(cfg)
+    out1 = step_fire(state, cfg, np.random.default_rng(3), 40)
+    out2 = step_fire(state, cfg, np.random.default_rng(3), 40)
+    assert np.array_equal(out1, out2)
+
+
+@pytest.mark.skipif(not HAS_CORE, reason="core data not present at data/core")
+def test_forecast_checkpoint_arrays_csv_and_blind_guard(tmp_path):
+    from forecast_checkpoint import forecast  # noqa: E402
+
+    res = forecast("CAL01", 18, start_state=None, n_runs=2, seed=0, output_dir=tmp_path)
+    for key in ("p_burning_now", "p_affected_now", "p_new_3", "p_new_6"):
+        arr = res[key]
+        assert arr.shape == (64, 64)
+        assert float(arr.min()) >= 0.0 and float(arr.max()) <= 1.0
+    assert res["start_state_source"] == "CAL01 truth state"
+    # CAL01 truth at cutoff 18: burning 94, affected 170.
+    assert res["p_burning_now"].sum() == pytest.approx(94.0)
+    assert res["p_affected_now"].sum() == pytest.approx(170.0)
+    csv_path = Path(res["csv_path"])
+    assert csv_path.exists()
+    lines = csv_path.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "cell_id,p_burning_now,p_affected_now,p_new_3,p_new_6"
+    assert len(lines) == 4097
+    assert lines[1].startswith("C0000,")
+    res2 = forecast("CAL01", 18, start_state=None, n_runs=2, seed=0,
+                    output_dir=tmp_path)
+    assert np.array_equal(res["p_new_3"], res2["p_new_3"])
+    assert np.array_equal(res["p_new_6"], res2["p_new_6"])
+    # BLIND scenarios cannot load truth: the caller must provide the state.
+    with pytest.raises(ValueError):
+        forecast("BLIND01", 18, start_state=None, n_runs=1, output_dir=tmp_path)
 
 
 def test_midfire_burn_probability_is_seeded():

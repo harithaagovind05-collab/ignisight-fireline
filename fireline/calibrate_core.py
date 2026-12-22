@@ -31,7 +31,7 @@ if str(ROOT) not in sys.path:
 
 from sim import coredata  # noqa: E402
 from sim.config import load_config  # noqa: E402
-from sim.engine import simulate  # noqa: E402
+from sim.engine import fitted_burn_steps_at, simulate  # noqa: E402
 from sim.montecarlo import burn_probability  # noqa: E402
 from sim.state import BURNING, BURNT, copy_state, make_units  # noqa: E402
 from sim.strategy import NearestBurningStrategy, NoOpStrategy  # noqa: E402
@@ -250,6 +250,8 @@ def fit_on_transitions(core_dir=None, test_fraction: float = 0.2,
 # ---------------------------------------------------------------------------
 def build_cal01_cfg(base_cfg: dict, model: str = "fitted",
                     burn_steps: int | None = None, logit_offset: float | None = None,
+                    wind_speed_scale: float | None = None,
+                    burn_steps_slope: float | None = None,
                     units: list[dict] | None = None,
                     max_steps: int = 72) -> dict:
     cfg = copy.deepcopy(base_cfg)
@@ -271,6 +273,10 @@ def build_cal01_cfg(base_cfg: dict, model: str = "fitted",
             f["burn_steps"] = int(burn_steps)
         if logit_offset is not None:
             f["logit_offset"] = float(logit_offset)
+        if wind_speed_scale is not None:
+            f["wind_speed_scale"] = float(wind_speed_scale)
+        if burn_steps_slope is not None:
+            f["burn_steps_slope"] = float(burn_steps_slope)
     else:
         if burn_steps is not None:
             for row in cfg["fuel_table"].values():
@@ -441,6 +447,385 @@ def tune_burn_and_offset(base_cfg: dict, core_dir=None, n_seeds: int = 12) -> di
     return {"best": best, "n_train_seeds": n_seeds, "loss": "sum log-count-ratio^2 + sum Brier(affected)", "trials": trials}
 
 
+def tune_fitted_extra(base_cfg: dict, cutoffs, core_dir=None, n_seeds: int = 12,
+                      wind_scales=(0.85, 0.90, 0.95, 1.0),
+                      burn_slopes=(0.0, 0.01, 0.015, 0.02, 0.025, 0.03)) -> dict:
+    """Tune the two extra fitted parameters on the given CAL01 cutoffs.
+
+    burn_steps=4 and logit_offset=0.0 are kept from the earlier tuning.
+    The two extra parameters are wind_speed_scale (multiplier on wind speed)
+    and burn_steps_slope (K(t) = round(4 + slope * t)).
+    """
+    cutoffs = list(cutoffs)
+    burnable = burnable_engine(core_dir)
+    truth = {c: truth_engine(c, core_dir) for c in cutoffs}
+    seeds = list(range(n_seeds))
+    max_steps = max(cutoffs)
+
+    def loss_for(ws_scale: float, b_slope: float) -> float:
+        cfg = build_cal01_cfg(
+            base_cfg, model="fitted", burn_steps=4, logit_offset=0.0,
+            wind_speed_scale=float(ws_scale), burn_steps_slope=float(b_slope),
+            max_steps=max_steps,
+        )
+        frames, _ = ensemble_frames(cfg, NoOpStrategy, seeds, max_steps=max_steps,
+                                    core_dir=core_dir)
+        stats = ensemble_stats(frames, cutoffs=tuple(cutoffs))
+        loss = 0.0
+        for c in cutoffs:
+            s = stats[c]
+            tr = truth[c]
+            true_count = max(float(tr["affected_now"].sum()), 1.0)
+            sim_count = max(float(s["affected_count"]), 1e-6)
+            loss += float(np.log(sim_count / true_count) ** 2)
+            loss += float(np.mean(
+                (s["affected_prob"][burnable] - tr["affected_now"][burnable]) ** 2
+            ))
+        return loss
+
+    trials = []
+    best = None
+    for ws_scale in wind_scales:
+        for b_slope in burn_slopes:
+            loss = loss_for(ws_scale, b_slope)
+            trial = {
+                "burn_steps": 4,
+                "logit_offset": 0.0,
+                "wind_speed_scale": float(ws_scale),
+                "burn_steps_slope": float(b_slope),
+                "loss": float(loss),
+            }
+            trials.append(trial)
+            if best is None or loss < best["loss"]:
+                best = dict(trial)
+    return {
+        "best": best,
+        "cutoffs": cutoffs,
+        "n_train_seeds": n_seeds,
+        "loss": "sum log-count-ratio^2 + sum Brier(affected)",
+        "grid": {
+            "wind_speed_scale": [float(v) for v in wind_scales],
+            "burn_steps_slope": [float(v) for v in burn_slopes],
+        },
+        "trials": trials,
+    }
+
+
+def rescale_to_total(p: np.ndarray, target: float, mask: np.ndarray) -> np.ndarray:
+    """Rescale probabilities by one monotone factor so the total matches target.
+
+    Uses p_hybrid = min(1, s * p) and finds s by bisection. Outside ``mask``
+    the result is zero. Ranking is kept where probabilities are below 1.
+    """
+    p = np.asarray(p, dtype=float)
+    mask = np.asarray(mask, dtype=bool)
+    out = np.zeros_like(p)
+    vals = np.clip(p[mask], 0.0, 1.0)
+    target = float(max(0.0, target))
+    if vals.size == 0 or target <= 0.0:
+        return out
+    if vals.max() <= 0.0:
+        return out
+    if target >= vals.size:
+        out[mask] = 1.0
+        return out
+    lo, hi = 0.0, 1.0
+    while float(np.clip(hi * vals, 0.0, 1.0).sum()) < target and hi < 1e9:
+        hi *= 2.0
+    for _ in range(100):
+        mid = 0.5 * (lo + hi)
+        total = float(np.clip(mid * vals, 0.0, 1.0).sum())
+        if total < target:
+            lo = mid
+        else:
+            hi = mid
+    out[mask] = np.clip(0.5 * (lo + hi) * vals, 0.0, 1.0)
+    return out
+
+
+def hybrid_evaluation(tuned_stats: dict, rows_by_model: dict,
+                      truth: dict, burnable: np.ndarray,
+                      cutoffs=CUTOFFS) -> list[dict]:
+    """Tuned fitted ranking rescaled to fire_sim's expected count per target.
+
+    All probability maps and truth here are in the engine orientation. The
+    target total is fire_sim's stored expected count for the same cutoff and
+    target, so orientation does not affect the scalar target.
+    """
+    specs = (
+        ("affected_now", "affected_prob", "sim_affected_count", "auc_affected", "brier_affected"),
+        ("new_affected_3", "new3_prob", "sim_new3_count", "auc_new3", "brier_new3"),
+        ("new_affected_6", "new6_prob", "sim_new6_count", "auc_new6", "brier_new6"),
+    )
+    out = []
+    for c in cutoffs:
+        tr = truth[c]
+        for truth_key, prob_key, count_key, auc_key, brier_key in specs:
+            y = np.asarray(tr[truth_key]).astype(int)[burnable]
+            truth_count = float(y.sum())
+            fs_row = rows_by_model["fire_sim"][str(c)]
+            target = float(fs_row[count_key])
+            for model_name in ("fitted", "fire_sim", "tuned_fitted"):
+                rows = rows_by_model[model_name]
+                r = rows[str(c)] if str(c) in rows else rows[c]
+                pred_count = float(r[count_key])
+                out.append({
+                    "cutoff": c,
+                    "target": truth_key,
+                    "model": model_name,
+                    "truth_count": truth_count,
+                    "pred_count": pred_count,
+                    "count_error_pct": 100.0 * (pred_count - truth_count) / truth_count if truth_count else float("nan"),
+                    "auc": float(r.get(auc_key, float("nan"))),
+                    "brier": float(r.get(brier_key, float("nan"))),
+                })
+            tuned_prob = tuned_stats[c][prob_key]
+            if tuned_prob is None:
+                continue
+            p_hyb = rescale_to_total(np.asarray(tuned_prob), target, burnable)
+            pred_count = float(p_hyb[burnable].sum())
+            out.append({
+                "cutoff": c,
+                "target": truth_key,
+                "model": "hybrid",
+                "truth_count": truth_count,
+                "pred_count": pred_count,
+                "count_error_pct": 100.0 * (pred_count - truth_count) / truth_count if truth_count else float("nan"),
+                "auc": roc_auc(y, p_hyb[burnable]),
+                "brier": brier_score(y, p_hyb[burnable]),
+            })
+    return out
+
+
+def diagnose_late_undershoot(base_cfg: dict, baseline_eval: dict,
+                             baseline_rows: dict, fs_eval: dict,
+                             core_dir=None) -> dict:
+    """Numbers for diagnosis items (a)-(e) of the late undershoot."""
+    stats = baseline_eval["stats"]
+    frames = baseline_eval["frames"]
+    results = baseline_eval["results"]
+    ws, wd, wrep = coredata.load_weather_packets(
+        core_dir=core_dir, scenario="CAL01", n_steps=73
+    )
+    cfg = build_cal01_cfg(base_cfg, model="fitted", burn_steps=4, logit_offset=0.0,
+                          wind_speed_scale=1.0, burn_steps_slope=0.0, max_steps=72)
+    engine_ws = []
+    engine_wd = []
+    for t in range(73):
+        sws, swd, _ = weather_at(t, cfg)
+        engine_ws.append(float(sws))
+        engine_wd.append(float(swd))
+    sim_used = results[0].get("weather_used", []) if results else []
+    sim_diff_s = max((abs(u["wind_speed"] - ws[u["t"]]) for u in sim_used), default=0.0)
+    sim_diff_d = max(
+        (abs(((u["wind_dir_from_deg"] - wd[u["t"]] + 180.0) % 360.0) - 180.0) for u in sim_used),
+        default=0.0,
+    )
+    steps = []
+    for t in range(73):
+        steps.append({
+            "t": t,
+            "clean_speed_ms": float(ws[t]),
+            "clean_dir_from_deg": float(wd[t]),
+            "engine_speed_ms": engine_ws[t],
+            "engine_dir_from_deg": engine_wd[t],
+        })
+    shifts = []
+    for t in range(1, 73):
+        d = abs(((wd[t] - wd[t - 1] + 180.0) % 360.0) - 180.0)
+        if d >= 30.0:
+            shifts.append({
+                "from_step": t - 1,
+                "to_step": t,
+                "speed_from_ms": float(ws[t - 1]),
+                "speed_to_ms": float(ws[t]),
+                "dir_from_deg": float(wd[t - 1]),
+                "dir_to_deg": float(wd[t]),
+                "dir_change_deg": float(d),
+            })
+    blocks = {
+        "0_41": (0, 42), "42_53": (42, 54), "54_65": (54, 66), "66_72": (66, 73)
+    }
+    mean_speed = {k: float(ws[a:b].mean()) for k, (a, b) in blocks.items()}
+    mean_dir = {k: float(wd[a:b].mean()) for k, (a, b) in blocks.items()}
+
+    truth = {c: truth_engine(c, core_dir) for c in CUTOFFS}
+    growth = {
+        "truth_affected": {str(c): float(truth[c]["affected_now"].sum()) for c in CUTOFFS},
+        "sim_affected": {str(c): float(stats[c]["affected_count"]) for c in CUTOFFS},
+        "intervals": [],
+        "sim_per_step_affected": {},
+    }
+    for i in range(1, len(CUTOFFS)):
+        c0, c1 = CUTOFFS[i - 1], CUTOFFS[i]
+        t0 = growth["truth_affected"][str(c0)]
+        t1 = growth["truth_affected"][str(c1)]
+        s0 = growth["sim_affected"][str(c0)]
+        s1 = growth["sim_affected"][str(c1)]
+        growth["intervals"].append({
+            "from": c0, "to": c1,
+            "truth_growth_cells": t1 - t0,
+            "truth_per_step": (t1 - t0) / (c1 - c0),
+            "sim_growth_cells": s1 - s0,
+            "sim_per_step": (s1 - s0) / (c1 - c0),
+        })
+    for t in range(73):
+        aff = (frames[:, t] == BURNING) | (frames[:, t] == BURNT)
+        growth["sim_per_step_affected"][str(t)] = float(aff.sum(axis=(1, 2)).mean())
+
+    burning = {}
+    for c in CUTOFFS:
+        tb = int(truth[c]["burning_now"].sum())
+        ta = int(truth[c]["affected_now"].sum())
+        sb = float(stats[c]["burning_count"])
+        sa = float(stats[c]["affected_count"])
+        fs_r = fs_eval.get("rows", {}).get(str(c)) if fs_eval else None
+        burning[str(c)] = {
+            "truth_burning": tb,
+            "sim_burning": sb,
+            "sim_to_truth_ratio": sb / tb if tb else float("nan"),
+            "truth_affected": ta,
+            "sim_affected": sa,
+            "truth_burning_over_affected": tb / ta if ta else float("nan"),
+            "sim_burning_over_affected": sb / sa if sa else float("nan"),
+            "fire_sim_burning": float(fs_r["sim_burning_count"]) if fs_r else None,
+        }
+
+    # (d) imputation and moisture: recompute raw missing masks from terrain.csv.
+    layers, trep = coredata.load_terrain(core_dir)
+    flip = coredata.to_engine_orientation
+    burnable = flip(layers["burnable"]).astype(bool)
+    fd = flip(layers["fuel_density"]).astype(float)
+    mo = flip(layers["moisture"]).astype(float)
+    rows_raw = coredata._read_csv(coredata.resolve_core_dir(core_dir) / "core_reference" / "terrain.csv")
+    seen = set()
+    uniq = []
+    for row in rows_raw:
+        key = tuple(sorted(row.items()))
+        if key in seen:
+            continue
+        seen.add(key)
+        uniq.append(row)
+    imp_fuel = np.zeros((64, 64), dtype=bool)
+    imp_moist = np.zeros((64, 64), dtype=bool)
+    for row in uniq:
+        rr, cc = coredata.cell_id_to_row_col(row["cell_id"])
+        er, ec = 63 - rr, cc
+        if coredata._to_float(row["fuel_density"]) == -999.0:
+            imp_fuel[er, ec] = True
+        if not np.isfinite(coredata._to_float(row.get("fuel_moisture"))):
+            imp_moist[er, ec] = True
+    imputation = {
+        "imputed_fuel_density": int(trep["imputed_fuel_density"]),
+        "imputed_moisture": int(trep["imputed_moisture"]),
+        "fuel_imputed_burnable": int((imp_fuel & burnable).sum()),
+        "moisture_imputed_burnable": int((imp_moist & burnable).sum()),
+        "land_cover_medians": trep["land_cover_medians"],
+        "terrain_fuel_mean": float(fd[burnable].mean()),
+        "terrain_moisture_mean": float(mo[burnable].mean()),
+        "imputation_groups": {},
+    }
+    fit = fit_on_transitions(core_dir)
+    trans = _read_transitions(core_dir)["rows"]
+    tmo = np.array([float(r["moisture"]) for r in trans if r["moisture"].strip() not in ("", "nan")])
+    tfd = np.array([float(r["fuel_density"]) for r in trans if r["fuel_density"].strip() not in ("", "nan")])
+    imputation["transition_moisture_mean"] = float(tmo.mean())
+    imputation["transition_moisture_median"] = float(np.median(tmo))
+    imputation["transition_fuel_mean"] = float(tfd.mean())
+    imputation["transition_fuel_median"] = float(np.median(tfd))
+    for c in (54, 66):
+        tr = truth[c]
+        s_aff = stats[c]["affected_prob"]
+        groups = {}
+        for name, mask in (
+            ("fuel_imputed", imp_fuel & burnable),
+            ("moisture_imputed", imp_moist & burnable),
+            ("other", ~(imp_fuel | imp_moist) & burnable),
+        ):
+            if mask.any():
+                groups[name] = {
+                    "n_cells": int(mask.sum()),
+                    "truth_affected_rate": float(tr["affected_now"][mask].mean()),
+                    "sim_mean_probability": float(s_aff[mask].mean()),
+                }
+        imputation["imputation_groups"][str(c)] = groups
+
+    fs_coefs = fs_eval.get("model_raw_coefficients") if fs_eval else None
+    fire_sim_diff = {
+        "fitted_coefficients": fit["coefficients"],
+        "fitted_intercept": fit["intercept"],
+        "fire_sim_raw_coefficients": fs_coefs,
+        "fire_sim_raw_intercept": fs_eval.get("model_raw_intercept") if fs_eval else None,
+        "fire_sim_params": fs_eval.get("params") if fs_eval else None,
+        "fitted_baseline_params": {
+            "burn_steps": 4, "logit_offset": 0.0,
+            "wind_speed_scale": 1.0, "burn_steps_slope": 0.0,
+        },
+    }
+    return {
+        "weather": {
+            "steps": steps,
+            "shifts": shifts,
+            "mean_speed_by_block": mean_speed,
+            "mean_dir_by_block": mean_dir,
+            "max_abs_speed_diff_engine_vs_clean": max(abs(engine_ws[t] - ws[t]) for t in range(73)),
+            "max_abs_dir_diff_engine_vs_clean": max(abs(((engine_wd[t] - wd[t] + 180.0) % 360.0) - 180.0) for t in range(73)),
+            "sim_weather_used_max_speed_diff": float(sim_diff_s),
+            "sim_weather_used_max_dir_diff": float(sim_diff_d),
+            "event_steps_present": wrep["event_steps_present"],
+            "steps_forward_filled": wrep["steps_forward_filled"],
+            "steps_leading_filled": wrep["steps_leading_filled"],
+            "packet_delay_steps_max": wrep["packet_delay_steps_max"],
+            "packets_with_delay_gt0": wrep["packets_with_delay_gt0"],
+        },
+        "growth": growth,
+        "burning": burning,
+        "imputation": imputation,
+        "fire_sim_differences": fire_sim_diff,
+    }
+
+
+def forecast_checkpoint_eval(n_runs: int = 200, seed: int = 0,
+                             core_dir=None, output_dir=None) -> dict:
+    """Run forecast_checkpoint.forecast for each CAL01 cutoff and score it."""
+    from forecast_checkpoint import forecast  # noqa: PLC0415
+
+    out_dir = Path(output_dir) if output_dir is not None else (OUTPUTS / "forecasts")
+    layers, _ = coredata.load_terrain(core_dir)
+    burnable_core = np.asarray(layers["burnable"]).astype(bool)
+    rows = {}
+    for c in CUTOFFS:
+        res = forecast("CAL01", int(c), start_state=None, n_runs=n_runs,
+                       seed=seed, core_dir=core_dir, output_dir=out_dir)
+        tr = coredata.load_truth(core_dir=core_dir, scenario="CAL01", cutoff=int(c))
+        mask = burnable_core & ~tr["affected_now"].astype(bool)
+        row = {
+            "runtime_seconds": float(res["runtime_seconds"]),
+            "n_runs": int(n_runs),
+            "csv_path": str(res["csv_path"]),
+            "shape": list(res["p_new_3"].shape),
+            "eval_cells": int(mask.sum()),
+            "start_state_matches_truth_burning": bool(np.array_equal(
+                res["p_burning_now"].astype(bool), tr["burning_now"].astype(bool))),
+            "start_state_matches_truth_affected": bool(np.array_equal(
+                res["p_affected_now"].astype(bool), tr["affected_now"].astype(bool))),
+        }
+        for horizon, truth_key, prob_key in (
+            (3, "new_affected_3", "p_new_3"),
+            (6, "new_affected_6", "p_new_6"),
+        ):
+            y = np.asarray(tr[truth_key]).astype(int)[mask]
+            p = np.asarray(res[prob_key])[mask]
+            row[f"horizon_{horizon}"] = {
+                "truth_new_count": int(y.sum()),
+                "sum_prob": float(p.sum()),
+                "auc": roc_auc(y, p),
+                "brier": brier_score(y, p),
+            }
+        rows[str(c)] = row
+    return {"n_runs": int(n_runs), "seed": int(seed), "rows": rows}
+
+
 def fire_sim_comparison(core_dir=None, n_seeds: int = 30, max_steps: int = 72,
                         cutoffs=CUTOFFS) -> dict | None:
     """Run the existing src/core/fire_sim.py simulator with its saved params."""
@@ -474,6 +859,14 @@ def fire_sim_comparison(core_dir=None, n_seeds: int = 30, max_steps: int = 72,
         cached_lr = cached_model.named_steps["model"]
         if not hasattr(cached_lr, "multi_class"):
             cached_lr.multi_class = "ovr"
+        fs_coef = np.asarray(fs._LR.coef_, dtype=float).ravel()
+        fs_scale = np.asarray(fs._SCALER.scale_, dtype=float)
+        fs_mean = np.asarray(fs._SCALER.mean_, dtype=float)
+        fs_raw_coefs = {name: float(c) for name, c in zip(FEATURES, fs_coef / fs_scale)}
+        fs_raw_intercept = float(
+            float(np.asarray(fs._LR.intercept_).ravel()[0])
+            - float(np.sum(fs_coef * fs_mean / fs_scale))
+        )
         warnings.filterwarnings("ignore", message="X does not have valid feature names")
         warnings.filterwarnings("ignore", message="Trying to unpickle")
         params_path = REPO_ROOT / "models" / "fire_sim_params.json"
@@ -528,22 +921,29 @@ def fire_sim_comparison(core_dir=None, n_seeds: int = 30, max_steps: int = 72,
     rows = evaluate_stats(stats, burnable_core, truth_core_fn)
     return {
         "params": params,
+        "model_raw_coefficients": fs_raw_coefs,
+        "model_raw_intercept": fs_raw_intercept,
         "n_seeds": n_seeds,
         "max_step": max_steps,
         "runtime_seconds_precompute_logits": t1 - t0,
         "runtime_seconds_run_simulation": t2 - t1,
         "runtime_seconds_total": t2 - t0,
         "rows": {str(k): v for k, v in rows.items()},
+        "stats": stats,
     }
 
 
 def engine_model_stats(base_cfg: dict, model: str, burn_steps: int | None,
                        logit_offset: float | None, strategy_cls, seeds,
                        max_steps: int = 72, core_dir=None,
-                       units: list[dict] | None = None) -> dict:
+                       units: list[dict] | None = None,
+                       wind_speed_scale: float | None = None,
+                       burn_steps_slope: float | None = None) -> dict:
     t0 = time.perf_counter()
     cfg = build_cal01_cfg(base_cfg, model=model, burn_steps=burn_steps,
-                          logit_offset=logit_offset, max_steps=max_steps, units=units)
+                          logit_offset=logit_offset, max_steps=max_steps, units=units,
+                          wind_speed_scale=wind_speed_scale,
+                          burn_steps_slope=burn_steps_slope)
     frames, results = ensemble_frames(cfg, strategy_cls, seeds, max_steps=max_steps,
                                       core_dir=core_dir)
     elapsed = time.perf_counter() - t0
@@ -554,6 +954,8 @@ def engine_model_stats(base_cfg: dict, model: str, burn_steps: int | None,
         "rows": rows,
         "runtime_seconds": elapsed,
         "results": results,
+        "stats": stats,
+        "frames": frames,
         "frames_shape": list(frames.shape),
     }
 
@@ -564,7 +966,9 @@ def truth_grid_arrays(core_dir=None) -> dict:
 
 
 def unit_run_summary(base_cfg: dict, model: str, burn_steps: int, logit_offset: float,
-                     unit_source: str, core_dir=None, seeds=range(30)) -> dict:
+                     unit_source: str, core_dir=None, seeds=range(30),
+                     wind_speed_scale: float | None = None,
+                     burn_steps_slope: float | None = None) -> dict:
     """NoOp and NearestBurning on CAL01 with the official (or default) units."""
     if unit_source == "resources_csv":
         path = REPO_ROOT / "data" / "core" / "core_reference" / "resources.csv"
@@ -579,7 +983,9 @@ def unit_run_summary(base_cfg: dict, model: str, burn_steps: int, logit_offset: 
     out = {"unit_source": unit_source, "units": units, "strategies": {}}
     for name, cls in (("none", NoOpStrategy), ("nearest", NearestBurningStrategy)):
         cfg = build_cal01_cfg(base_cfg, model=model, burn_steps=burn_steps,
-                              logit_offset=logit_offset, units=units, max_steps=72)
+                              logit_offset=logit_offset, units=units, max_steps=72,
+                              wind_speed_scale=wind_speed_scale,
+                              burn_steps_slope=burn_steps_slope)
         t0 = time.perf_counter()
         frames, results = ensemble_frames(cfg, cls, list(seeds), max_steps=72,
                                           core_dir=core_dir)
@@ -612,10 +1018,14 @@ def unit_run_summary(base_cfg: dict, model: str, burn_steps: int, logit_offset: 
 
 
 def forecast_hook_check(base_cfg: dict, burn_steps: int, logit_offset: float,
-                        n_runs: int = 30, core_dir=None) -> dict:
+                        n_runs: int = 30, core_dir=None,
+                        wind_speed_scale: float | None = None,
+                        burn_steps_slope: float | None = None) -> dict:
     """Mid-fire burn_probability from the truth state at each cutoff."""
     cfg = build_cal01_cfg(base_cfg, model="fitted", burn_steps=burn_steps,
-                          logit_offset=logit_offset, max_steps=72)
+                          logit_offset=logit_offset, max_steps=72,
+                          wind_speed_scale=wind_speed_scale,
+                          burn_steps_slope=burn_steps_slope)
     base_state = cal01_state(cfg, core_dir)
     burnable = burnable_engine(core_dir)
     rows = {}
@@ -628,7 +1038,8 @@ def forecast_hook_check(base_cfg: dict, burn_steps: int, logit_offset: float,
         fs[burning] = BURNING
         fs[affected & ~burning] = BURNT
         bt = np.zeros((64, 64), dtype=np.int32)
-        bt[burning] = int(burn_steps)
+        dur = fitted_burn_steps_at(cfg, int(c))
+        bt[burning] = int(dur if dur is not None else burn_steps)
         state["fire_state"] = fs
         state["burn_timer"] = bt
         ws, wd, ms = weather_at(c, cfg)
@@ -790,12 +1201,17 @@ def write_report(results: dict, path: Path = OUTPUTS / "core_calibration.md") ->
         add(f"| {row['bin']} | {row['count']} | {row['pred_mean']:.4f} | {row['actual_rate']:.4f} | {row['gap']:+.4f} | {row['p_min']:.4f}-{row['p_max']:.4f} |")
     add("")
 
-    add("## 4. CAL01 calibration (burn_steps and one logit offset)")
+    add("## 4. CAL01 calibration (fitted, final refit on all cutoffs)")
     add("")
-    add(f"- Tuning: burn_steps={cal['tuning']['best']['burn_steps']}, "
-        f"logit_offset={cal['tuning']['best']['logit_offset']} "
-        f"(loss {cal['tuning']['best']['loss']:.4f}, {cal['tuning']['n_train_seeds']} seeds).")
-    add("- Only burn_steps and one global logit offset were tuned. Coefficients were fixed.")
+    tbest = cal["tuning"]["best"]
+    add(f"- Final tuned values: burn_steps={tbest['burn_steps']}, "
+        f"logit_offset={tbest['logit_offset']}, "
+        f"wind_speed_scale={tbest.get('wind_speed_scale')}, "
+        f"burn_steps_slope={tbest.get('burn_steps_slope')} "
+        f"(loss {tbest['loss']:.4f}, {cal['tuning']['n_train_seeds']} seeds, "
+        f"cutoffs {cal['tuning']['cutoffs']}).")
+    add("- burn_steps=4 and logit_offset=0.0 were kept from the earlier tuning; "
+        "the two extra parameters were tuned here. Coefficients were fixed.")
     add("- Final evaluation: 30 seeds, 72 steps, CAL01 weather, ignition C2015")
     add("  (core row 31, col 31 -> engine row 32, col 31), NoOp strategy.")
     add("")
@@ -817,14 +1233,17 @@ def write_report(results: dict, path: Path = OUTPUTS / "core_calibration.md") ->
     add("`fire_sim` uses its saved params (K=5, offset=0, wind_scale=0.5).")
     add("Its params were calibrated on CAL01 cutoffs 18/30/42, so this table is a")
     add("fit comparison on CAL01, not a blind test.")
-    add("`fitted` uses the new numpy logistic model with tuned burn_steps and offset.")
-    add("`old` is the previous fireline formula (`spread.model=legacy`) with the same")
-    add("burn_steps as the fitted model.")
+    add("`fitted` is the baseline numpy logistic model (burn_steps=4, "
+        "logit_offset=0, wind_speed_scale=1, burn_steps_slope=0).")
+    add("`tuned_fitted` is the same model with the two extra parameters refit on all "
+        "cutoffs (wind_speed_scale and burn_steps_slope; see section 9).")
+    add("`legacy` is the previous fireline formula (`spread.model=legacy`) with "
+        "burn_steps=4.")
     add("fire_sim was run through numpy/sklearn compatibility shims for the saved")
     add("joblib model (pickled with numpy 2 / sklearn 1.10, loaded here with numpy")
     add("1.26 / sklearn 1.5).")
     add("")
-    for model_name in ("fire_sim", "fitted", "legacy"):
+    for model_name in ("fire_sim", "fitted", "tuned_fitted", "legacy"):
         block = compare.get(model_name)
         if block is None:
             continue
@@ -875,7 +1294,7 @@ def write_report(results: dict, path: Path = OUTPUTS / "core_calibration.md") ->
     add("## 7. Forecast hook: mid-fire `burn_probability`")
     add("")
     add("Starting state: the CAL01 truth state at each cutoff (burning=1, burnt=2;")
-    add("burning cells get burn_steps as remaining timer). `state['weather']['t']` is")
+    add("burning cells get K(cutoff) as remaining timer). `state['weather']['t']` is")
     add("set to the cutoff so the engine starts at that step and does not re-ignite")
     add("the scenario ignition. Probabilities are checked on burnable cells that are")
     add("not affected at the cutoff (the cells where new_affected_3/6 can be 1).")
@@ -890,7 +1309,225 @@ def write_report(results: dict, path: Path = OUTPUTS / "core_calibration.md") ->
                 f"{h['n_eval_cells']} | {h['truth_new_count']} | {h['auc']:.3f} | {h['brier']:.4f} |")
     add("")
 
-    add("## 8. Assumptions and recommendation")
+    # ------------------------------------------------------------------
+    # Late-undershoot diagnosis and the two-parameter fix (new sections)
+    # ------------------------------------------------------------------
+    diag = results.get("diagnosis")
+    if diag:
+        add("## 8. Late-undershoot diagnosis (baseline fitted vs CAL01 truth)")
+        add("")
+        wdiag = diag["weather"]
+        add("### (a) Wind speed and direction: cleaned packets vs engine")
+        add("")
+        add(f"- Engine weather vs cleaned packets over steps 0..72: max |speed diff| "
+            f"= {_fmt(wdiag['max_abs_speed_diff_engine_vs_clean'], 4)} m/s, max |dir diff| "
+            f"= {_fmt(wdiag['max_abs_dir_diff_engine_vs_clean'], 4)} deg.")
+        add(f"- Simulation `weather_used` vs cleaned packets: max |speed diff| "
+            f"= {_fmt(wdiag['sim_weather_used_max_speed_diff'], 4)} m/s, max |dir diff| "
+            f"= {_fmt(wdiag['sim_weather_used_max_dir_diff'], 4)} deg.")
+        add(f"- Packets present at {len(wdiag['event_steps_present'])} event steps; "
+            f"{wdiag['steps_forward_filled']} steps forward-filled, "
+            f"{wdiag['steps_leading_filled']} leading-filled; packet delay max "
+            f"{wdiag['packet_delay_steps_max']} steps ({wdiag['packets_with_delay_gt0']} delayed packets).")
+        for sh in wdiag["shifts"]:
+            add(f"- Wind direction change >=30 deg at {sh['from_step']}->{sh['to_step']}: "
+                f"{sh['dir_from_deg']:.2f} -> {sh['dir_to_deg']:.2f} deg "
+                f"(change {sh['dir_change_deg']:.2f} deg), speed "
+                f"{sh['speed_from_ms']:.2f} -> {sh['speed_to_ms']:.2f} m/s.")
+        add("- Main shifts: 23->24 (from ~E/SE to SW) and 47->48 (from ~SW to NE). "
+            "They are in the cleaned series and the engine applies them exactly "
+            "(diffs above are 0).")
+        add("")
+        add("Mean wind by step block (cleaned = engine):")
+        add("")
+        add("| Steps | Mean speed m/s | Mean FROM deg |")
+        add("|---|---|---|")
+        for block in ("0_41", "42_53", "54_65", "66_72"):
+            add(f"| {block.replace('_', '-')} | {_fmt(wdiag['mean_speed_by_block'][block], 2)} | "
+                f"{_fmt(wdiag['mean_dir_by_block'][block], 2)} |")
+        add("")
+        add("Per-step series (cleaned packet series and the value the engine reads):")
+        add("")
+        add("| Step | Clean speed | Clean FROM deg | Engine speed | Engine FROM deg |")
+        add("|---|---|---|---|---|")
+        for st in wdiag["steps"]:
+            add(f"| {st['t']} | {_fmt(st['clean_speed_ms'], 2)} | {_fmt(st['clean_dir_from_deg'], 2)} | "
+                f"{_fmt(st['engine_speed_ms'], 2)} | {_fmt(st['engine_dir_from_deg'], 2)} |")
+        add("")
+        add("### (b) Affected-cell growth: truth vs baseline fitted")
+        add("")
+        add("Truth has labels only at the five cutoffs. Growth per step is shown for "
+            "each 12-step interval; the simulated per-step curve is from the 30-seed "
+            "baseline ensemble.")
+        add("")
+        add("| Interval | Truth growth cells | Truth cells/step | Sim growth cells | Sim cells/step |")
+        add("|---|---|---|---|---|")
+        for iv in diag["growth"]["intervals"]:
+            add(f"| {iv['from']}-{iv['to']} | {_fmt(iv['truth_growth_cells'], 0)} | "
+                f"{_fmt(iv['truth_per_step'], 2)} | {_fmt(iv['sim_growth_cells'], 1)} | "
+                f"{_fmt(iv['sim_per_step'], 2)} |")
+        add("")
+        add("Baseline simulated affected cells per step (every 6 steps plus late steps):")
+        add("")
+        add("| Step | Sim affected | Sim new per step |")
+        add("|---|---|---|")
+        spa = diag["growth"]["sim_per_step_affected"]
+        for t in sorted(set(list(range(0, 73, 6)) + [54, 60, 66, 72])):
+            cur = float(spa[str(t)])
+            prev = float(spa[str(t - 1)]) if t > 0 else 0.0
+            add(f"| {t} | {_fmt(cur, 1)} | {_fmt(cur - prev, 2)} |")
+        add("")
+        add("### (c) burning_now truth vs baseline fitted")
+        add("")
+        add("| Cutoff | Truth burning | Sim burning | Sim/truth | Truth affected | Sim affected | Truth burn/affected | Sim burn/affected | fire_sim burning |")
+        add("|---|---|---|---|---|---|---|---|---|")
+        for c in CUTOFFS:
+            b = diag["burning"][str(c)]
+            add(f"| {c} | {b['truth_burning']} | {_fmt(b['sim_burning'], 1)} | "
+                f"{_fmt(b['sim_to_truth_ratio'], 2)} | {b['truth_affected']} | "
+                f"{_fmt(b['sim_affected'], 1)} | {_fmt(b['truth_burning_over_affected'], 3)} | "
+                f"{_fmt(b['sim_burning_over_affected'], 3)} | "
+                f"{_fmt(b.get('fire_sim_burning'), 1)} |")
+        add("")
+        add("### (d) Missing-fuel imputation and moisture handling")
+        add("")
+        imp = diag["imputation"]
+        add(f"- Terrain: {imp['imputed_fuel_density']} fuel_density rows (-999) and "
+            f"{imp['imputed_moisture']} moisture rows imputed with the land-cover median; "
+            f"land-cover medians: {imp['land_cover_medians']}.")
+        add(f"- Burnable cells: {imp['fuel_imputed_burnable']} fuel-imputed, "
+            f"{imp['moisture_imputed_burnable']} moisture-imputed.")
+        add(f"- Terrain burnable mean fuel_density {_fmt(imp['terrain_fuel_mean'], 4)}, "
+            f"mean moisture {_fmt(imp['terrain_moisture_mean'], 4)}. Training transitions: "
+            f"fuel mean/median {_fmt(imp['transition_fuel_mean'], 4)} / "
+            f"{_fmt(imp['transition_fuel_median'], 4)}, moisture mean/median "
+            f"{_fmt(imp['transition_moisture_mean'], 4)} / "
+            f"{_fmt(imp['transition_moisture_median'], 4)}.")
+        add("")
+        add("| Cutoff | Group | Cells | Truth affected rate | Sim mean probability |")
+        add("|---|---|---|---|---|")
+        for c in (54, 66):
+            for group, g in imp["imputation_groups"].get(str(c), {}).items():
+                add(f"| {c} | {group} | {g['n_cells']} | "
+                    f"{_fmt(g['truth_affected_rate'], 3)} | "
+                    f"{_fmt(g['sim_mean_probability'], 3)} |")
+        add("")
+        add("The imputed cells are not a late-growth sink: their truth rates sit close "
+            "to the other burnable cells. Terrain is slightly drier and has slightly "
+            "more fuel than the transition table, which would raise, not lower, "
+            "probabilities.")
+        add("")
+        add("### (e) What fire_sim does differently")
+        add("")
+        fsd = diag["fire_sim_differences"]
+        add("| Item | fitted (baseline) | fire_sim (joblib) |")
+        add("|---|---|---|")
+        fc = fsd["fitted_coefficients"]
+        gc = fsd.get("fire_sim_raw_coefficients") or {}
+        add(f"| intercept | {_fmt(fsd['fitted_intercept'], 6)} | {_fmt(fsd.get('fire_sim_raw_intercept'), 6)} |")
+        for name in FEATURES:
+            add(f"| {name} | {_fmt(fc.get(name), 6)} | {_fmt(gc.get(name), 6)} |")
+        fp = fsd.get("fire_sim_params") or {}
+        add(f"| burn duration K | 4 | {fp.get('K')} |")
+        add(f"| wind multiplier | 1.0 | wind_scale={fp.get('wind_scale')} |")
+        add(f"| logit offset | 0.0 | {fp.get('logit_offset')} |")
+        add("")
+        add("Both use the same five features, 8-neighbour noisy-or and the same "
+            "cleaned CAL01 weather in this comparison. Differences: fire_sim uses "
+            "K=5 and halves the wind term (wind_scale=0.5, effective wind coefficient "
+            "about 0.061 vs 0.123); it is vectorised across runs; its saved model "
+            "coefficients are close to the numpy fit. The original offline "
+            "`calibrate_cal01.py` wind builder ignores `available_step`; here both "
+            "models receive the availability-respecting cleaned series.")
+        add("")
+
+    fix = results.get("fix")
+    if fix:
+        add("## 9. Two-parameter fix and held-out check")
+        add("")
+        add("Allowed extra parameters: `wind_speed_scale` (multiplier on wind speed) "
+            "and `burn_steps_slope` (K(t) = round(burn_steps + burn_steps_slope * t)). "
+            "burn_steps=4 and logit_offset=0.0 were kept from the earlier tuning.")
+        add("")
+        tt = fix["tuning_train"]["best"]
+        ta = fix["tuning_all"]["best"]
+        add(f"- Fit on cutoffs {fix['train_cutoffs']} only ({fix['tuning_train']['n_train_seeds']} seeds): "
+            f"wind_speed_scale={tt['wind_speed_scale']}, burn_steps_slope={tt['burn_steps_slope']}, "
+            f"train loss={tt['loss']:.5f}.")
+        add(f"- Refit on all cutoffs {CUTOFFS} ({fix['tuning_all']['n_train_seeds']} seeds): "
+            f"wind_speed_scale={ta['wind_speed_scale']}, burn_steps_slope={ta['burn_steps_slope']}, "
+            f"loss={ta['loss']:.5f} (final config values).")
+        add("")
+        add("Held-out error at cutoffs 54 and 66 (30 seeds). Count error = "
+            "100*(sim-truth)/truth; log ratio = ln(sim/truth).")
+        add("")
+        add("| Cutoff | Model | Sim affected | Truth affected | Count error % | Log ratio | Brier affected | AUC new6 | Brier new6 |")
+        add("|---|---|---|---|---|---|---|---|---|")
+        for c in fix["heldout_cutoffs"]:
+            for label, rows_key in (
+                ("before (baseline K=4)", "baseline_rows"),
+                ("after (fit on 18/30/42)", "train_only_rows"),
+                ("final (refit on all cutoffs)", "final_rows"),
+            ):
+                r = fix[rows_key][str(c)]
+                truth_c = float(r["truth_affected_count"])
+                sim_c = float(r["sim_affected_count"])
+                add(f"| {c} | {label} | {_fmt(sim_c, 1)} | {_fmt(truth_c, 0)} | "
+                    f"{_fmt(100.0 * (sim_c - truth_c) / truth_c, 2)} | "
+                    f"{_fmt(math.log(sim_c / truth_c), 4)} | "
+                    f"{_fmt(r['brier_affected'], 4)} | {_fmt(r.get('auc_new6'), 3)} | "
+                    f"{_fmt(r.get('brier_new6'), 4)} |")
+        add("")
+
+    hyb = results.get("hybrid")
+    if hyb:
+        add("## 10. Hybrid: tuned fitted ranking with fire_sim total count")
+        add("")
+        if not hyb.get("available"):
+            add(f"Hybrid not available: fire_sim error: {results.get('fire_sim', {}).get('error')}.")
+        else:
+            add("Hybrid = tuned_fitted probability map scaled by one monotone factor "
+                "(bisection, clipped at 1) so its total over burnable cells equals "
+                "fire_sim's expected count for the same target. Ranking is preserved "
+                "below 1. The hybrid count error in the table is therefore the same "
+                "as fire_sim's count error, not zero relative to truth.")
+            add("")
+            add("| Cutoff | Target | Model | Truth count | Pred count | Count error % | AUC | Brier |")
+            add("|---|---|---|---|---|---|---|---|")
+            for r in hyb["rows"]:
+                add(f"| {r['cutoff']} | {r['target']} | {r['model']} | "
+                    f"{_fmt(r['truth_count'], 0)} | {_fmt(r['pred_count'], 1)} | "
+                    f"{_fmt(r['count_error_pct'], 2)} | {_fmt(r['auc'], 3)} | "
+                    f"{_fmt(r['brier'], 4)} |")
+        add("")
+
+    fc = results.get("forecast_checkpoint")
+    if fc:
+        add("## 11. Forecast checkpoint output (`forecast_checkpoint.py`)")
+        add("")
+        add("`forecast(scenario_id, cutoff_step, start_state=None, n_runs=200, seed=0)` "
+            "returns 64x64 CORE-orientation arrays `p_burning_now`, "
+            "`p_affected_now`, `p_new_3`, `p_new_6` and writes a CSV with columns "
+            "`cell_id,p_burning_now,p_affected_now,p_new_3,p_new_6`.")
+        add("- CAL01: `start_state=None` uses the CAL01 truth state at the cutoff. "
+            "BLIND01/BLIND02: the caller supplies the estimated state at the cutoff "
+            "(the function does not estimate it).")
+        add("- Weather uses only packets with `available_step <= cutoff_step`; later "
+            "steps persist the last visible wind.")
+        add("")
+        add("| Cutoff | n_runs | Runtime s | Start matches truth (burn/aff) | Horizon | Truth new | Sum prob | AUC | Brier |")
+        add("|---|---|---|---|---|---|---|---|---|")
+        for c in CUTOFFS:
+            r = fc["rows"][str(c)]
+            for h in (3, 6):
+                hh = r[f"horizon_{h}"]
+                add(f"| {c} | {r['n_runs']} | {_fmt(r['runtime_seconds'], 2)} | "
+                    f"{r['start_state_matches_truth_burning']}/{r['start_state_matches_truth_affected']} | "
+                    f"{h} | {hh['truth_new_count']} | {_fmt(hh['sum_prob'], 1)} | "
+                    f"{_fmt(hh['auc'], 3)} | {_fmt(hh['brier'], 4)} |")
+        add("")
+
+    add("## 12. Assumptions and recommendation")
     add("")
     add("Assumptions:")
     add("- CORE grid orientation: row 0 = south, +row north, +col east (verified by")
@@ -903,7 +1540,11 @@ def write_report(results: dict, path: Path = OUTPUTS / "core_calibration.md") ->
     add("  dropped. Missing fuel_density/moisture in terrain is imputed with the same")
     add("  land-cover median.")
     add("- The fitted backend uses `state['fuel_density']` and `state['moisture']`")
-    add("  directly (no weather moisture scaling). `burn_steps` is one global value.")
+    add("  directly (no weather moisture scaling). Burn duration is "
+        "`round(burn_steps + burn_steps_slope * t)`; `wind_speed_scale` multiplies "
+        "wind speed before projection on each neighbour direction.")
+    add("- Checkpoint forecasts use only packets with `available_step <= cutoff_step`; "
+        "the last visible wind is persisted over the 6-step horizon.")
     add("- `fire_sim` comparison uses the existing joblib spread model and its saved")
     add("  parameters, with the same cleaned weather and layers.")
     add("- One labelled scenario (CAL01) only.")
@@ -920,6 +1561,7 @@ def main(argv=None) -> int:
     ap.add_argument("--stage", choices=["fit", "calibrate", "all"], default="all")
     ap.add_argument("--seeds", type=int, default=12, help="seeds for tuning")
     ap.add_argument("--eval-seeds", type=int, default=30, help="seeds for final evaluation")
+    ap.add_argument("--forecast-runs", type=int, default=200, help="runs per forecast checkpoint")
     args = ap.parse_args(argv)
 
     fit = fit_on_transitions()
@@ -935,63 +1577,140 @@ def main(argv=None) -> int:
 
     print("data quality report...", flush=True)
     dq = coredata.data_quality_report()
-    print("tuning burn_steps and logit offset...", flush=True)
-    tuning = tune_burn_and_offset(base_cfg, n_seeds=args.seeds)
-    best_k = tuning["best"]["burn_steps"]
-    best_offset = tuning["best"]["logit_offset"]
-    print("best", tuning["best"], flush=True)
+    print("tuning two extra fitted params on cutoffs 18/30/42...", flush=True)
+    tuning_train = tune_fitted_extra(base_cfg, (18, 30, 42), n_seeds=args.seeds)
+    print("train-only best:", tuning_train["best"], flush=True)
+    print("refitting two extra fitted params on all cutoffs...", flush=True)
+    tuning_all = tune_fitted_extra(base_cfg, CUTOFFS, n_seeds=args.seeds)
+    print("all-cutoff best:", tuning_all["best"], flush=True)
+    best_train = tuning_train["best"]
+    best_all = tuning_all["best"]
+    best_k = int(best_all["burn_steps"])
+    best_offset = float(best_all["logit_offset"])
+    best_ws = float(best_all["wind_speed_scale"])
+    best_slope = float(best_all["burn_steps_slope"])
 
     seeds = list(range(args.eval_seeds))
-    print("evaluating fitted model on 30 seeds...", flush=True)
-    fitted_eval = engine_model_stats(base_cfg, "fitted", best_k, best_offset,
-                                     NoOpStrategy, seeds)
+    print("evaluating baseline fitted model on 30 seeds...", flush=True)
+    baseline_eval = engine_model_stats(
+        base_cfg, "fitted", 4, 0.0, NoOpStrategy, seeds,
+        wind_speed_scale=1.0, burn_steps_slope=0.0,
+    )
+    print("evaluating train-only fix on 30 seeds...", flush=True)
+    train_only_eval = engine_model_stats(
+        base_cfg, "fitted", int(best_train["burn_steps"]), float(best_train["logit_offset"]),
+        NoOpStrategy, seeds,
+        wind_speed_scale=float(best_train["wind_speed_scale"]),
+        burn_steps_slope=float(best_train["burn_steps_slope"]),
+    )
+    print("evaluating final tuned fitted model on 30 seeds...", flush=True)
+    tuned_eval = engine_model_stats(
+        base_cfg, "fitted", best_k, best_offset, NoOpStrategy, seeds,
+        wind_speed_scale=best_ws, burn_steps_slope=best_slope,
+    )
     print("evaluating old legacy model...", flush=True)
     legacy_eval = engine_model_stats(base_cfg, "legacy", best_k, None,
                                      NoOpStrategy, seeds)
     print("running fire_sim comparison...", flush=True)
     fs_eval = fire_sim_comparison(n_seeds=args.eval_seeds)
+    fs_stats = fs_eval.pop("stats", None) if isinstance(fs_eval, dict) else None
     print("running official units...", flush=True)
-    units_run = unit_run_summary(base_cfg, "fitted", best_k, best_offset, "resources_csv", seeds=seeds)
+    units_run = unit_run_summary(
+        base_cfg, "fitted", best_k, best_offset, "resources_csv", seeds=seeds,
+        wind_speed_scale=best_ws, burn_steps_slope=best_slope,
+    )
     print("running forecast hook check...", flush=True)
-    hook = forecast_hook_check(base_cfg, best_k, best_offset, n_runs=args.eval_seeds)
+    hook = forecast_hook_check(
+        base_cfg, best_k, best_offset, n_runs=args.eval_seeds,
+        wind_speed_scale=best_ws, burn_steps_slope=best_slope,
+    )
+    print("running late-undershoot diagnosis...", flush=True)
+    diagnosis = diagnose_late_undershoot(
+        base_cfg, baseline_eval, baseline_eval["rows"], fs_eval,
+    )
+    print("evaluating hybrid (fitted ranking + fire_sim total)...", flush=True)
+    truth_all = {c: truth_engine(c) for c in CUTOFFS}
+    burnable_all = burnable_engine()
+    hybrid_rows = []
+    if fs_stats is not None:
+        hybrid_rows = hybrid_evaluation(
+            tuned_eval["stats"],
+            {
+                "fitted": baseline_eval["rows"],
+                "fire_sim": fs_eval["rows"],
+                "tuned_fitted": tuned_eval["rows"],
+            },
+            truth_all, burnable_all,
+        )
+    print("running forecast_checkpoint on CAL01 checkpoints...", flush=True)
+    forecast_eval = forecast_checkpoint_eval(n_runs=args.forecast_runs, seed=0)
 
     compare = {
         "fire_sim": fs_eval,
-        "fitted": {"rows": fitted_eval["rows"], "runtime_seconds": fitted_eval["runtime_seconds"]},
-        "legacy": {"rows": legacy_eval["rows"], "runtime_seconds": legacy_eval["runtime_seconds"]},
+        "fitted": {
+            "rows": baseline_eval["rows"],
+            "runtime_seconds": baseline_eval["runtime_seconds"],
+        },
+        "tuned_fitted": {
+            "rows": tuned_eval["rows"],
+            "runtime_seconds": tuned_eval["runtime_seconds"],
+        },
+        "legacy": {
+            "rows": legacy_eval["rows"],
+            "runtime_seconds": legacy_eval["runtime_seconds"],
+        },
     }
-    cal_rows = {str(k): v for k, v in fitted_eval["rows"].items()}
+    cal_rows = {str(k): v for k, v in tuned_eval["rows"].items()}
 
     # Recommendation based on the table numbers.
     rec = (
-        f"Make `spread.model: fitted` (burn_steps={best_k}, logit_offset={best_offset}) "
-        "the default for CORE / blackout runs. It runs inside the engine with numpy "
-        "only, has AUC of new_affected_6 above the old model at every cutoff, and "
-        "is close to fire_sim late-time spatial skill (new6 AUC 0.825 vs 0.752 at "
-        "step 66) while fire_sim is faster and fits the late affected counts better. "
-        "Keep `spread.model: legacy` as the config default for the existing Nilgiris "
-        "demo and its tests, because those synthetic states have no fuel_density "
-        "layer and the fitted model needs it. Keep fire_sim as a reference, not the "
-        "default: it needs pandas/scipy/scikit-learn/joblib and compatibility shims "
-        "for the saved joblib model. The fit uses one labelled scenario (CAL01), so "
-        "re-check it on BLIND truth when labels exist. The forecast hook works from "
-        "a mid-fire truth state for horizons 3 and 6. Official resource units are "
-        "loaded from resources.csv without retuning."
+        f"Make `spread.model: fitted` the default for CORE / blackout runs, with "
+        f"burn_steps={best_k}, logit_offset={best_offset}, "
+        f"wind_speed_scale={best_ws}, burn_steps_slope={best_slope}. The two extra "
+        "parameters fix the late undershoot: fitted still has AUC of new_affected_6 "
+        "above the old model at every cutoff and its late affected counts are much "
+        "closer to CAL01 truth. The hybrid (fitted ranking, fire_sim total count) is "
+        "an option when a total count from fire_sim is available, but it is not the "
+        "default because it needs both models. Keep `spread.model: legacy` as the "
+        "config default for the existing Nilgiris demo and its tests, because those "
+        "synthetic states have no fuel_density layer and the fitted model needs it. "
+        "Keep fire_sim as a reference: it needs pandas/scipy/scikit-learn/joblib and "
+        "compatibility shims for the saved joblib model. The fit uses one labelled "
+        "scenario (CAL01), so re-check it on BLIND truth when labels exist. "
+        "`forecast_checkpoint.py` gives per-cell probabilities from a caller-supplied "
+        "state and respects available_step <= cutoff for weather. Official resource "
+        "units are loaded from resources.csv without retuning."
     )
     results = {
         "fire_sim": fs_eval,
         "fit": fit,
         "data_quality": dq,
         "calibration": {
-            "tuning": tuning,
+            "tuning": tuning_all,
             "rows": cal_rows,
-            "runtime_seconds": fitted_eval["runtime_seconds"],
+            "runtime_seconds": tuned_eval["runtime_seconds"],
             "seeds": seeds,
             "recommendation": rec,
         },
         "comparison": compare,
+        "fix": {
+            "baseline_params": {
+                "burn_steps": 4, "logit_offset": 0.0,
+                "wind_speed_scale": 1.0, "burn_steps_slope": 0.0,
+            },
+            "train_cutoffs": [18, 30, 42],
+            "heldout_cutoffs": [54, 66],
+            "tuning_train": tuning_train,
+            "tuning_all": tuning_all,
+            "baseline_rows": {str(k): v for k, v in baseline_eval["rows"].items()},
+            "train_only_rows": {str(k): v for k, v in train_only_eval["rows"].items()},
+            "final_rows": {str(k): v for k, v in tuned_eval["rows"].items()},
+        },
+        "diagnosis": diagnosis,
+        "hybrid": {"available": fs_stats is not None, "rows": hybrid_rows},
         "official_units": units_run,
         "forecast_hook": hook,
+        "forecast_checkpoint": forecast_eval,
     }
     OUTPUTS.mkdir(parents=True, exist_ok=True)
     (OUTPUTS / "core_calibration.json").write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
