@@ -19,12 +19,40 @@ Usage:
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 import argparse
 import csv
 import math
 from pathlib import Path
 
 import numpy as np
+
+try:
+    from agents.fireline_strategies import PriorityFirelineStrategy
+except Exception:  # pragma: no cover - optional dependency
+    PriorityFirelineStrategy = None
+
+_mock_simulate = None
+try:
+    import importlib.util
+
+    _mock_path = _REPO_ROOT / "platform" / "mock" / "make_mock.py"
+    if _mock_path.is_file():
+        _spec = importlib.util.spec_from_file_location(
+            "fireline_make_mock", _mock_path
+        )
+        if _spec is not None and _spec.loader is not None:
+            _mock_mod = importlib.util.module_from_spec(_spec)
+            _spec.loader.exec_module(_mock_mod)
+            _mock_simulate = getattr(_mock_mod, "simulate", None)
+except Exception:  # pragma: no cover - optional dependency
+    _mock_simulate = None
 
 from sim.config import apply_scenario, load_config
 from sim.engine import simulate
@@ -42,9 +70,16 @@ LEADERBOARD_COLS = [
     "distance_mean", "distance_std",
 ]
 STRATEGY_REGISTRY = {
-    "none": NoOpStrategy,
-    "nearest": NearestBurningStrategy,
+    "none": lambda cfg: NoOpStrategy(),
+    "nearest": lambda cfg: NearestBurningStrategy(),
 }
+if PriorityFirelineStrategy is not None:
+    STRATEGY_REGISTRY["risk"] = (
+        lambda cfg: PriorityFirelineStrategy(cfg, use_firebreaks=False)
+    )
+    STRATEGY_REGISTRY["risk_firebreak"] = (
+        lambda cfg: PriorityFirelineStrategy(cfg, use_firebreaks=True)
+    )
 _NAME_MAP = {
     "noop": "none",
     "noopstrategy": "none",
@@ -313,9 +348,10 @@ def export_burn_prob(strategy, state: dict, cfg: dict, n_runs: int,
     if strategy_obj is None:
         if name not in STRATEGY_REGISTRY:
             raise KeyError(
-                f"No strategy class for {name!r}; pass strategy_obj=..."
+                f"No strategy factory for {name!r}; pass strategy_obj=..."
             )
-        strategy_obj = STRATEGY_REGISTRY[name]
+        _factory = STRATEGY_REGISTRY[name]
+        strategy_obj = lambda f=_factory, c=cfg: f(c)
     out = Path(out_dir)
     results_dir = out / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -379,6 +415,103 @@ def export_leaderboard(runs: dict, seeds: list[int], out_dir: str | Path,
     return path
 
 
+def _sensitivity_stats(burns, confidence: float):
+    """Mean and two-sided confidence interval for burned cells."""
+    from scipy.stats import t as student_t
+
+    n = len(burns)
+    mean = float(np.asarray(burns, dtype=float).mean())
+    if n > 1:
+        std = float(np.asarray(burns, dtype=float).std(ddof=1))
+        half = float(student_t.ppf(1.0 - (1.0 - confidence) / 2.0, n - 1)
+                     * std / (len(burns) ** 0.5))
+    else:
+        half = 0.0
+    return mean, max(mean - half, 0.0), mean + half
+
+
+
+def export_sensitivity(cfg: dict, out_dir: str | Path,
+                       strategies: list[str] | None = None,
+                       layers: dict | None = None,
+                       wind: "np.ndarray | None" = None) -> Path:
+    """Write ``results/sensitivity.csv`` per contract section 8.
+
+    For each strategy and each ``n_units`` value in
+    ``cfg["sensitivity"]["n_units"]``, run the first
+    ``cfg["sensitivity"]["seeds"]`` run seeds and store the mean burned
+    cells plus the confidence interval.
+    """
+    if _mock_simulate is None:
+        raise RuntimeError("platform.mock.make_mock.simulate is not importable")
+    if not (isinstance(cfg, dict) and "sensitivity" in cfg and "runs" in cfg):
+        import yaml
+
+        with open(_REPO_ROOT / "platform" / "config.yaml", "r", encoding="utf-8") as f:
+            cfg = yaml.safe_load(f)
+    out = Path(out_dir)
+    results_dir = out / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    proc = out / "data" / "processed"
+    if layers is None:
+        layers = {}
+        layer_dirs = [proc, _REPO_ROOT / "platform" / "data" / "processed"]
+        for d in layer_dirs:
+            if all((d / f"{name}.npy").is_file() for name in
+                   ("elevation", "slope", "vegetation", "moisture", "risk_map")):
+                for name in ("elevation", "slope", "vegetation", "moisture", "risk_map"):
+                    layers[name] = np.load(d / f"{name}.npy", allow_pickle=False)
+                break
+        if not layers:
+            raise FileNotFoundError("processed layers not found for sensitivity")
+    if wind is None:
+        wind_candidates = [proc / "wind_schedule.npy",
+                           _REPO_ROOT / "platform" / "data" / "processed" / "wind_schedule.npy"]
+        for candidate in wind_candidates:
+            if candidate.is_file():
+                wind = np.load(candidate, allow_pickle=False)
+                break
+        if wind is None:
+            raise FileNotFoundError("wind_schedule.npy not found for sensitivity")
+
+    seeds_all = [int(s) for s in cfg["runs"]["seeds"]]
+    n_sens = int(cfg["sensitivity"]["seeds"])
+    sens_seeds = seeds_all[:n_sens]
+    n_units_list = [int(n) for n in cfg["sensitivity"]["n_units"]]
+    confidence = float(cfg["sensitivity"]["confidence"])
+    if strategies is None:
+        strategies = [s for s in STRATEGY_ORDER if s in STRATEGY_REGISTRY]
+    else:
+        strategies = [normalize_strategy_name(s) for s in strategies]
+
+    rows = []
+    for strategy in strategies:
+        for nu in n_units_list:
+            burns = np.asarray([
+                int(_mock_simulate(layers, wind, cfg, strategy, seed,
+                                   n_units=nu, record=False)["metrics"]["burned_cells"])
+                for seed in sens_seeds
+            ], dtype=float)
+            mean, lo, hi = _sensitivity_stats(burns, confidence)
+            rows.append({
+                "strategy": strategy,
+                "n_units": int(nu),
+                "mean_burned": float(mean),
+                "ci_low": float(lo),
+                "ci_high": float(hi),
+            })
+
+    path = results_dir / "sensitivity.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(
+            f, fieldnames=["strategy", "n_units", "mean_burned", "ci_low", "ci_high"]
+        )
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+    return path
+
+
 def _parse_seeds(text: str) -> list[int]:
     seeds: list[int] = []
     for part in str(text).split(","):
@@ -417,17 +550,17 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(
                 f"unknown strategy {label!r}; known: {sorted(STRATEGY_REGISTRY)}"
             )
-        cls = STRATEGY_REGISTRY[name]
+        factory = STRATEGY_REGISTRY[name]
         runs[name] = []
         for seed in seeds:
             state = make_state(cfg, seed=seed)
-            result = simulate(state, cls(), seed=seed, cfg=cfg)
+            result = simulate(state, factory(cfg), seed=seed, cfg=cfg)
             export_run(result, cfg, name, seed, out)
             runs[name].append(result)
         if args.burn_prob_runs > 0:
             state0 = make_state(cfg, seed=seeds[0])
             export_burn_prob(name, state0, cfg, args.burn_prob_runs, out,
-                             strategy_obj=cls)
+                             strategy_obj=lambda f=factory, c=cfg: f(c))
         print(f"exported {name}: {len(seeds)} run file(s)")
 
     first = next(iter(runs.values()))
