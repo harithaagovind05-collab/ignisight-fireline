@@ -196,8 +196,10 @@ layer, wind and unit files it uses.
   `prior_beta`, `wind_speed_ref`, `min_slope_factor`, `max_slope_factor`,
   plus `fitted` coefficients.
 - `units`: mapping with `source` (`resources_csv` default, or `list`),
-  `resources_file`, `items`, or a plain list of
-  `{id, speed_cells_per_step, capacity_cells, cooldown_steps, start: [r, c]}`.
+  `resources_file`, `dispatch_after_step` (default 12), `items`, or a plain
+  list of `{id, speed_cells_per_step, capacity_cells, cooldown_steps,
+  start: [r, c]}`. While step `t < units.dispatch_after_step`, strategies get
+  no orders and units stay at their start cells, so the fire runs unopposed.
 - `actions`: `suppress_radius`, `firebreak_length`,
   `firebreak_cooldown_extra`.
 - `layers_refresh`: `enabled`, `moisture_change_threshold`,
@@ -217,8 +219,9 @@ layer, wind and unit files it uses.
   the repo weather/moisture.
 - `scenarios`: name -> overrides for `weather_window`, `ignition`,
   `wind_dir_base_deg`, `wind_speed_base`, `wind_shifts`, `moisture`,
-  `num_units`. Shipped scenarios: `calm`, `windy_shift`,
-  `dry_multi_ignition`; each picks a real weather window, and explicit wind
+  `num_units`, and optional `n_steps` (72 or 144; overrides `max_steps` for
+  that scenario only). Shipped scenarios: `calm`, `windy_shift` (72 steps
+  by default), `dry_multi_ignition`; each picks a real weather window, and explicit wind
   or moisture overrides still replace the real window.
   `sim.config.apply_scenario(cfg, name)` returns a copy of the config with
   the overrides applied (`name=None` returns a plain copy).

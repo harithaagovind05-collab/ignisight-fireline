@@ -53,6 +53,7 @@ def _cfg(base_cfg, max_steps=25, units=None, ignition=None):
     cfg["spread"]["risk_alpha"] = 0.0
     cfg["spread"]["risk_weight_alpha"] = 0.0
     cfg["spread"]["prior_beta"] = 0.0
+    cfg.setdefault("units_options", {})["dispatch_after_step"] = 0
     if units is not None:
         cfg["units"] = units
     return cfg

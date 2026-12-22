@@ -25,8 +25,8 @@ from sim.realdata import (  # noqa: E402
     series_weather_at,
     weather_series_path,
 )
-from sim.state import make_state  # noqa: E402
-from sim.strategy import NoOpStrategy  # noqa: E402
+from sim.state import make_controlled_state, make_state  # noqa: E402
+from sim.strategy import NearestBurningStrategy, NoOpStrategy  # noqa: E402
 from sim.weather import weather_at  # noqa: E402
 
 CORE = REPO / "data" / "processed" / "core"
@@ -175,3 +175,75 @@ def test_legacy_public_fallback_still_works():
     state = make_state(legacy, seed=0)
     result = simulate(state, NoOpStrategy(), seed=0, cfg=legacy)
     assert result["fire_history"].shape[0] <= 6
+
+
+# --- Recommended defaults: dispatch_after_step=12, wind_shift n_steps=72 ---
+
+def test_recommended_defaults_in_config():
+    base = load_config(ROOT / "config.yaml")
+    assert base["units_options"]["dispatch_after_step"] == 12
+    cfg = apply_scenario(base, "wind_shift")
+    assert int(cfg["max_steps"]) == 72
+
+
+def test_scenario_n_steps_override():
+    base = load_config(ROOT / "config.yaml")
+    out = copy.deepcopy(base)
+    out["scenarios"]["windy_shift"]["n_steps"] = 144
+    assert int(apply_scenario(out, "wind_shift")["max_steps"]) == 144
+    out["scenarios"]["windy_shift"]["n_steps"] = 100
+    with pytest.raises(ValueError):
+        apply_scenario(out, "wind_shift")
+
+
+def test_dispatch_delays_first_order_and_keeps_units_home():
+    base = load_config(ROOT / "config.yaml")
+    cfg = copy.deepcopy(base)
+    cfg["max_steps"] = 30
+    cfg["repo_data"]["enabled"] = False
+    cfg["spread"]["model"] = "legacy"
+    cfg["units"] = [{"id": "u1", "speed_cells_per_step": 3.0,
+                     "capacity_cells": 1, "cooldown_steps": 6,
+                     "start": [32, 10]}]
+    cfg["units_options"]["dispatch_after_step"] = 12
+    cfg["ignition"] = []
+    state = make_controlled_state(cfg, fuel=1, moisture=0.35)
+    state["fire_state"][0, 0] = 1  # far burning cell keeps the run alive
+    state["burn_timer"][0, 0] = 1000
+    calls = []
+
+    class SpyStrategy:
+        def act(self, state, t):
+            calls.append(t)
+            return {"orders": [{"unit_id": "u1", "target": (32, 20),
+                               "action": "hold"}]}
+
+    res = simulate(state, SpyStrategy(), seed=0, cfg=cfg)
+    assert calls, "strategy was never called"
+    assert min(calls) == 12
+    assert all(t >= 12 for t in calls)
+    pos = res["unit_positions"][:, 0]
+    for i in range(12):
+        assert pos[i, 0] == 32 and pos[i, 1] == 10, f"unit moved at step {i}"
+    assert not (pos[12:, 0] == 32).all() or not (pos[12:, 1] == 10).all()
+
+
+def test_nearest_nonzero_and_deterministic_under_defaults():
+    base = load_config(ROOT / "config.yaml")
+    cfg = apply_scenario(base, "wind_shift")
+    seeds = [0, 1, 2]
+    nearest, noop = [], []
+    for seed in seeds:
+        state = make_state(cfg, seed=seed)
+        r1 = simulate(state, NearestBurningStrategy(), seed=seed, cfg=cfg)
+        r2 = simulate(state, NearestBurningStrategy(), seed=seed, cfg=cfg)
+        assert np.array_equal(r1["fire_history"], r2["fire_history"])
+        assert np.array_equal(r1["unit_positions"], r2["unit_positions"])
+        assert r1["burned_area_cells"] == r2["burned_area_cells"]
+        assert r1["actions_log"] == r2["actions_log"]
+        nearest.append(r1["burned_area_cells"])
+        noop.append(
+            simulate(state, NoOpStrategy(), seed=seed, cfg=cfg)["burned_area_cells"]
+        )
+    assert sum(nearest) / len(seeds) > 0, f"NearestBurning burned nothing: {nearest}"
+    assert sum(nearest) < sum(noop), f"nearest {nearest} vs noop {noop}"

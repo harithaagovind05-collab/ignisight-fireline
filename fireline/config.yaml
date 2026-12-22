@@ -129,6 +129,11 @@ spread:
 units:
   source: "resources_csv"
   resources_file: "../data/core/core_reference/resources.csv"
+  # Delay before units get orders, in 10-minute steps. While t <
+  # dispatch_after_step, strategies get no orders and units stay at their
+  # start cells, so the fire runs unopposed. 0 = dispatch at step 0.
+  # Recommended default from the 30-seed sweep (was 0 before the sweep).
+  dispatch_after_step: 12
   items:
     - {id: u1, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 0]}
     - {id: u2, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 63]}
@@ -192,6 +197,8 @@ moisture_base: 0.35
 #   wind_shifts:         list of wind shifts (empty list = no shifts)
 #   moisture:            base moisture value (0..1)
 #   num_units:           use only the first N units from units above
+#   n_steps:             optional scenario length in steps (72 or 144);
+#                        overrides max_steps for this scenario only
 scenarios:
   calm:
     weather_window: calm
@@ -201,6 +208,7 @@ scenarios:
     weather_window: windy
     ignition: [[8, 54]]      # platform dashboard wind_shift scenario (mock.ignition)
     num_units: 6             # official 6 units from core_reference/resources.csv
+    n_steps: 72              # recommended default for this scenario (was global max_steps 144)
   dry_multi_ignition:
     weather_window: dry
     ignition: [[28, 28], [36, 34], [44, 30]]

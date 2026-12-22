@@ -58,6 +58,7 @@ def _cfg(steps=20, units=None, ignition=None):
     cfg["max_steps"] = int(steps)
     cfg["repo_data"]["enabled"] = False  # synthetic, fast, no repo files
     cfg["spread"]["model"] = "legacy"  # legacy formula is the regression target
+    cfg.setdefault("units_options", {})["dispatch_after_step"] = 0  # old regression: dispatch at step 0
     cfg["units"] = [  # old 4-unit baseline for the history hash regression
         {"id": "u1", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [0, 0]},
         {"id": "u2", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [0, 63]},

@@ -90,6 +90,24 @@ def load_config(path: str | Path = "config.yaml") -> dict:
     else:
         cfg["units"] = raw_units or []
 
+    # Units stay at their start cells and strategies get no orders while
+    # t < units.dispatch_after_step. Default 0 = dispatch at step 0.
+    if isinstance(raw_units, dict):
+        raw_dispatch = raw_units.get("dispatch_after_step", 0)
+    else:
+        raw_dispatch = cfg.get("units_dispatch_after_step", 0)
+    try:
+        dispatch_after = int(raw_dispatch or 0)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"units.dispatch_after_step={raw_dispatch!r} must be a non-negative integer"
+        ) from exc
+    if dispatch_after < 0:
+        raise ValueError(
+            f"units.dispatch_after_step={dispatch_after} must be >= 0"
+        )
+    cfg["units_options"]["dispatch_after_step"] = dispatch_after
+
     actions = cfg["actions"]
     actions.setdefault("suppress_radius", 1.5)
     actions.setdefault("firebreak_length", 9)
@@ -170,6 +188,13 @@ def apply_scenario(cfg: dict, name: str | None = None) -> dict:
         out["_wind_override"] = True
     if "weather_window" in sc:
         weather["window"] = sc["weather_window"]
+    if "n_steps" in sc:
+        n_steps = int(sc["n_steps"])
+        if n_steps not in (72, 144):
+            raise ValueError(
+                f"scenario {resolved!r} n_steps={sc.get('n_steps')!r} must be 72 or 144"
+            )
+        out["max_steps"] = n_steps
     if "num_units" in sc:
         count = max(0, int(sc["num_units"]))
         out["units"] = copy.deepcopy((out.get("units") or [])[:count])

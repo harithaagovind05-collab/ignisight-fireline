@@ -54,6 +54,8 @@ class RingFirebreakStrategy(BaseStrategy):
 def _short_cfg(cfg, steps=25):
     c = copy.deepcopy(cfg)
     c["max_steps"] = steps
+    # These engine tests pin orders at step 0 (before dispatch_after_step=12).
+    c.setdefault("units_options", {})["dispatch_after_step"] = 0
     return c
 
 

@@ -68,7 +68,8 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         1. update weather (and write it to state["weather"])
         2. optional layer refresh (``refresh_layers``) when enabled and the
            weather changed beyond thresholds
-        3. ``strategy.act(state_copy, t)``
+        3. ``strategy.act(state_copy, t)`` (skipped while ``t`` is before
+           ``units.dispatch_after_step``)
         4. units move / act / cooldown (and legacy direct-cell keys)
         5. fire spreads (probabilistic, seeded)
         6. age burning cells (burn_timer -= 1; at 0 -> fire_state = 2)
@@ -117,6 +118,14 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
 
     if "units" not in st:
         st["units"] = make_units(cfg)
+    raw_units = cfg.get("units")
+    if isinstance(raw_units, dict):
+        raw_dispatch = raw_units.get("dispatch_after_step", 0)
+    else:
+        raw_dispatch = (cfg.get("units_options") or {}).get(
+            "dispatch_after_step", cfg.get("units_dispatch_after_step", 0)
+        )
+    dispatch_after_step = max(0, int(raw_dispatch or 0))
     if "weather" not in st:
         ws, wd, ms = weather_at(start_t, cfg)
         st["weather"] = {
@@ -217,10 +226,13 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
                         st[key] = arr.copy()
             last_refresh_weather = dict(weather)
 
-        # 3. Strategy
-        action = strategy.act(copy_state(st), t)
-        if not isinstance(action, dict):
-            action = {}
+        # 3. Strategy (no orders and all units stay before dispatch_after_step)
+        if t < dispatch_after_step:
+            action = {"orders": []}
+        else:
+            action = strategy.act(copy_state(st), t)
+            if not isinstance(action, dict):
+                action = {}
 
         # 4. Units (plus legacy direct-cell keys for old fixtures)
         for key in ("suppress", "firebreaks"):
