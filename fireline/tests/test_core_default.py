@@ -182,8 +182,12 @@ def test_legacy_public_fallback_still_works():
 def test_recommended_defaults_in_config():
     base = load_config(ROOT / "config.yaml")
     assert base["units_options"]["dispatch_after_step"] == 12
+    # Contract scenario runs the full 144 steps; the 72-step option is separate.
     cfg = apply_scenario(base, "wind_shift")
-    assert int(cfg["max_steps"]) == 72
+    assert int(cfg["max_steps"]) == 144
+    cfg72 = apply_scenario(base, "wind_shift_72")
+    assert int(cfg72["max_steps"]) == 72
+    assert cfg72["ignition"] == cfg["ignition"]
 
 
 def test_scenario_n_steps_override():

@@ -58,6 +58,7 @@ from sim.config import apply_scenario, load_config
 from sim.engine import simulate
 from sim.state import make_state
 from sim.strategy import NearestBurningStrategy, NoOpStrategy
+from sim.weather import weather_at
 
 ROOT = Path(__file__).resolve().parent
 SQRT2 = math.sqrt(2.0)
@@ -160,6 +161,47 @@ def _unit_id_map(cfg: dict, result: dict) -> dict:
     return mapping
 
 
+def _wind_schedule_array(result: dict, n_steps: int = 144,
+                         cfg: dict | None = None) -> np.ndarray:
+    """Wind schedule rows (n_steps, 2) float32: km/h and TOWARD degrees.
+
+    A run that stops early has fewer weather rows than ``n_steps``. With a
+    cfg, the remaining steps use the scenario weather series (not a repeat of
+    the last row), so every run and the dashboard wind file agree.
+    """
+    weather = result.get("weather_used") or result.get("weather_history") or []
+    rows = []
+    for w in weather[:n_steps]:
+        from_deg = float(w["wind_dir_from_deg"] if "wind_dir_from_deg" in w
+                         else w.get("wind_dir_deg", 0.0))
+        rows.append([
+            float(w.get("wind_speed", 0.0)) * 3.6,
+            (from_deg + 180.0) % 360.0,
+        ])
+    while len(rows) < n_steps:
+        t = len(rows)
+        if cfg is not None:
+            ws, wd, _ms = weather_at(t, cfg)
+            rows.append([float(ws) * 3.6, (float(wd) + 180.0) % 360.0])
+        elif rows:
+            rows.append(rows[-1])
+        else:
+            rows.append([0.0, 0.0])
+    return np.asarray(rows[:n_steps], dtype=np.float32)
+
+
+def _data_sources_for(cfg: dict) -> dict:
+    """Contract 5.6 data_sources dict: layers/weather/units each core|public."""
+    repo = cfg.get("repo_data") or {}
+    raw = str(repo.get("source", "core")).lower()
+    src = "public" if raw == "legacy_public" else "core"
+    weather_src = src
+    wcfg = cfg.get("weather") or {}
+    if str(wcfg.get("source", "weather_10min")) == "scenario_npz":
+        weather_src = "public"
+    return {"layers": src, "weather": weather_src, "units": src}
+
+
 def _risk_map_for(cfg: dict, seed: int) -> np.ndarray:
     state = make_state(cfg, seed=seed)
     return np.asarray(state["risk_map"], dtype=np.float64)
@@ -188,9 +230,26 @@ def _build_actions(result: dict, cfg: dict, up: np.ndarray,
     n_steps = up.shape[0] - 1
     cell_m = float(cfg.get("cell_size_m", 100.0))
     uid_map = _unit_id_map(cfg, result)
+    cooldowns = {
+        i: int((spec or {}).get("cooldown_steps", 0))
+        for i, spec in enumerate(cfg.get("units") or [])
+    }
     actions: list[dict] = []
     dropped: list[dict] = []
     occupied: set[tuple[int, int]] = set()
+    last_act: dict[int, int] = {}
+
+    def _stable_act_step(start: int, uid: int) -> int | None:
+        """First idle step >= start that keeps the contract cooldown gap."""
+        lo = int(start)
+        if uid in last_act:
+            lo = max(lo, last_act[uid] + int(cooldowns.get(uid, 0)) + 1)
+        for s in range(lo, n_steps):
+            if (s, uid) in occupied:
+                continue
+            if np.array_equal(up[s, uid], up[s + 1, uid]):
+                return s
+        return None
 
     def _base(uid: int, step: int, kind: str, target, distance: float,
               alignment: float) -> dict:
@@ -229,31 +288,36 @@ def _build_actions(result: dict, cfg: dict, up: np.ndarray,
             wvec = _wind_vector_grid(_wind_toward(wd_from))
             vec = (after[0] - before[0], after[1] - before[1])
             dist_m = _octile_cells(before, after) * cell_m
-            actions.append(_base(uid, step, "move", target, dist_m, _cosine(vec, wvec)))
+            # The contract move target is the destination cell the unit moves
+            # toward. An A* detour can step farther (Chebyshev) from the
+            # strategy target for one step, so record the actual destination.
+            move_target = [int(v) for v in after]
+            actions.append(_base(uid, step, "move", move_target,
+                                 dist_m, _cosine(vec, wvec)))
             occupied.add((step, uid))
 
         if kind in ("suppress", "firebreak"):
             if not moved:
-                act_step = step
+                cd_ok = (uid not in last_act or
+                         step - last_act[uid] > int(cooldowns.get(uid, 0)))
+                if (cd_ok and step < n_steps and (step, uid) not in occupied
+                        and np.array_equal(up[step, uid], up[step + 1, uid])):
+                    act_step = step
+                else:
+                    act_step = _stable_act_step(step + 1, uid)
                 pos = before
             else:
-                act_step = None
-                pos = after
-                for s in range(step + 1, n_steps):
-                    if (s, uid) in occupied:
-                        continue
-                    if np.array_equal(up[s, uid], up[s + 1, uid]):
-                        act_step = s
-                        pos = [int(v) for v in up[s, uid]]
-                        break
-                if act_step is None:
-                    dropped.append(dict(ev))
-                    continue
+                act_step = _stable_act_step(step + 1, uid)
+                pos = after if act_step is None else [int(v) for v in up[act_step, uid]]
+            if act_step is None:
+                dropped.append(dict(ev))
+                continue
             _ws, wd_from = _wind_at(result, act_step)
             wvec = _wind_vector_grid(_wind_toward(wd_from))
             tvec = (int(target[0]) - int(pos[0]), int(target[1]) - int(pos[1]))
             actions.append(_base(uid, act_step, kind, target, 0.0, _cosine(tvec, wvec)))
             occupied.add((act_step, uid))
+            last_act[uid] = act_step
 
     actions.sort(key=lambda a: (a["step"], a["unit_id"],
                                 0 if a["action"] == "move" else 1))
@@ -302,7 +366,16 @@ def export_run(result: dict, cfg: dict, strategy_name: str, seed: int,
 
     metrics_arr = np.empty((), dtype=object)
     metrics_arr[()] = metrics
+    ds_arr = np.empty((), dtype=object)
+    ds_arr[()] = _data_sources_for(cfg)
+    scenario = result.get("scenario") or cfg.get("_scenario_name")
     path = results_dir / f"{name}_{int(seed)}.npz"
+    extra = {
+        "wind_schedule": _wind_schedule_array(result, n_steps, cfg=cfg),
+        "data_sources": ds_arr,
+    }
+    if scenario:
+        extra["scenario_id"] = np.asarray(str(scenario))
     np.savez(
         path,
         fire_state=fs.astype(np.int8),
@@ -310,30 +383,18 @@ def export_run(result: dict, cfg: dict, strategy_name: str, seed: int,
         unit_actions=_object_array(actions),
         replan_events=np.empty(0, dtype=object),
         metrics=metrics_arr,
+        **extra,
     )
     return path
 
 
 def export_wind_schedule(result: dict, out_dir: str | Path,
-                         n_steps: int = 144) -> Path:
+                         n_steps: int = 144, cfg: dict | None = None) -> Path:
     """Write ``data/processed/wind_schedule.npy`` per contract section 3."""
     out = Path(out_dir)
     proc = out / "data" / "processed"
     proc.mkdir(parents=True, exist_ok=True)
-    weather = result.get("weather_used") or result.get("weather_history") or []
-    rows = []
-    for w in weather:
-        from_deg = float(w["wind_dir_from_deg"] if "wind_dir_from_deg" in w
-                         else w.get("wind_dir_deg", 0.0))
-        rows.append([
-            float(w.get("wind_speed", 0.0)) * 3.6,
-            (from_deg + 180.0) % 360.0,
-        ])
-    if not rows:
-        rows = [[0.0, 0.0]]
-    while len(rows) < n_steps:
-        rows.append(rows[-1])
-    arr = np.asarray(rows[:n_steps], dtype=np.float32)
+    arr = _wind_schedule_array(result, n_steps, cfg=cfg)
     path = proc / "wind_schedule.npy"
     np.save(path, arr)
     return path
@@ -485,14 +546,21 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
         strategies = [normalize_strategy_name(s) for s in strategies]
 
     rows = []
+    raw_rows = []
     for strategy in strategies:
         for nu in n_units_list:
-            burns = np.asarray([
-                int(_mock_simulate(layers, wind, cfg, strategy, seed,
-                                   n_units=nu, record=False)["metrics"]["burned_cells"])
-                for seed in sens_seeds
-            ], dtype=float)
-            mean, lo, hi = _sensitivity_stats(burns, confidence)
+            burns = []
+            for seed in sens_seeds:
+                burned = int(_mock_simulate(layers, wind, cfg, strategy, seed,
+                                            n_units=nu, record=False)["metrics"]["burned_cells"])
+                burns.append(burned)
+                raw_rows.append({
+                    "strategy": strategy,
+                    "n_units": int(nu),
+                    "seed": int(seed),
+                    "burned_cells": burned,
+                })
+            mean, lo, hi = _sensitivity_stats(np.asarray(burns, dtype=float), confidence)
             rows.append({
                 "strategy": strategy,
                 "n_units": int(nu),
@@ -508,6 +576,14 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
         )
         writer.writeheader()
         for row in rows:
+            writer.writerow(row)
+    raw_path = results_dir / "sensitivity_runs.csv"
+    with open(raw_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(
+            f, fieldnames=["strategy", "n_units", "seed", "burned_cells"]
+        )
+        writer.writeheader()
+        for row in raw_rows:
             writer.writerow(row)
     return path
 
@@ -565,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
 
     first = next(iter(runs.values()))
     if first:
-        export_wind_schedule(first[0], out)
+        export_wind_schedule(first[0], out, n_steps=int(cfg.get("max_steps", 144)), cfg=cfg)
     export_leaderboard(runs, seeds, out, cfg)
     print(f"wrote {out / 'results'} and {out / 'data' / 'processed'}")
     return 0

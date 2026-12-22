@@ -208,7 +208,13 @@ scenarios:
     weather_window: windy
     ignition: [[8, 54]]      # platform dashboard wind_shift scenario (mock.ignition)
     num_units: 6             # official 6 units from core_reference/resources.csv
-    n_steps: 72              # recommended default for this scenario (was global max_steps 144)
+    # Contract runs use the full max_steps (144 = 145 frames). For the
+    # 72-step sweep-style runs use the separate scenario wind_shift_72.
+  wind_shift_72:
+    weather_window: windy
+    ignition: [[8, 54]]      # same fire as wind_shift, 72-step length
+    num_units: 6
+    n_steps: 72              # recommended length for official-style 72-step runs
   dry_multi_ignition:
     weather_window: dry
     ignition: [[28, 28], [36, 34], [44, 30]]

@@ -126,8 +126,14 @@ def test_export_run_shapes_dtypes_frames_and_ids(tmp_path):
     path = export_run(result, cfg, "NoOp", 3, tmp_path)  # name maps to none
     assert path == tmp_path / "results" / "none_3.npz"
     data = _load(path)
-    assert set(data) == {"fire_state", "unit_positions", "unit_actions",
+    assert set(data) >= {"fire_state", "unit_positions", "unit_actions",
                          "replan_events", "metrics"}
+    # Contract 5.6 optional keys are written by the exporter too.
+    assert set(data) >= {"wind_schedule", "data_sources"}
+    assert data["wind_schedule"].shape == (10, 2)
+    assert data["wind_schedule"].dtype == np.float32
+    assert data["data_sources"].item() == {
+        "layers": "core", "weather": "core", "units": "core"}
     fs = data["fire_state"]
     up = data["unit_positions"]
     assert fs.shape == (11, 64, 64)

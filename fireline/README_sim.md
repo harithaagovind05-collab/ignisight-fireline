@@ -220,8 +220,9 @@ layer, wind and unit files it uses.
 - `scenarios`: name -> overrides for `weather_window`, `ignition`,
   `wind_dir_base_deg`, `wind_speed_base`, `wind_shifts`, `moisture`,
   `num_units`, and optional `n_steps` (72 or 144; overrides `max_steps` for
-  that scenario only). Shipped scenarios: `calm`, `windy_shift` (72 steps
-  by default), `dry_multi_ignition`; each picks a real weather window, and explicit wind
+  that scenario only). Shipped scenarios: `calm`, `windy_shift` (full
+  `max_steps`, 144 steps), `wind_shift_72` (same fire, 72 steps),
+  `dry_multi_ignition`; each picks a real weather window, and explicit wind
   or moisture overrides still replace the real window.
   `sim.config.apply_scenario(cfg, name)` returns a copy of the config with
   the overrides applied (`name=None` returns a plain copy).
