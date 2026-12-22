@@ -123,6 +123,13 @@ def main(argv: list[str] | None = None) -> int:
             if missing_layers:
                 line += " (core layers missing: " + ", ".join(str(m) for m in missing_layers) + ")"
             print(line)
+            files = info.get("core_layer_files") or {}
+            if files:
+                print("[run_all] core layer files: " + ", ".join(
+                    f"{k}={v}" for k, v in files.items()))
+        if isinstance(info, dict) and isinstance(info.get("weather"), dict):
+            w = info["weather"]
+            print(f"[run_all] weather: {w.get('source')} ({w.get('file')})")
         if isinstance(info, dict) and isinstance(info.get("units"), dict):
             units_info = info["units"]
             if units_info.get("found"):
@@ -145,7 +152,13 @@ def main(argv: list[str] | None = None) -> int:
         print("[run_all] real adapters and partial contract checks passed")
         return 0
 
+    saved: dict[str, bytes] = {}
     if args.mock:
+        proc = ROOT / "data" / "processed"
+        # Teammate exports in data/processed are tracked files. Save them so a
+        # mock build does not clobber the real exported layers in the repo.
+        if proc.exists():
+            saved = {p.name: p.read_bytes() for p in proc.iterdir() if p.is_file()}
         from mock.make_mock import build_all
         build_all(ROOT)
         print(f"[run_all] mock data written in {time.time() - t0:.1f}s")
@@ -163,7 +176,14 @@ def main(argv: list[str] | None = None) -> int:
             print("[run_all] use --mock for the Phase 1 data set or --real for the real-data adapters.")
             return 2
 
+    def restore_saved() -> None:
+        if saved:
+            proc = ROOT / "data" / "processed"
+            for name, data in saved.items():
+                (proc / name).write_bytes(data)
+
     if args.skip_check:
+        restore_saved()
         return 0
 
     from check_contract import main as check_main
@@ -171,6 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.mock:
         check_args.append("--mock")
     check_code = int(check_main(check_args))
+    # Restore tracked teammate layers before pytest: tests/test_risk_map.py
+    # checks the exported real risk map in data/processed, not the mock one.
+    restore_saved()
 
     # The full-size test builds the mock again, so run it here; plain pytest skips it.
     # FIRELINE_IN_TEST=1 stops recursion when run_all is started from a pytest test.

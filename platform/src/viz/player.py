@@ -433,7 +433,11 @@ def core_vs_supplementary_rows(root: Path | str | None = None) -> list[list[str]
         detail += "; core layers missing: " + ", ".join(str(m) for m in missing)
     rows = [["Layers", layer_source, detail]]
     weather = payload.get("weather") or {}
-    rows.append(["Weather (wind)", str(weather.get("source", "unknown")), "wind_schedule.npy"])
+    weather_file = weather.get("file")
+    weather_detail = f"{weather_file} -> wind_schedule.npy" if weather_file else "wind_schedule.npy"
+    if weather.get("note"):
+        weather_detail += f" ({weather['note']})"
+    rows.append(["Weather (wind)", str(weather.get("source", "unknown")), weather_detail])
     risk = payload.get("risk_map") or {}
     rows.append(["Risk map", str(risk.get("source", "unknown")), "scenario risk_map.npy"])
     units = payload.get("units") or {}

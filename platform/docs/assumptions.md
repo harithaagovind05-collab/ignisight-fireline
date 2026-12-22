@@ -18,19 +18,31 @@
   They are not tuned to look good.
 - A burning cell spreads for two steps and then becomes burnt (state 2). The
   real engine sets its own timing.
-- All mock numbers are fake. They exist to build and test the dashboard.
+- Mock strategy ordering is constructed; mock numbers are not results.
 
 ## Real-data adapters (real profile)
 
 - `run_all.py --real` copies the four fire layers (elevation, slope,
   vegetation, moisture), the scenario risk map and the scenario wind series
   into `data_real/processed/`. It does not change teammate files.
-- Layer selection uses `paths.layer_source` (default `core`). If
-  `data/processed/core/` has all four layers at grid size
-  (`64 x 64`, float32) they are copied from core. Otherwise all four come
+- Layer selection uses `paths.layer_source` (default `core`) and the file map
+  in `paths.core_layer_files` (`vegetation` -> `fuel_density.npy`,
+  `moisture` -> `fuel_moisture.npy`, `elevation` and `slope` as is). If
+  `data/processed/core/` has all four files at grid size (`64 x 64`, float32,
+  finite, contract range) they are copied from core. Otherwise all four come
   from the public supplementary layers and `data_real/data_source.json`
   records `"layer_source": "public"` and `"core_layers_missing": [...]`.
-  The risk map and wind series are always from the public scenario files.
+  The risk map is always from the public scenario files.
+- Core `fuel_density.npy` and `fuel_moisture.npy` are in 0..1 and are used as
+  the contract `vegetation` and `moisture` layers. The numeric range matches,
+  but the exact physical meaning of core `fuel_density` is not documented in
+  the contract. It is not confirmed to equal WorldCover vegetation cover.
+- Wind: if core `wind_hourly.npz` exists and covers 24 hourly values (hours
+  0..23, m/s, FROM direction, `wind_u`/`wind_v` components), the real adapter
+  averages `wind_u` and `wind_v` over the grid, interpolates the hourly series
+  to the 144 ten-minute steps (the 6 steps after hour 23 hold the hour-23
+  value), converts m/s to km/h (x 3.6) and FROM to TOWARD (+180 mod 360).
+  Otherwise it falls back to the public scenario `.npz` wind series.
 - Units come from core `core_reference/resources.csv` (path in
   `paths.core_resources`), written to `data_real/units.json`. The start cell
   `Cxxxx` maps to `row = id // grid_size`, `col = id % grid_size`.

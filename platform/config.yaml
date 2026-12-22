@@ -123,6 +123,12 @@ paths:
   real_results: "results_real"    # real run files and summaries
   layer_source: core              # core | public (default core; falls back to public)
   core_layers: "../data/processed/core"   # cleaned core layers (repo root)
+  # Contract layer name -> core file name inside paths.core_layers.
+  core_layer_files:
+    elevation: elevation.npy
+    slope: slope.npy
+    vegetation: fuel_density.npy
+    moisture: fuel_moisture.npy
   core_resources: "../real dataset/core_reference/resources.csv"  # core unit table
 
 # Platform strategy name -> teammate (fireline / agents-role3) strategy name.
@@ -144,7 +150,7 @@ player:
 
 # Numbers below are used by the mock generator only (Phase 1).
 mock:
-  base_spread_rate: 0.10         # base chance per step that fire spreads to one neighbour
+  base_spread_rate: 0.14         # base chance per step that fire spreads to one neighbour (mock ordering)
   weather_factor_at_end: 0.45    # spread multiplier at step 144 after the wind shift
   firebreak_half_length: 2       # firebreak line: 2*half_length + 1 cells, perpendicular to wind
   fire_jump_cells: 30            # new burning cells in one step that count as a fire_jump
@@ -152,3 +158,4 @@ mock:
   elevation_range_m: [350.0, 2450.0]
   wind_speed_noise: 0.10         # relative noise on wind speed
   # Mock units use the per-unit rules in units.per_unit (same 6 units as core).
+  # Mock strategy ordering is constructed; mock numbers are not results.
