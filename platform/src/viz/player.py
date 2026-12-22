@@ -111,30 +111,49 @@ def data_profile(cfg: dict) -> str:
     return str(cfg.get("data_profile", "mock")).lower()
 
 
+def mock_processed_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("mock_processed", "data_mock/processed")).strip("/")
+
+
+def mock_results_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("mock_results", "results_mock")).strip("/")
+
+
 def real_root_rel(cfg: dict) -> str:
     paths = cfg.get("paths") or {}
     return _norm_rel(paths.get("real_root", "data_real")).strip("/")
 
 
-def real_results_rel(cfg: dict) -> str:
+def real_results_root_rel(cfg: dict) -> str:
     paths = cfg.get("paths") or {}
     return _norm_rel(paths.get("real_results", "results_real")).strip("/")
+
+
+def real_processed_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("real_processed", "data/processed")).strip("/")
+
+
+def real_results_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("real_results_profile", "results")).strip("/")
+
 
 
 def processed_rel(cfg: dict, name: str) -> str:
     """Processed-file path for the active profile (mock or real)."""
     if data_profile(cfg) == "real":
-        return f"{real_root_rel(cfg)}/processed/{name}"
-    base = _norm_rel(cfg["paths"]["processed"]).rstrip("/")
-    return f"{base}/{name}"
+        return f"{real_processed_rel(cfg)}/{name}"
+    return f"{mock_processed_rel(cfg)}/{name}"
 
 
 def results_rel(cfg: dict, name: str) -> str:
     """Results-file path for the active profile (mock or real)."""
     if data_profile(cfg) == "real":
         return f"{real_results_rel(cfg)}/{name}"
-    base = _norm_rel(cfg["paths"]["results"]).rstrip("/")
-    return f"{base}/{name}"
+    return f"{mock_results_rel(cfg)}/{name}"
 
 
 def processed_dir(cfg: dict) -> str:

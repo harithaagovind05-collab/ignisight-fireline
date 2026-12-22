@@ -154,11 +154,6 @@ def main(argv: list[str] | None = None) -> int:
 
     saved: dict[str, bytes] = {}
     if args.mock:
-        proc = ROOT / "data" / "processed"
-        # Teammate exports in data/processed are tracked files. Save them so a
-        # mock build does not clobber the real exported layers in the repo.
-        if proc.exists():
-            saved = {p.name: p.read_bytes() for p in proc.iterdir() if p.is_file()}
         from mock.make_mock import build_all
         build_all(ROOT)
         print(f"[run_all] mock data written in {time.time() - t0:.1f}s")

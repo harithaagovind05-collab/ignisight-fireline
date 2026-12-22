@@ -55,6 +55,9 @@ def small_config(tmp_path, **changes):
     """Small, fast config for mock tests. Same structure as config.yaml."""
     cfg = load_config(ROOT)
     cfg = copy.deepcopy(cfg)
+    cfg.setdefault("paths", {})
+    cfg["paths"]["mock_processed"] = "data/processed"
+    cfg["paths"]["mock_results"] = "results"
     cfg["grid"]["size"] = 16
     cfg["time"]["n_steps"] = 24
     cfg["runs"]["seeds"] = [7, 13, 21]

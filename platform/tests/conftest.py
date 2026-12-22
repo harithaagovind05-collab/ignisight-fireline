@@ -42,8 +42,12 @@ def mock_project(tmp_path_factory):
     from mock.make_mock import build_all
 
     root = tmp_path_factory.mktemp("fireline_mock")
+    cfg = fast_test_config()
+    cfg.setdefault("paths", {})
+    cfg["paths"]["mock_processed"] = "data/processed"
+    cfg["paths"]["mock_results"] = "results"
     (root / "config.yaml").write_text(
-        yaml.safe_dump(fast_test_config(), sort_keys=False), encoding="utf-8"
+        yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8"
     )
     build_all(root)
     return root
@@ -55,9 +59,14 @@ def full_size_project(tmp_path_factory):
     from mock.make_mock import build_all
 
     root = tmp_path_factory.mktemp("fireline_full")
-    (root / "config.yaml").write_text(
-        (ROOT / "config.yaml").read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    cfg_text = (ROOT / "config.yaml").read_text(encoding="utf-8")
+    (root / "config.yaml").write_text(cfg_text, encoding="utf-8")
+    import yaml as _y
+    _cfg = _y.safe_load(cfg_text)
+    _cfg.setdefault("paths", {})
+    _cfg["paths"]["mock_processed"] = "data/processed"
+    _cfg["paths"]["mock_results"] = "results"
+    (root / "config.yaml").write_text(_y.safe_dump(_cfg, sort_keys=False), encoding="utf-8")
     build_all(root)
     return root
 

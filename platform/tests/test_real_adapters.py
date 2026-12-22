@@ -48,6 +48,10 @@ def make_real_project(tmp_path, profile="mock", risk_range=(0.1, 0.9),
     cfg = _config()
     cfg["data_profile"] = profile
     cfg["paths"]["scenario"] = "wind_shift"
+    cfg["paths"]["real_processed"] = "data_real/processed"
+    cfg["paths"]["real_results_profile"] = "results_real"
+    cfg["paths"]["mock_processed"] = "data/processed"
+    cfg["paths"]["mock_results"] = "results"
     (platform / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
 
     public = repo / "data" / "processed" / "public"
@@ -290,6 +294,10 @@ def test_profile_switch_loads_right_folder(tmp_path):
 
     cfg = _config()
     cfg["data_profile"] = "real"
+    cfg["paths"]["real_processed"] = "data_real/processed"
+    cfg["paths"]["real_results_profile"] = "results_real"
+    cfg["paths"]["mock_processed"] = "data/processed"
+    cfg["paths"]["mock_results"] = "results"
     _write_cfg(platform, cfg)
 
     cfg_real = player_data.load_config(platform_str)
@@ -323,6 +331,10 @@ def test_real_mode_pages_show_owner_messages_not_mock_numbers(tmp_path, monkeypa
     platform, info = make_real_project(tmp_path)
     cfg = _config()
     cfg["data_profile"] = "real"
+    cfg["paths"]["real_processed"] = "data_real/processed"
+    cfg["paths"]["real_results_profile"] = "results_real"
+    cfg["paths"]["mock_processed"] = "data/processed"
+    cfg["paths"]["mock_results"] = "results"
     _write_cfg(platform, cfg)
 
     # Page 1: real layers and risk map load; missing model metrics show owner;

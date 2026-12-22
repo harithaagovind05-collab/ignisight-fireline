@@ -164,12 +164,12 @@ def profile_data_dirs(cfg: dict | None) -> tuple[str, str]:
     paths = cfg.get("paths") or {}
     profile = str(cfg.get("data_profile", "mock")).lower()
     if profile == "real":
-        real_root = _norm_rel(paths.get("real_root", "data_real")).strip("/")
-        real_results = _norm_rel(paths.get("real_results", "results_real")).strip("/")
-        return f"{real_root}/processed", real_results
-    processed = _norm_rel(paths.get("processed", "data/processed")).strip("/")
-    results = _norm_rel(paths.get("results", "results")).strip("/")
-    return processed, results
+        real_processed = _norm_rel(paths.get("real_processed", "data/processed")).strip("/")
+        real_results = _norm_rel(paths.get("real_results_profile", "results")).strip("/")
+        return real_processed, real_results
+    mock_processed = _norm_rel(paths.get("mock_processed", "data_mock/processed")).strip("/")
+    mock_results = _norm_rel(paths.get("mock_results", "results_mock")).strip("/")
+    return mock_processed, mock_results
 
 
 def step_budget(speed) -> int:

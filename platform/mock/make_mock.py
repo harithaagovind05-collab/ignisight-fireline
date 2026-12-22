@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -512,8 +513,9 @@ def summarize_runs(runs: dict[str, list[dict]]) -> pd.DataFrame:
 def build_all(root: Path = ROOT) -> dict:
     root = Path(root)
     cfg = load_config(root)
-    proc = root / "data" / "processed"
-    results = root / "results"
+    paths = cfg.get("paths") or {}
+    proc = root / str(paths.get("mock_processed", "data_mock/processed")).replace("/", os.sep)
+    results = root / str(paths.get("mock_results", "results_mock")).replace("/", os.sep)
     proc.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
 
