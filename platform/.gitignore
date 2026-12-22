@@ -2,3 +2,5 @@ wheels/
 results/data_source.json
 data_real/
 results_real/
+# Generated metrics: mock generator and real adapters write this file.
+data/processed/model_metrics.json

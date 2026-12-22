@@ -332,6 +332,7 @@ def test_methods_missing_docs_show_path_and_owner(mock_project, monkeypatch):
     assert "docs/assumptions.md" in errors
     assert "docs/limitations.md" in errors
     assert "docs/datasets.md" in errors
+    assert "docs/data_sources.md" in errors
     assert "Integration" in errors
 
 
@@ -339,7 +340,7 @@ def test_methods_page_renders_docs_and_model_metrics(mock_project, monkeypatch, 
     root = tmp_path / "methods_docs"
     shutil.copytree(mock_project, root)
     (root / "docs").mkdir()
-    for name in ("cleaning_log.md", "assumptions.md", "limitations.md", "datasets.md"):
+    for name in ("cleaning_log.md", "assumptions.md", "limitations.md", "datasets.md", "data_sources.md"):
         shutil.copy(ROOT / "docs" / name, root / "docs" / name)
     at = _run_page(root, monkeypatch, PAGES["8_Methods"])
     assert not at.exception, [e.message for e in at.exception]
@@ -351,6 +352,26 @@ def test_methods_page_renders_docs_and_model_metrics(mock_project, monkeypatch, 
     assert "Core datasets" in md and "Supplementary datasets" in md
     assert "Unit model and strategies" in md or any("Unit model and strategies" in h.value for h in at.header)
     assert "0.910" in [m.value for m in at.metric]
+
+
+def test_methods_page_shows_data_sources_and_licences(mock_project, monkeypatch, tmp_path):
+    root = tmp_path / "methods_sources"
+    shutil.copytree(mock_project, root)
+    (root / "docs").mkdir(exist_ok=True)
+    for name in ("cleaning_log.md", "assumptions.md", "limitations.md", "datasets.md", "data_sources.md"):
+        shutil.copy(ROOT / "docs" / name, root / "docs" / name)
+
+    at = _run_page(root, monkeypatch, PAGES["8_Methods"])
+    assert not at.exception, [e.message for e in at.exception]
+    assert not at.error, [e.value for e in at.error]
+    assert any("Data sources and licences" in h.value for h in at.header)
+    md = " ".join(m.value for m in at.markdown)
+    assert "Copernicus DEM GLO-30" in md
+    assert "WorldCover" in md
+    assert "Open-Meteo" in md
+    assert "produced using Copernicus WorldDEM-30" in md
+    assert "© ESA WorldCover project 2021" in md
+    assert "Weather data by Open-Meteo.com" in md
 
 
 def test_page5_reads_wind_shift_step_from_config(mock_project, monkeypatch, tmp_path):

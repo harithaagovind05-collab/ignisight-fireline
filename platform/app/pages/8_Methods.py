@@ -1,8 +1,8 @@
 """Methods page (Phase 4).
 
 Offline summary of pipeline, data cleaning, model validation, simulation
-assumptions, unit model, limitations and datasets. Missing docs show their
-path and owner role instead of a blank section.
+assumptions, unit model, limitations, datasets and data sources/licences.
+Missing docs show their path and owner role instead of a blank section.
 """
 from __future__ import annotations
 
@@ -146,3 +146,7 @@ _render_doc("docs/limitations.md")
 # 7. Datasets used (core vs supplementary)
 st.header("Datasets used")
 _render_doc("docs/datasets.md")
+
+# 8. Data sources and licences
+st.header("Data sources and licences")
+_render_doc("docs/data_sources.md")

@@ -64,6 +64,18 @@ pytest -q                              # project test suite (pytest.ini: testpat
 streamlit run app/main.py              # dashboard at http://localhost:8501
 ```
 
+The platform dashboard and mock pipeline use their own environment and requirements:
+
+```powershell
+cd platform
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python run_all.py --mock          # build mock data, check contract, run platform tests
+python run_all.py --real          # build real-data adapters and show coverage (exit 2 until complete)
+streamlit run app/Home.py --server.address 127.0.0.1 --browser.gatherUsageStats false
+```
+
 Other test suites live in their own folders and run separately from the project suite:
 
 ```powershell
@@ -94,6 +106,7 @@ summit-expedition/
 |-- requirements.txt
 |-- verify_setup.py
 |-- app/main.py            Streamlit dashboard
+|-- platform/              platform dashboard, mock pipeline, real adapters and contract checker (own venv and requirements.txt)
 |-- data/
 |   |-- raw/               provided datasets (not committed)
 |   `-- processed/         cleaned data and 64x64 layers
