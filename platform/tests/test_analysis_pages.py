@@ -391,4 +391,4 @@ def test_page5_reads_wind_shift_step_from_config(mock_project, monkeypatch, tmp_
     assert not at.exception, [e.message for e in at.exception]
     captions = " ".join(c.value for c in at.caption)
     assert "Shift step: 123" in captions
-    assert "injected wind shift" in captions
+    assert "No wind shift applied in this run" in captions

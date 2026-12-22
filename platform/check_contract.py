@@ -383,7 +383,7 @@ def check_model_metrics(proc: Path, cfg: dict, base_rel: str = "data/processed")
 
 
 def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, n_units: int, cfg: dict,
-              base_rel: str = "results"):
+              base_rel: str = "results", proc: Path | None = None, proc_rel: str = "data/processed"):
     def run() -> str:
         rel = f"{base_rel}/{strategy}_{seed}.npz"
         p = results / f"{strategy}_{seed}.npz"
@@ -397,6 +397,39 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
             raw_actions = z["unit_actions"]
             raw_events = z["replan_events"]
             raw_metrics = z["metrics"]
+            _keys = set(z.files)
+            _run_wind = z["wind_schedule"] if "wind_schedule" in _keys else None
+            _run_data_sources = None
+            if "data_sources" in _keys:
+                try:
+                    _run_data_sources = z["data_sources"]
+                    if isinstance(_run_data_sources, np.ndarray):
+                        _run_data_sources = (_run_data_sources.item()
+                                            if _run_data_sources.shape == ()
+                                            else _run_data_sources.tolist())
+                except Exception:  # noqa: BLE001
+                    _run_data_sources = None
+            _run_layer_source = None
+            if "layer_source" in _keys:
+                try:
+                    v = z["layer_source"]
+                    _run_layer_source = v.item() if isinstance(v, np.ndarray) and v.shape == () else (v.tolist() if isinstance(v, np.ndarray) else v)
+                except Exception:  # noqa: BLE001
+                    _run_layer_source = None
+            _run_layer_hash = None
+            if "layer_hash" in _keys:
+                try:
+                    v = z["layer_hash"]
+                    _run_layer_hash = v.item() if isinstance(v, np.ndarray) and v.shape == () else (v.tolist() if isinstance(v, np.ndarray) else v)
+                except Exception:  # noqa: BLE001
+                    _run_layer_hash = None
+            _run_layers = None
+            if "layers" in _keys:
+                try:
+                    v = z["layers"]
+                    _run_layers = v.item() if isinstance(v, np.ndarray) and v.shape == () else (v.tolist() if isinstance(v, np.ndarray) else v)
+                except Exception:  # noqa: BLE001
+                    _run_layers = None
 
         rules = unit_rules(cfg, n_units)
         speeds = [float(r["speed_cells_per_step"]) for r in rules]
@@ -525,6 +558,82 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
                f"distance={mt['distance']} != sum of action distances {total_dist:.1f}")
         if strategy == "none":
             expect(int(mt["units_used"]) == 0 and float(mt["distance"]) == 0.0, "strategy none must not use units")
+
+        # Optional consistency: wind_schedule vs dashboard wind.
+        wind_tol = float((cfg.get("checks") or {}).get("wind_tolerance", 0.1))
+        recorded_wind = _run_wind if '_run_wind' in locals() else None
+        if recorded_wind is not None:
+            rw = np.asarray(recorded_wind)
+            expect(rw.shape == (n_steps, 2), f"wind_schedule shape {rw.shape} != {(n_steps, 2)}")
+            expect(rw.dtype in (np.float32, np.float64), f"wind_schedule dtype {rw.dtype} not float")
+            expect(bool(np.isfinite(rw).all()), "wind_schedule contains NaN or inf")
+            dash_wind = None
+            if proc is not None:
+                dw_path = Path(proc) / "wind_schedule.npy"
+                if dw_path.exists():
+                    dash_wind = np.load(dw_path, allow_pickle=False)
+            if dash_wind is not None:
+                expect(np.asarray(dash_wind).shape == rw.shape,
+                       f"wind_schedule shape {rw.shape} != dashboard {np.asarray(dash_wind).shape}")
+                if not np.allclose(rw, np.asarray(dash_wind), atol=wind_tol, rtol=0.0):
+                    raise AssertionError("run used different wind than dashboard")
+        else:
+            # only warn if the run file has no wind_schedule key at all
+            if "wind_schedule" not in keys:
+                raise OutcomeWarning("run does not record its wind")
+
+        # Optional consistency: layers (source name or hash).
+        dash_layer_source = None
+        if proc is not None:
+            # try data_source.json next to processed parent
+            try:
+                ds_path = Path(proc).parent / "data_source.json"
+                if ds_path.exists():
+                    _p = json.loads(ds_path.read_text(encoding="utf-8"))
+                    if isinstance(_p, dict) and "layer_source" in _p:
+                        dash_layer_source = str(_p["layer_source"])
+            except Exception:  # noqa: BLE001
+                dash_layer_source = None
+        if dash_layer_source is None:
+            dash_layer_source = str((cfg.get("paths") or {}).get("layer_source", "core")).lower()
+
+        recorded_layer = None
+        if isinstance(_run_data_sources, dict) and "layers" in _run_data_sources:
+            recorded_layer = _run_data_sources.get("layers")
+        elif _run_layer_source is not None:
+            recorded_layer = _run_layer_source
+        elif _run_layers is not None:
+            recorded_layer = _run_layers
+
+        if recorded_layer is not None:
+            # normalise dict->value if needed
+            if isinstance(recorded_layer, dict):
+                # use first value if all same, else the dict itself
+                vals = list(recorded_layer.values())
+                if vals and all(v == vals[0] for v in vals):
+                    recorded_layer = vals[0]
+            if isinstance(recorded_layer, str):
+                if recorded_layer.lower() in ("core", "public"):
+                    if recorded_layer.lower() != str(dash_layer_source).lower():
+                        raise AssertionError("run used different layers than dashboard")
+            # layer hash comparison
+            if _run_layer_hash is not None and proc is not None:
+                try:
+                    import hashlib as _hl
+                    h = _hl.sha256()
+                    for name in ("elevation", "slope", "vegetation", "moisture"):
+                        lp = Path(proc) / f"{name}.npy"
+                        if lp.exists():
+                            h.update(np.load(lp, allow_pickle=False).tobytes())
+                    if str(_run_layer_hash) != h.hexdigest():
+                        raise AssertionError("run used different layers than dashboard")
+                except AssertionError:
+                    raise
+                except Exception:  # noqa: BLE001
+                    pass
+        else:
+            if not (isinstance(_run_data_sources, dict) and "layers" in (_run_data_sources or {})):
+                raise OutcomeWarning("run does not record its layers")
 
         return (f"burned={mt['burned_cells']}, contained@{mt['containment_step']}, "
                 f"actions={len(actions)}, events={len(events)}")
@@ -817,7 +926,8 @@ def build_report(root: Path = ROOT, mock: bool = True, partial: bool = False,
     for strategy in STRATEGIES:
         for seed in seeds:
             rep.add(f"{results_rel}/{strategy}_{seed}.npz",
-                    check_run(results, strategy, seed, n_steps, size, n_units, cfg, base_rel=results_rel))
+                    check_run(results, strategy, seed, n_steps, size, n_units, cfg,
+                             base_rel=results_rel, proc=proc, proc_rel=proc_rel))
     for strategy in STRATEGIES:
         rep.add(f"{results_rel}/burn_prob_{strategy}.npz",
                 check_burn_prob(results, strategy, n_steps, size, every, cfg, base_rel=results_rel))

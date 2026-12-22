@@ -377,6 +377,61 @@ def data_source_notice(root: Path | str | None = None) -> str | None:
     return "data source unknown"
 
 
+def _circular_diff_deg(a: float, b: float) -> float:
+    return abs((float(b) - float(a) + 180.0) % 360.0 - 180.0)
+
+
+def wind_shift_in_run(wind, shift_step: int, shift_deg: float, window: int = 6) -> bool:
+    """True when the run wind turns at least shift_deg*0.5 within `window` steps of shift_step."""
+    try:
+        arr = np.asarray(wind)
+    except Exception:  # noqa: BLE001
+        return False
+    if arr.ndim != 2 or arr.shape[1] < 2 or arr.shape[0] == 0:
+        return False
+    n = int(arr.shape[0])
+    step = int(shift_step)
+    if step < 0 or step >= n:
+        return False
+    threshold = float(shift_deg) * 0.5
+    pre_dir = float(arr[step - 1, 1]) if step > 0 else float(arr[0, 1])
+    end = min(n, step + int(window) + 1)
+    for i in range(step, end):
+        if _circular_diff_deg(pre_dir, float(arr[i, 1])) >= threshold:
+            return True
+    return False
+
+
+def run_data_sources(run) -> dict | None:
+    """Return the run's data_sources dict, or None if missing/invalid."""
+    if not isinstance(run, dict):
+        return None
+    ds = run.get("data_sources")
+    if isinstance(ds, dict):
+        return ds
+    return None
+
+
+def run_data_sources_all_core(run) -> bool:
+    ds = run_data_sources(run)
+    if not ds:
+        return False
+    for key in ("layers", "weather", "units"):
+        if str(ds.get(key, "")).lower() != "core":
+            return False
+    return True
+
+
+def data_sources_warning(runs) -> str | None:
+    """Warning text if any run is missing data_sources or not all core."""
+    items = runs if isinstance(runs, (list, tuple)) else [runs]
+    for run in items:
+        if not run_data_sources_all_core(run):
+            return ("Run data_sources is missing or not all core "
+                    "(layers/weather/units must all be 'core').")
+    return None
+
+
 def data_source_payload(root: Path | str | None = None) -> dict | None:
     """Parsed data_source.json of the active profile, or None."""
     root_path = Path(root) if root is not None else project_root()

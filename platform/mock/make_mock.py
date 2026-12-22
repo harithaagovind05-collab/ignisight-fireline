@@ -446,15 +446,17 @@ def object_array(items: list) -> np.ndarray:
     return arr
 
 
-def save_run(path: Path, res: dict) -> None:
-    np.savez(
-        path,
-        fire_state=res["fire_state"].astype(np.int8),
-        unit_positions=res["unit_positions"].astype(np.int16),
-        unit_actions=object_array(res["unit_actions"]),
-        replan_events=object_array(res["replan_events"]),
-        metrics=np.array(res["metrics"], dtype=object),
-    )
+def save_run(path: Path, res: dict, wind: np.ndarray | None = None) -> None:
+    payload = {
+        "fire_state": res["fire_state"].astype(np.int8),
+        "unit_positions": res["unit_positions"].astype(np.int16),
+        "unit_actions": object_array(res["unit_actions"]),
+        "replan_events": object_array(res["replan_events"]),
+        "metrics": np.array(res["metrics"], dtype=object),
+    }
+    if wind is not None:
+        payload["wind_schedule"] = np.asarray(wind, dtype=np.float32)
+    np.savez(path, **payload)
 
 
 def metrics_from_confusion_matrix(confusion_matrix) -> dict:
@@ -545,7 +547,7 @@ def build_all(root: Path = ROOT) -> dict:
     for strategy in STRATEGIES:
         for seed in seeds:
             res = simulate(layers, wind, cfg, strategy, seed, record=True)
-            save_run(results / f"{strategy}_{seed}.npz", res)
+            save_run(results / f"{strategy}_{seed}.npz", res, wind=wind)
             runs[strategy].append(res)
     leaderboard = summarize_runs(runs)
     leaderboard.to_csv(results / "leaderboard.csv", index=False)

@@ -71,7 +71,39 @@ for s in [strategy_a, strategy_b]:
 st.sidebar.header("Shift parameters")
 st.sidebar.caption(f"Shift step: {shift_step}")
 st.sidebar.caption(f"Shift angle: {shift_angle:.1f}°")
-st.caption("injected wind shift")
+
+# Warning when run data_sources is missing or not all core.
+_ds_runs = []
+for _s in (strategy_a, strategy_b):
+    try:
+        _ds_runs.append(player_data.load_run(str(ROOT), _s, seeds[0]))
+    except Exception:  # noqa: BLE001
+        pass
+_ds_warn = player.data_sources_warning(_ds_runs)
+if _ds_warn:
+    st.warning(_ds_warn)
+
+# Caption: injected wind shift only when the run wind actually turns.
+_shift_detected = False
+for _s in (strategy_a, strategy_b):
+    try:
+        _run = player_data.load_run(str(ROOT), _s, seeds[0])
+    except Exception:  # noqa: BLE001
+        continue
+    _wind = _run.get("wind_schedule") if isinstance(_run, dict) else None
+    if _wind is None:
+        try:
+            _wind = player_data.load_wind(str(ROOT))
+        except Exception:  # noqa: BLE001
+            _wind = None
+    if _wind is not None and player.wind_shift_in_run(
+            _wind, shift_step, shift_angle):
+        _shift_detected = True
+        break
+if _shift_detected:
+    st.caption("injected wind shift")
+else:
+    st.caption("No wind shift applied in this run")
 
 # Burned area over time curves
 fig = go.Figure()
