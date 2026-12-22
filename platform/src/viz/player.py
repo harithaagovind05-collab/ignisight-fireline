@@ -111,30 +111,49 @@ def data_profile(cfg: dict) -> str:
     return str(cfg.get("data_profile", "mock")).lower()
 
 
+def mock_processed_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("mock_processed", "data_mock/processed")).strip("/")
+
+
+def mock_results_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("mock_results", "results_mock")).strip("/")
+
+
 def real_root_rel(cfg: dict) -> str:
     paths = cfg.get("paths") or {}
     return _norm_rel(paths.get("real_root", "data_real")).strip("/")
 
 
-def real_results_rel(cfg: dict) -> str:
+def real_results_root_rel(cfg: dict) -> str:
     paths = cfg.get("paths") or {}
     return _norm_rel(paths.get("real_results", "results_real")).strip("/")
+
+
+def real_processed_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("real_processed", "data/processed")).strip("/")
+
+
+def real_results_rel(cfg: dict) -> str:
+    paths = cfg.get("paths") or {}
+    return _norm_rel(paths.get("real_results_profile", "results")).strip("/")
+
 
 
 def processed_rel(cfg: dict, name: str) -> str:
     """Processed-file path for the active profile (mock or real)."""
     if data_profile(cfg) == "real":
-        return f"{real_root_rel(cfg)}/processed/{name}"
-    base = _norm_rel(cfg["paths"]["processed"]).rstrip("/")
-    return f"{base}/{name}"
+        return f"{real_processed_rel(cfg)}/{name}"
+    return f"{mock_processed_rel(cfg)}/{name}"
 
 
 def results_rel(cfg: dict, name: str) -> str:
     """Results-file path for the active profile (mock or real)."""
     if data_profile(cfg) == "real":
         return f"{real_results_rel(cfg)}/{name}"
-    base = _norm_rel(cfg["paths"]["results"]).rstrip("/")
-    return f"{base}/{name}"
+    return f"{mock_results_rel(cfg)}/{name}"
 
 
 def processed_dir(cfg: dict) -> str:
@@ -328,18 +347,90 @@ def jump_to_replan(events: list, label: str | None) -> int | None:
             return int(option["step"])
     return None
 
-def headline_percent(lb: "pd.DataFrame") -> float | None:
-    """Compute headline percent: risk_firebreak cut burned area by X% vs nearest."""
+def headline_percent(lb: "pd.DataFrame", baseline: str = "nearest") -> float | None:
+    """Compute headline percent: risk_firebreak cut burned area by X% vs baseline."""
     import pandas as pd
     try:
-        nearest_mean = float(lb[lb["strategy"] == "nearest"]["burned_cells_mean"].iloc[0])
+        baseline_mean = float(lb[lb["strategy"] == baseline]["burned_cells_mean"].iloc[0])
         rf_mean = float(lb[lb["strategy"] == "risk_firebreak"]["burned_cells_mean"].iloc[0])
     except (KeyError, IndexError, ValueError):
         return None
-    if nearest_mean == 0:
+    if baseline_mean == 0:
         return None
-    pct = (nearest_mean - rf_mean) / nearest_mean * 100.0
+    pct = (baseline_mean - rf_mean) / baseline_mean * 100.0
     return pct
+
+
+def ever_ignited_by_strategy(root: Path | str | None = None, seeds: list[int] | None = None) -> dict:
+    """Mean cells ever in state 1 or 2, computed by the dashboard from run files."""
+    root_path = Path(root) if root is not None else project_root()
+    cfg = load_config(root_path)
+    if seeds is None:
+        seeds = [int(s) for s in cfg["runs"]["seeds"]]
+    out: dict[str, float | None] = {}
+    for strategy in STRATEGIES:
+        counts: list[int] = []
+        for seed in seeds:
+            run_path = root_path / results_rel(cfg, f"{strategy}_{seed}.npz")
+            if not run_path.exists():
+                continue
+            try:
+                with np.load(run_path, allow_pickle=True) as z:
+                    fs = np.asarray(z["fire_state"])
+                ever = int((((fs == 1) | (fs == 2)).any(axis=0)).sum())
+                counts.append(ever)
+            except Exception:  # noqa: BLE001
+                continue
+        out[strategy] = (float(sum(counts) / len(counts)) if counts else None)
+    return out
+
+
+def wind_source_match(root: Path | str | None = None) -> str:
+    """Say whether the active wind schedule matches the core or a public scenario."""
+    root_path = Path(root) if root is not None else project_root()
+    try:
+        cfg = load_config(root_path)
+    except Exception:  # noqa: BLE001
+        return "unknown"
+    rel = processed_rel(cfg, "wind_schedule.npy")
+    path = root_path / rel
+    if not path.exists():
+        return "unknown"
+    try:
+        wind = np.load(path)
+    except Exception:  # noqa: BLE001
+        return "unknown"
+    n_steps = int(cfg["time"]["n_steps"])
+    step_minutes = int(cfg["time"].get("step_minutes", 10))
+    if str(root_path) not in __import__("sys").path:
+        __import__("sys").path.insert(0, str(root_path))
+    try:
+        from src.data import real_adapters
+    except Exception:  # noqa: BLE001
+        real_adapters = None
+    matches: list[str] = []
+    if real_adapters is not None:
+        core_path = root_path.parent / "data" / "processed" / "core" / "wind_hourly.npz"
+        if core_path.exists():
+            try:
+                core_wind = real_adapters.wind_schedule_from_core_hourly(core_path, n_steps, step_minutes)
+                if np.allclose(wind, core_wind):
+                    matches.append("core")
+            except Exception:  # noqa: BLE001
+                pass
+        scen_path = root_path.parent / "data" / "processed" / "public" / "scenarios" / "windy_dry.npz"
+        if scen_path.exists():
+            try:
+                scen_wind = real_adapters.wind_schedule_from_scenario(scen_path)
+                if np.allclose(wind, scen_wind):
+                    matches.append("windy_dry public scenario")
+            except Exception:  # noqa: BLE001
+                pass
+    if len(matches) == 2:
+        return "core and windy_dry public scenario"
+    if matches:
+        return matches[0]
+    return "neither"
 
 
 def data_source_notice(root: Path | str | None = None) -> str | None:
@@ -375,6 +466,61 @@ def data_source_notice(root: Path | str | None = None) -> str | None:
             return f"PARTIAL REAL DATA: {len(missing)} items missing"
         return None
     return "data source unknown"
+
+
+def _circular_diff_deg(a: float, b: float) -> float:
+    return abs((float(b) - float(a) + 180.0) % 360.0 - 180.0)
+
+
+def wind_shift_in_run(wind, shift_step: int, shift_deg: float, window: int = 6) -> bool:
+    """True when the run wind turns at least shift_deg*0.5 within `window` steps of shift_step."""
+    try:
+        arr = np.asarray(wind)
+    except Exception:  # noqa: BLE001
+        return False
+    if arr.ndim != 2 or arr.shape[1] < 2 or arr.shape[0] == 0:
+        return False
+    n = int(arr.shape[0])
+    step = int(shift_step)
+    if step < 0 or step >= n:
+        return False
+    threshold = float(shift_deg) * 0.5
+    pre_dir = float(arr[step - 1, 1]) if step > 0 else float(arr[0, 1])
+    end = min(n, step + int(window) + 1)
+    for i in range(step, end):
+        if _circular_diff_deg(pre_dir, float(arr[i, 1])) >= threshold:
+            return True
+    return False
+
+
+def run_data_sources(run) -> dict | None:
+    """Return the run's data_sources dict, or None if missing/invalid."""
+    if not isinstance(run, dict):
+        return None
+    ds = run.get("data_sources")
+    if isinstance(ds, dict):
+        return ds
+    return None
+
+
+def run_data_sources_all_core(run) -> bool:
+    ds = run_data_sources(run)
+    if not ds:
+        return False
+    for key in ("layers", "weather", "units"):
+        if str(ds.get(key, "")).lower() != "core":
+            return False
+    return True
+
+
+def data_sources_warning(runs) -> str | None:
+    """Warning text if any run is missing data_sources or not all core."""
+    items = runs if isinstance(runs, (list, tuple)) else [runs]
+    for run in items:
+        if not run_data_sources_all_core(run):
+            return ("Run data_sources is missing or not all core "
+                    "(layers/weather/units must all be 'core').")
+    return None
 
 
 def data_source_payload(root: Path | str | None = None) -> dict | None:
@@ -420,6 +566,7 @@ def layer_source_notice(root: Path | str | None = None) -> str | None:
 
 def core_vs_supplementary_rows(root: Path | str | None = None) -> list[list[str]]:
     """Rows [item, source, detail] for the Methods core vs supplementary table."""
+    root_path = Path(root) if root is not None else project_root()
     payload = data_source_payload(root)
     if not payload:
         return []
@@ -433,7 +580,12 @@ def core_vs_supplementary_rows(root: Path | str | None = None) -> list[list[str]
         detail += "; core layers missing: " + ", ".join(str(m) for m in missing)
     rows = [["Layers", layer_source, detail]]
     weather = payload.get("weather") or {}
-    rows.append(["Weather (wind)", str(weather.get("source", "unknown")), "wind_schedule.npy"])
+    weather_file = weather.get("file")
+    weather_detail = f"{weather_file} -> wind_schedule.npy" if weather_file else "wind_schedule.npy"
+    if weather.get("note"):
+        weather_detail += f" ({weather['note']})"
+    weather_detail += f"; matches {wind_source_match(root_path)}"
+    rows.append(["Weather (wind)", str(weather.get("source", "unknown")), weather_detail])
     risk = payload.get("risk_map") or {}
     rows.append(["Risk map", str(risk.get("source", "unknown")), "scenario risk_map.npy"])
     units = payload.get("units") or {}

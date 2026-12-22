@@ -45,6 +45,35 @@ except player.InvalidFileError as exc:
     st.error(str(exc))
     st.stop()
 
+# Computed from sensitivity_runs.csv (labelled) and compared to sensitivity.csv.
+raw_rel = player.results_rel(cfg, "sensitivity_runs.csv")
+raw_path = ROOT / raw_rel
+raw_df = None
+if raw_path.exists():
+    try:
+        raw_df = pd.read_csv(raw_path)
+    except Exception:  # noqa: BLE001
+        raw_df = None
+if raw_df is not None and not raw_df.empty:
+    st.caption("Computed from results/sensitivity_runs.csv")
+    # Compare means with sensitivity.csv
+    try:
+        computed = raw_df.groupby(["strategy", "n_units"])["burned_cells"].mean().reset_index()
+        merged = computed.merge(sens, on=["strategy", "n_units"], suffixes=("_raw", "_csv"))
+        tol = float((cfg.get("checks") or {}).get("summary_tolerance", 0.01))
+        mismatch = False
+        for _, row in merged.iterrows():
+            if abs(float(row["burned_cells"]) - float(row["mean_burned"])) > tol:
+                mismatch = True
+                break
+        if mismatch:
+            st.warning(
+                "results/sensitivity.csv disagrees with results/sensitivity_runs.csv "
+                "(Agents lead)."
+            )
+    except Exception:  # noqa: BLE001
+        pass
+
 with st.sidebar:
     st.header("Sensitivity")
     strategy = st.selectbox("Strategy", player.STRATEGIES)

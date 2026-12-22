@@ -66,6 +66,7 @@ checks:
   summary_tolerance: 0.01        # abs tolerance for recomputed leaderboard/sensitivity values
   distance_tolerance_m: 0.5      # abs tolerance for move distance = path cost cells x cell_size_m
   metric_tolerance: 0.01         # abs tolerance for precision/recall vs the confusion matrix
+  wind_tolerance: 0.1            # abs tolerance for run wind_schedule vs dashboard wind_schedule
 
 # File owners, used in missing-file errors. First match wins (exact or path prefix).
 owners:
@@ -81,17 +82,27 @@ owners:
     owner: "Simulation engineer"
   - match: "data/processed/"
     owner: "ML lead"
+  - match: "data_mock/processed/"
+    owner: "ML lead"
   - match: "docs/cleaning_log.md"
     owner: "ML lead"
   - match: "docs/"
     owner: "Integration"
   - match: "results/leaderboard.csv"
     owner: "Agents lead"
+  - match: "results_mock/leaderboard.csv"
+    owner: "Agents lead"
   - match: "results/sensitivity.csv"
+    owner: "Agents lead"
+  - match: "results_mock/sensitivity.csv"
     owner: "Agents lead"
   - match: "results/sensitivity_runs.csv"
     owner: "Agents lead"
+  - match: "results_mock/sensitivity_runs.csv"
+    owner: "Agents lead"
   - match: "results/"
+    owner: "Simulation engineer"
+  - match: "results_mock/"
     owner: "Simulation engineer"
   - match: "data_real/processed/wind_schedule.npy"
     owner: "Simulation engineer"
@@ -118,11 +129,22 @@ owners:
 paths:
   processed: "data/processed"
   results: "results"
+  mock_processed: "data_mock/processed"
+  mock_results: "results_mock"
+  real_processed: "data/processed"
+  real_results: "results_real"
+  real_results_profile: "results"
   scenario: "wind_shift"          # scenario for the real-data adapters
   real_root: "data_real"          # real layers, cleaning log and data_source.json
   real_results: "results_real"    # real run files and summaries
   layer_source: core              # core | public (default core; falls back to public)
   core_layers: "../data/processed/core"   # cleaned core layers (repo root)
+  # Contract layer name -> core file name inside paths.core_layers.
+  core_layer_files:
+    elevation: elevation.npy
+    slope: slope.npy
+    vegetation: fuel_density.npy
+    moisture: fuel_moisture.npy
   core_resources: "../real dataset/core_reference/resources.csv"  # core unit table
 
 # Platform strategy name -> teammate (fireline / agents-role3) strategy name.
@@ -144,7 +166,7 @@ player:
 
 # Numbers below are used by the mock generator only (Phase 1).
 mock:
-  base_spread_rate: 0.10         # base chance per step that fire spreads to one neighbour
+  base_spread_rate: 0.14         # base chance per step that fire spreads to one neighbour (mock ordering)
   weather_factor_at_end: 0.45    # spread multiplier at step 144 after the wind shift
   firebreak_half_length: 2       # firebreak line: 2*half_length + 1 cells, perpendicular to wind
   fire_jump_cells: 30            # new burning cells in one step that count as a fire_jump
@@ -152,3 +174,4 @@ mock:
   elevation_range_m: [350.0, 2450.0]
   wind_speed_noise: 0.10         # relative noise on wind speed
   # Mock units use the per-unit rules in units.per_unit (same 6 units as core).
+  # Mock strategy ordering is constructed; mock numbers are not results.

@@ -103,7 +103,8 @@ def coverage_rows(root: Path | str | None = None, cfg: dict | None = None,
         for seed in seeds:
             rel = f"{results_rel}/{strategy}_{seed}.npz"
             add(rel, root / rel,
-                cc.check_run(results, strategy, seed, n_steps, size, n_units, cfg, base_rel=results_rel))
+                cc.check_run(results, strategy, seed, n_steps, size, n_units, cfg,
+                             base_rel=results_rel, proc=proc, proc_rel=proc_rel))
     for strategy in cc.STRATEGIES:
         rel = f"{results_rel}/burn_prob_{strategy}.npz"
         add(rel, root / rel,

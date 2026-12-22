@@ -38,6 +38,13 @@ HALF_TURN_DEG = 180.0
 FULL_TURN_DEG = 360.0
 MAX_WIND_KMH = 120.0
 REAL_LAYERS = ("elevation", "slope", "vegetation", "moisture")
+DEFAULT_CORE_LAYER_FILES = {
+    "elevation": "elevation.npy",
+    "slope": "slope.npy",
+    "vegetation": "fuel_density.npy",
+    "moisture": "fuel_moisture.npy",
+}
+CORE_WIND_FILE = "wind_hourly.npz"
 LAYER_RANGES = {
     "elevation": (0.0, 6000.0),
     "slope": (0.0, 90.0),
@@ -97,6 +104,41 @@ def wind_schedule_from_scenario(scenario_path: Path) -> np.ndarray:
         return wind_schedule_from_sources(z["wind_speed"], z["wind_direction"])
 
 
+def wind_schedule_from_core_hourly(npz_path: Path, n_steps: int,
+                                    step_minutes: int = 10) -> np.ndarray:
+    """Contract wind schedule from core wind_hourly.npz (hourly, 24 h).
+
+    wind_u / wind_v are in m/s and are averaged over the grid to one series.
+    The hourly series is interpolated linearly to 10-minute steps. Steps after
+    the last hour (23) hold the last hourly value. Direction in the file is
+    meteorological FROM; the contract wants TOWARD and km/h.
+    """
+    npz_path = Path(npz_path)
+    if not npz_path.exists():
+        raise FileNotFoundError(f"core wind file missing: {npz_path}")
+    with np.load(npz_path, allow_pickle=False) as z:
+        for key in ("hours", "wind_u", "wind_v"):
+            if key not in z.files:
+                raise ValueError(f"{npz_path.name} has no key {key!r}")
+        hours = np.asarray(z["hours"], dtype=np.float64).reshape(-1)
+        u = np.asarray(z["wind_u"], dtype=np.float64)
+        v = np.asarray(z["wind_v"], dtype=np.float64)
+    if u.ndim != 3 or v.ndim != 3 or u.shape != v.shape or u.shape[0] != hours.size:
+        raise ValueError(f"core wind shapes u={u.shape}, v={v.shape}, hours={hours.shape} do not match")
+    if hours.size < 24 or hours[0] != 0 or hours[-1] < 23 or not np.allclose(np.diff(hours), 1.0):
+        raise ValueError(f"core wind hours {hours.tolist()[:3]}..{hours.tolist()[-1:]} do not cover 24 hourly values")
+    if not (np.isfinite(u).all() and np.isfinite(v).all()):
+        raise ValueError("core wind contains NaN or inf")
+    u_hourly = u.mean(axis=(1, 2))
+    v_hourly = v.mean(axis=(1, 2))
+    t_hours = np.arange(n_steps, dtype=np.float64) * float(step_minutes) / 60.0
+    u_step = np.interp(t_hours, hours, u_hourly)
+    v_step = np.interp(t_hours, hours, v_hourly)
+    speed_ms = np.hypot(u_step, v_step)
+    direction_from = (np.degrees(np.arctan2(-u_step, -v_step))) % FULL_TURN_DEG
+    return wind_schedule_from_sources(speed_ms, direction_from)
+
+
 def validate_layer(name: str, arr, size: int) -> np.ndarray:
     """Check shape (size, size), dtype float32, finite values and contract range."""
     if name not in LAYER_RANGES:
@@ -140,12 +182,13 @@ def select_layers(cfg: dict, platform_root: Path | str, size: int) -> tuple[dict
     repo_root = root.parent
     public = repo_root / "data" / "processed" / "public"
     core_dir = root / str(paths.get("core_layers", "../data/processed/core"))
+    layer_files = {**DEFAULT_CORE_LAYER_FILES, **dict(paths.get("core_layer_files") or {})}
 
     core_missing: list[str] = []
     if requested == "core":
         core_layers: dict[str, np.ndarray] = {}
         for name in REAL_LAYERS:
-            src = core_dir / f"{name}.npy"
+            src = core_dir / str(layer_files[name])
             if not src.exists():
                 core_missing.append(name)
                 continue
@@ -200,6 +243,7 @@ def build_real(platform_root: Path | str | None = None) -> dict:
     real_results.mkdir(parents=True, exist_ok=True)
 
     layers, layer_source, core_missing = select_layers(cfg, root, size)
+    core_dir = root / str(paths.get("core_layers", "../data/processed/core"))
     for name in REAL_LAYERS:
         np.save(proc_out / f"{name}.npy", layers[name].astype(np.float32, copy=False))
 
@@ -207,7 +251,24 @@ def build_real(platform_root: Path | str | None = None) -> dict:
     np.save(proc_out / "risk_map.npy", risk.astype(np.float32, copy=False))
 
     scenario_path = public / "scenarios" / f"{scenario}.npz"
-    wind = wind_schedule_from_scenario(scenario_path)
+    core_wind_path = core_dir / CORE_WIND_FILE
+    core_wind_rel = f"data/processed/core/{CORE_WIND_FILE}"
+    weather_info: dict = {}
+    wind = None
+    if core_wind_path.exists():
+        try:
+            wind = wind_schedule_from_core_hourly(
+                core_wind_path, n_steps, int(cfg["time"].get("step_minutes", 10)))
+            weather_info = {"source": "core", "file": core_wind_rel}
+        except Exception as exc:  # noqa: BLE001 - bad core wind falls back to public
+            weather_info = {"source": "public",
+                            "file": f"data/processed/public/scenarios/{scenario}.npz",
+                            "note": f"core wind not used: {exc}"}
+    if wind is None:
+        wind = wind_schedule_from_scenario(scenario_path)
+        if not weather_info:
+            weather_info = {"source": "public",
+                            "file": f"data/processed/public/scenarios/{scenario}.npz"}
     if wind.shape != (n_steps, 2):
         raise ValueError(f"wind_schedule shape {wind.shape} != {(n_steps, 2)}")
     np.save(proc_out / "wind_schedule.npy", wind.astype(np.float32, copy=False))
@@ -252,7 +313,7 @@ def build_real(platform_root: Path | str | None = None) -> dict:
         "core_layers_missing": core_missing,
         "layers": layer_names,
         "risk_map": {"source": "public"},
-        "weather": {"source": "public"},
+        "weather": weather_info,
         "units": {k: v for k, v in units_info.items() if k != "units"},
         "missing": missing,
     }
@@ -265,5 +326,7 @@ def build_real(platform_root: Path | str | None = None) -> dict:
         "scenario": scenario,
         "layer_source": layer_source,
         "core_layers_missing": core_missing,
+        "core_layer_files": {k: str(v) for k, v in ({**DEFAULT_CORE_LAYER_FILES, **dict(paths.get("core_layer_files") or {})}).items() if k in REAL_LAYERS},
+        "weather": weather_info,
         "units": units_info,
     }

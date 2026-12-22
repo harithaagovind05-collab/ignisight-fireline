@@ -113,6 +113,10 @@ except Exception as exc:  # keep tracebacks off the screen
     st.error(f"Could not read the data files: {exc}")
     st.stop()
 
+_ds_warn = player.data_sources_warning([runs[s] for s in selected if s in runs])
+if _ds_warn:
+    st.warning(_ds_warn)
+
 event_lists = [runs[strategy]["replan_events"] for strategy in selected]
 events = player.merge_replan_events(event_lists)
 replan_labels = [option["label"] for option in player.replan_options(events)]

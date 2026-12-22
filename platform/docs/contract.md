@@ -165,6 +165,17 @@ List of pairs `(step, reason)`. `step` is an int in `0 .. 144`.
 `reason` is a short string, for example `wind_shift` or `fire_jump`.
 The strategy `none` has no replan events.
 
+### 5.6 Optional run keys (Phase 5 B2c-prep)
+
+Run files may also carry these optional keys. They are not required; a run
+file without them is still valid, but `check_contract.py` records a WARN.
+
+- `wind_schedule`: shape `(144, 2)`, dtype `float32`, km/h and TOWARD degrees.
+  If present, it must match `data/processed/wind_schedule.npy` within
+  `checks.wind_tolerance`.
+- `data_sources`: dict with keys `layers`, `weather`, `units`, each one of
+  `core` or `public`.
+
 ### 5.5 `metrics`
 
 Dict with exactly these keys:

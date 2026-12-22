@@ -25,7 +25,9 @@
   risk or metrics are synthetic-trained and are not validated on Nilgiris
   fires.
 - The real wind shift is an injected scenario change used to test replanning.
-  It is not a forecast or a measured future weather change.
+  It is not a forecast or a measured future weather change. When core
+  `wind_hourly.npz` is present, the real wind series comes from its 24 hourly
+  values instead, and has no injected shift.
 - The real handover is incomplete: `data_real/processed/model_metrics.json`
   and the real run files, burn probability maps, leaderboard and sensitivity
   outputs are not present yet, so `run_all.py --real` exits with code 2.
@@ -36,7 +38,8 @@
   into the `fireline/` simulation, whose `fireline/config.yaml` still has
   different unit settings. `strategy_map` names the teammate strategies for
   the real exporter step, which is not wired yet.
-- The core layer folder `data/processed/core/` has no `vegetation.npy` or
-  `moisture.npy`, only `fuel_density.npy` and `fuel_moisture.npy`. The layer
-  adapter therefore falls back to the public supplementary layers and marks
-  `layer_source: public` with `core_layers_missing: [vegetation, moisture]`.
+- Core `fuel_density.npy` (0.1..1.0) and `fuel_moisture.npy` (0.08..0.40)
+  map to contract `vegetation` and `moisture`. The numeric ranges match the
+  contract, but it is not confirmed that core `fuel_density` has the same
+  meaning as vegetation density from land cover. Core layers are in dataset
+  orientation (row 0 = south); the adapter copies them as they are.

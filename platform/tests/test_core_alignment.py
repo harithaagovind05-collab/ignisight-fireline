@@ -44,7 +44,7 @@ def _write_cfg(platform, cfg):
 
 
 def make_project(tmp_path, profile="real", core_layers=(), resources=True,
-                 core_layer_values=(2100.0, 20.0, 0.4, 0.3)):
+                 core_layer_values=(2100.0, 20.0, 0.4, 0.3), core_wind=None):
     """Temp repo with public files, optional core layers and core resources."""
     repo = tmp_path / "repo"
     platform = repo / "platform"
@@ -77,13 +77,24 @@ def make_project(tmp_path, profile="real", core_layers=(), resources=True,
              wind_direction=np.full(n_steps, 270.0, dtype=np.float32))
     (repo / "docs" / "data_issues_log.md").write_text("Synthetic log\n", encoding="utf-8")
 
-    if core_layers:
+    if core_layers or core_wind is not None:
         core = repo / "data" / "processed" / "core"
         core.mkdir(parents=True)
         names = ("elevation", "slope", "vegetation", "moisture")
+        layer_files = cfg["paths"]["core_layer_files"]
         for name in core_layers:
             value = core_layer_values[names.index(name)]
-            np.save(core / f"{name}.npy", np.full((size, size), value, dtype=np.float32))
+            np.save(core / layer_files[name], np.full((size, size), value, dtype=np.float32))
+        if core_wind is not None:
+            speed_ms, direction_from = core_wind
+            hours = np.arange(24, dtype=np.int64)
+            speed = np.broadcast_to(np.asarray(speed_ms, dtype=np.float32), (24, size, size))
+            direction = np.broadcast_to(np.asarray(direction_from, dtype=np.float32), (24, size, size))
+            rad = np.deg2rad(direction.astype(np.float64))
+            u = (-speed * np.sin(rad)).astype(np.float32)
+            v = (-speed * np.cos(rad)).astype(np.float32)
+            np.savez(core / "wind_hourly.npz", hours=hours, wind_u=u, wind_v=v,
+                     wind_speed=(np.hypot(u, v)).astype(np.float32), wind_direction=direction)
 
     if resources:
         res_dir = repo / "core_reference"
@@ -105,7 +116,17 @@ def _run_page(root, monkeypatch, page):
 # --------------------------------------------------------------------------
 def test_core_layers_copied_when_all_four_present(tmp_path):
     all_layers = ("elevation", "slope", "vegetation", "moisture")
+    cfg = _config()
+    assert cfg["paths"]["core_layer_files"] == {
+        "elevation": "elevation.npy",
+        "slope": "slope.npy",
+        "vegetation": "fuel_density.npy",
+        "moisture": "fuel_moisture.npy",
+    }
     platform, info, public_values = make_project(tmp_path, core_layers=all_layers)
+    core = tmp_path / "repo" / "data" / "processed" / "core"
+    assert (core / "fuel_density.npy").exists() and (core / "fuel_moisture.npy").exists()
+    assert not (core / "vegetation.npy").exists() and not (core / "moisture.npy").exists()
     assert info["layer_source"] == "core"
     assert info["core_layers_missing"] == []
     flag = json.loads((platform / "data_real" / "data_source.json").read_text(encoding="utf-8"))
@@ -259,3 +280,52 @@ def test_methods_core_vs_supplementary_table(tmp_path, monkeypatch):
     assert "| Risk map | public |" in md
     assert "| Units | core_resources |" in md
     assert "units.json" in md
+
+
+# --------------------------------------------------------------------------
+# Core wind_hourly.npz -> wind_schedule (144, 2), km/h, TOWARD
+# --------------------------------------------------------------------------
+def test_wind_schedule_from_core_hourly_interpolates_and_converts(tmp_path):
+    size = 64
+    hours = np.arange(24, dtype=np.int64)
+    speed_ms = 1.0 + 0.1 * hours  # hour 0: 1.0 m/s, hour 23: 3.3 m/s
+    u = np.broadcast_to(np.asarray(speed_ms, dtype=np.float32)[:, None, None], (24, size, size))
+    v = np.zeros((24, size, size), dtype=np.float32)
+    path = tmp_path / "wind_hourly.npz"
+    np.savez(path, hours=hours, wind_u=u, wind_v=v,
+             wind_speed=u.astype(np.float32), wind_direction=np.full((24, size, size), 270.0, dtype=np.float32))
+    wind = real_adapters.wind_schedule_from_core_hourly(path, 144, 10)
+    assert wind.shape == (144, 2) and wind.dtype == np.float32
+    # FROM 270 (west) -> TOWARD 90 (east). 1 m/s = 3.6 km/h.
+    assert float(wind[0, 0]) == pytest.approx(3.6, abs=1e-4)
+    assert float(wind[0, 1]) == pytest.approx(90.0, abs=1e-4)
+    # Step 6 is hour 1: 1.1 m/s -> 3.96 km/h (linear interpolation).
+    assert float(wind[6, 0]) == pytest.approx(1.1 * 3.6, abs=1e-4)
+    # Step 36 is hour 6: 1.6 m/s -> 5.76 km/h.
+    assert float(wind[36, 0]) == pytest.approx(1.6 * 3.6, abs=1e-4)
+    # Steps after hour 23 hold the last hourly value (3.3 m/s -> 11.88 km/h).
+    assert float(wind[143, 0]) == pytest.approx(3.3 * 3.6, abs=1e-4)
+    assert np.allclose(wind[:, 1], 90.0, atol=1e-4)
+
+
+def test_core_wind_used_with_from_270_and_methods_shows_core(tmp_path, monkeypatch):
+    all_layers = ("elevation", "slope", "vegetation", "moisture")
+    platform, info, _ = make_project(
+        tmp_path, core_layers=all_layers, core_wind=(2.0, 270.0))
+    assert info["layer_source"] == "core"
+    assert info["core_layers_missing"] == []
+    assert info["weather"]["source"] == "core"
+    flag = json.loads((platform / "data_real" / "data_source.json").read_text(encoding="utf-8"))
+    assert flag["weather"] == {"source": "core", "file": "data/processed/core/wind_hourly.npz"}
+    assert flag["layer_source"] == "core" and flag["core_layers_missing"] == []
+    wind = np.load(platform / "data_real" / "processed" / "wind_schedule.npy")
+    assert wind.shape == (144, 2) and wind.dtype == np.float32
+    assert float(wind[0, 0]) == pytest.approx(2.0 * 3.6, abs=1e-4)
+    assert float(wind[-1, 0]) == pytest.approx(2.0 * 3.6, abs=1e-4)
+    assert np.allclose(wind[:, 1], 90.0, atol=1e-4)  # FROM 270 -> TOWARD 90
+    assert player.layer_source_notice(platform) is None
+    at = _run_page(platform, monkeypatch, "8_Methods.py")
+    assert not at.exception, [e.message for e in at.exception]
+    md = " ".join(m.value for m in at.markdown)
+    assert "| Weather (wind) | core | data/processed/core/wind_hourly.npz -> wind_schedule.npy" in md
+    assert "| Layers | core |" in md
