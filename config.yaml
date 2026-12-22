@@ -200,3 +200,65 @@ outputs:
 visualization:
   importance_plot_path: "docs/feature_importance.png"
   top_k_features: 20
+
+# Agents & optimisation settings (Role 3)
+agents:
+  grid_size: 64  # row = y, col = x
+  use_stub: true  # true: stub layers + stub fire simulator; false: real layers/simulator
+  layers:
+    risk_map: "models/risk_map.npy"
+    elevation: "data/processed/public/elevation.npy"
+    slope: "data/processed/public/slope.npy"
+    vegetation: "data/processed/public/vegetation.npy"
+    moisture: "data/processed/public/moisture.npy"
+    spread_prior: "models/spread_prior.npy"
+  results_dir: "agents/results"
+
+  # Unit tunables
+  # use_real_resources: true overrides scenario units with all 6 units from
+  # data/raw/core_reference/resources.csv (row flip, floor speed, ceil cooldown).
+  # It ignores scenario num_units. Output rows get config_source="real_resources".
+  use_real_resources: false
+  unit_count: 5
+  speed_cells_per_step: 4
+  water_capacity: 5
+  suppress_cost: 1
+  suppress_radius: 1  # Chebyshev cells; 1 = same cell or a neighbour
+  cooldown_steps: 2
+  refill_per_step: 1
+  firebreak_cost: 1
+  unit_start_base: [28, 8]
+  unit_start_spacing: 2
+
+  # Strategy tunables
+  replan_interval: 4
+  use_replanning: false  # priority strategy: keep targets between steps and replan on schedule
+  replan_every_n_steps: 4  # replan step interval when use_replanning is true
+  commitment: true  # moving/suppressing units keep their target while it is valid
+  hysteresis: true  # switch target only if new score > replan_margin * current score
+  replan_margin: 1.25
+  use_firebreaks: false  # priority strategy: send spare ready units to build firebreaks
+  max_firebreak_units: 2  # cap firebreak units per step (extra cooldown)
+  firebreak_distance: 2  # cells downwind of the fire front
+  firebreaks_per_step: 2
+  firebreak_min_risk: 0.35
+  firebreak_min_slope_deg: 10.0
+  firebreak_min_vegetation: 0.35
+  max_acting_units_per_step: 0  # 0 = off; >0 caps units that act per step
+
+  # Experiment tunables
+  n_workers: 4  # parallel worker processes for the experiment runner (1 = serial)
+  seed_count: 30
+  seed_start: 0
+  max_steps: 60
+  confidence_level: 0.95
+  stopped_small_frac: 0.05  # stopped_small: burned area < frac * grid cells
+
+  # Stub simulator tunables (used only when use_stub is true)
+  stub:
+    smooth_sigma: 4.0
+    initial_fire_radius: 0
+    spread_prob: 0.10
+    wind_speed: 1.0
+    wind_dr: 0.0
+    wind_dc: 1.0
