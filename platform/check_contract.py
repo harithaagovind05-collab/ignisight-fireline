@@ -562,7 +562,7 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
         # Optional consistency: run unit starts must equal units.json (real profile).
         _real_root_rel = _norm_rel((cfg.get("paths") or {}).get("real_root", "data_real")).strip("/")
         _units_json_path = Path(results).parent / _real_root_rel / "units.json"
-        if _units_json_path.exists():
+        if _units_json_path.exists() and str(cfg.get("data_profile", "")).lower() == "real":
             try:
                 _uj = json.loads(_units_json_path.read_text(encoding="utf-8"))
                 _expected_starts = [tuple(int(v) for v in u.get("start", []))

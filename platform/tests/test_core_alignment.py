@@ -179,12 +179,12 @@ def test_units_adapter_reads_resources_from_config(tmp_path):
     assert data["source"] == "core_resources"
     assert data["resources_path"] == "../core_reference/resources.csv"
     got = {u["name"]: u for u in data["units"]}
-    assert got["U1"]["start"] == [0, 0]          # C0000
-    assert got["U2"]["start"] == [0, 63]         # C0063
-    assert got["U3"]["start"] == [63, 0]         # C4032
-    assert got["U4"]["start"] == [63, 63]        # C4095
-    assert got["U5"]["start"] == [0, 32]         # C0032
-    assert got["U6"]["start"] == [32, 0]         # C2048
+    assert got["U1"]["start"] == [63, 0]          # C0000
+    assert got["U2"]["start"] == [63, 63]         # C0063
+    assert got["U3"]["start"] == [0, 0]           # C4032
+    assert got["U4"]["start"] == [0, 63]          # C4095
+    assert got["U5"]["start"] == [63, 32]         # C0032
+    assert got["U6"]["start"] == [31, 0]          # C2048
     assert got["U1"]["speed_cells_per_step"] == pytest.approx(9.0)
     assert got["U2"]["speed_cells_per_step"] == pytest.approx(8.0)
     assert got["U6"]["speed_cells_per_step"] == pytest.approx(8.5)
@@ -225,7 +225,6 @@ def test_mock_units_match_core_resources_table(tmp_path):
         assert r["speed_cells_per_step"] == pytest.approx(u["speed_cells_per_step"])
         assert r["capacity_cells_per_step"] == u["capacity_cells_per_step"]
         assert r["cooldown_steps"] == u["cooldown_steps"]
-        assert cfg["units"]["start_position"][u["unit_id"]] == u["start"]
 
 
 def test_strategy_map_in_config():

@@ -79,3 +79,5 @@
 - Unit movement is limited by a step budget. A unit can move at most its step budget per step.
 - `strategy_map` maps platform names to teammate names: `none` -> `no_suppression`, `closest` -> `nearest_fire`, `threat` -> `threat_based`, `full` -> `full_suppression`.
 - "Ever ignited" is computed by the dashboard from the run arrays. It is not stored in the run files.
+
+- Core resource start cells use core row 0 = south. The platform layers use row 0 = north, so the real adapter flips unit start rows: north_row = grid_size - 1 - south_row. Example: C0032 -> (63, 32) and C2048 -> (31, 0).

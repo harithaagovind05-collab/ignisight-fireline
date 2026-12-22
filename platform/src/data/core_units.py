@@ -33,12 +33,17 @@ def cooldown_steps(cooldown_min: float, step_minutes: float) -> int:
 
 
 def parse_c_id(cell: str, size: int) -> tuple[int, int]:
-    """Start cell 'Cxxxx' -> (row, col) with row = id // size, col = id % size."""
+    """Start cell 'Cxxxx' -> north-up (row, col).
+
+    The core resources use row 0 = south. Platform layers use row 0 = north,
+    so the south-up row is flipped: north_row = size - 1 - south_row.
+    """
     s = str(cell).strip().upper()
     if len(s) < 2 or s[0] != "C" or not s[1:].isdigit():
         raise ValueError(f"bad start cell {cell!r}: expected Cxxxx")
     idx = int(s[1:])
-    row, col = divmod(idx, int(size))
+    south_row, col = divmod(idx, int(size))
+    row = int(size) - 1 - south_row
     if not (0 <= row < int(size) and 0 <= col < int(size)):
         raise ValueError(f"start cell {cell!r} is outside the {size} x {size} grid")
     return row, col

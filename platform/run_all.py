@@ -186,7 +186,9 @@ def main(argv: list[str] | None = None) -> int:
     check_args = ["--root", str(ROOT)]
     if args.mock:
         check_args.append("--mock")
-    check_args += ["--write-known-issues", str(ROOT / "docs" / "known_issues.md")]
+    # Only the real profile regenerates the Known issues file.
+    if args.real:
+        check_args += ["--write-known-issues", str(ROOT / "docs" / "known_issues.md")]
     check_code = int(check_main(check_args))
     # Restore tracked teammate layers before pytest: tests/test_risk_map.py
     # checks the exported real risk map in data/processed, not the mock one.
