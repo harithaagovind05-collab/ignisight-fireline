@@ -8,7 +8,7 @@ Autonomous wildfire simulation and containment system for the Nilgiris (OOTY HAC
 
 **OOTY HACKS 2026 | The Summit Expedition | Mission 01**
 
-> **Status note:** Parts marked *(done)* exist in this repository. Parts marked *(in progress)* or *(planned)* are being built during the event. All ML numbers produced so far come from **synthetic placeholder data** and are not findings. They will be regenerated on the provided core datasets.
+> **Status note:** CORE calibration, the blackout track (`CAL01` / `BLIND01` / `BLIND02`), the bonus containment plan, and the platform dashboard/contract check are implemented and verified on the provided core datasets. Legacy synthetic-data commands (`src/ml/run_pipeline.py`) remain available as a standalone demo pipeline.
 
 ---
 
@@ -16,12 +16,21 @@ OOTY HACKS 2026 | Mission 01.
 
 This repository has two parts:
 
-- Root ML pipeline (`src/`, `app/main.py`): data cleaning, features, model training and dashboard.
+- Root ML pipeline (`src/`, `app/main.py`): data cleaning, features, model training, blackout forecasts/containment plan and dashboard.
 - `platform/`: platform dashboard, mock pipeline, real-data adapters and contract checker. It has its own venv and requirements.
 
 For platform setup and commands, see [platform/README.md](platform/README.md).
 
 Detailed root ML notes: [docs/ml_pipeline.md](docs/ml_pipeline.md).
+
+## Verified results snapshot
+
+- **CORE spread model (`fireline/outputs/core_calibration.md`):** hold-out ROC-AUC **`0.827`**, log-loss **`0.363`**, Brier **`0.115`** (`historical_transitions.csv`, 12,000 deduplicated rows).
+- **Platform leaderboard (`platform/results/leaderboard.csv`, `windy_shift`, 144 steps, 5 seeds):** `none` **`3507.2`** -> `nearest` **`2620.4`** -> `risk` **`1474.0`** / `risk_firebreak` **`1474.0`** burned cells.
+- **Platform real-profile contract check:** **35 passed, 1 warning, 0 failed** (`platform/docs/known_issues.md`).
+- **Blackout blind forecasts (`docs/blackout_forecast_report.md`):** `p_burning_now`/`p_affected_now` use warm-started logistic sensor fusion; `p_new_30`/`p_new_60` use `CAL01`-calibrated `sim_only` with each scenario's own weather/wind shifts. Both `BLIND01` and `BLIND02` pass future-packet leakage tests (`max_diff = 0.000e+00`).
+- **Bonus blackout containment plan (`docs/blackout_containment_plan.md`):** deterministic 6-unit dispatch for `BLIND01`/`BLIND02` (`outputs/blackout/containment_plan.csv`, 60 rows); intercepts **2.11x–2.20x** more predicted 60-min new spread probability than nearest-threat baseline (`6.822 vs 3.227` and `7.050 vs 3.210`).
+- **Root test suite (`tests/`):** **171 passed** (0 failed).
 
 ## Data
 
@@ -35,7 +44,7 @@ ignisight-fireline/
 |-- requirements.txt
 |-- platform/          platform dashboard, mock pipeline, adapters, checker
 |-- data/              processed layers (some committed)
-|-- src/               root ML pipeline
+|-- src/               root ML pipeline and blackout track
 |-- models/            parameters and arrays
 |-- docs/              reports and data sources
 `-- tests/             root pytest tests
