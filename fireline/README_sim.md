@@ -289,3 +289,19 @@ layer, wind and unit files it uses.
   `slow`).
 - `pytest -m slow` — run the full set, including the heavy real-data and
   multi-seed simulation tests.
+
+## Final export notes
+
+- `platform/results/leaderboard.csv` uses 5 seeds.
+- `platform/results/sensitivity.csv` and `sensitivity_runs.csv` use 20 seeds.
+- Official risk map: `platform/data/processed/risk_map.npy`
+  (SHA-256 `db4c1243ce6f6c1523a356a740096f3533b8038f58d141fcf1b65499e7f0b249`).
+- 30-seed table (`fireline/outputs/leaderboard_30seeds.csv`, windy_shift, 144 steps,
+  dispatch 12, 6 units):
+
+| strategy | n_seeds | burned_cells_mean | burned_cells_std | share_not_contained |
+|---|---:|---:|---:|---:|
+| none | 30 | 3556.83 | 61.02 | 0.200 |
+| nearest | 30 | 2839.17 | 482.20 | 0.567 |
+| risk | 30 | 2944.87 | 774.99 | 0.033 |
+| risk_firebreak | 30 | 2944.93 | 775.01 | 0.033 |
