@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 _HAS_RAW = (ROOT / "data/raw/weather_packets.csv").exists() and (ROOT / "data/raw/thermal_packets.csv").exists()
 pytestmark = pytest.mark.skipif(
     not _HAS_RAW,
-    reason="Organisers' data not found in data/raw/ (weather_packets.csv, thermal_packets.csv). See README section 'Getting the data'.",
+    reason="organizer data not in repo; put it in data/raw/",
 )
 
 

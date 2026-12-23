@@ -20,7 +20,7 @@ from src.blackout.containment_plan import (
 _HAS_CORE = RESOURCES_PATH.exists() and TERRAIN_PATH.exists()
 pytestmark = pytest.mark.skipif(
     not _HAS_CORE,
-    reason="Organisers' data not found in data/raw/core_reference/ (resources.csv, terrain.csv). See README section 'Getting the data'.",
+    reason="organizer data not in repo; put it in data/raw/",
 )
 
 
