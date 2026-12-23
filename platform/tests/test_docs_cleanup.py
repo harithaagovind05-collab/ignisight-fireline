@@ -46,7 +46,7 @@ def _copy_docs_project(mock_project, tmp_path):
     root = tmp_path / "docs_cleanup"
     shutil.copytree(mock_project, root)
     (root / "docs").mkdir(exist_ok=True)
-    for name in ("cleaning_log.md", "assumptions.md", "limitations.md",
+    for name in ("cleaning_log.md", "cleaning_log_core.md", "assumptions.md", "limitations.md",
                  "datasets.md", "data_sources.md", "known_issues_manual.md"):
         shutil.copy(DOCS / name, root / "docs" / name)
     return root

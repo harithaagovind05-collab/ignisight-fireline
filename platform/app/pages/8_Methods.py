@@ -78,6 +78,9 @@ st.code(PIPELINE_TEXT, language=None)
 
 # 2. Data and cleaning summary
 st.header("Data and cleaning summary")
+st.subheader("Core data cleaning")
+_render_doc("docs/cleaning_log_core.md")
+st.subheader("Earlier synthetic demo (not used for the dashboard results)")
 _render_doc("docs/cleaning_log.md")
 
 # 3. Model and validation (numbers from model_metrics.json)

@@ -152,8 +152,21 @@ else:
         if fig is not None:
             st.plotly_chart(fig, use_container_width=True)
 
-# "What we cleaned" panel (real profile: data_real/docs/cleaning_log.md)
+# "What we cleaned" panel (core log plus earlier synthetic log)
 st.header("What we cleaned")
+st.subheader("Core data cleaning")
+_core_log_rel = "docs/cleaning_log_core.md"
+try:
+    _core_log_text = player_data.load_text(str(ROOT), _core_log_rel)
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    _core_log_text = None
+if not _core_log_text or not _core_log_text.strip():
+    _owner_message(_core_log_rel)
+else:
+    st.markdown(_core_log_text)
+
+st.subheader("Earlier synthetic demo (not used for the dashboard results)")
 cl_rel = player.profile_rel(cfg, "docs/cleaning_log.md")
 cl_invalid = False
 try:
