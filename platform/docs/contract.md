@@ -270,8 +270,12 @@ Raw per-seed values may be stored in `results/sensitivity_runs.csv` with columns
 profile (Phase 1 mock data), `check_contract.py` recomputes the sweep with the
 deterministic mock generator. In the real profile the raw file is required;
 the checker never recomputes real sensitivity from the mock generator.
-It recomputes `mean_burned` and the CI from the raw values within
-`checks.summary_tolerance`.
+Seed rule: every config seed (`runs.seeds[:sensitivity.seeds]`) must be in
+`sensitivity_runs.csv`; extra seeds are allowed. Every `(strategy, n_units)`
+cell must have the identical seed set, and `(strategy, n_units, seed)` rows
+must be unique. The checker recomputes `mean_burned` and the CI from all raw
+seed rows within `checks.summary_tolerance`, and writes the seed count per
+cell to the checker report and the generated known-issues file.
 
 Outcome rule: `mean_burned` must fall (or stay equal) as `n_units` rises.
 

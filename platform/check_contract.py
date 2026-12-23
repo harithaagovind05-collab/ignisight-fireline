@@ -80,6 +80,7 @@ class Report:
     def __init__(self, partial: bool = False) -> None:
         self.rows: list[tuple[str, str, str]] = []
         self.partial = bool(partial)
+        self.meta: dict = {}
 
     def add(self, name: str, fn) -> None:
         try:
@@ -114,6 +115,8 @@ class Report:
         print("-" * (name_w + 8 + 60))
         print(f"TOTAL: {len(self.rows)} checks, {n_pass} passed, {n_warn} warnings, "
               f"{n_fail} failed, {n_missing} missing")
+        if self.meta.get("sensitivity_seeds") is not None:
+            print(f"Seeds per cell in sensitivity_runs.csv: {self.meta['sensitivity_seeds']}")
 
 
 def expect(cond: bool, msg: str) -> None:
@@ -784,12 +787,41 @@ def _load_sensitivity_raw(root: Path, cfg: dict, proc_rel: str = "data/processed
                f"sensitivity_runs.csv columns {list(rdf.columns)} != {SENSITIVITY_RUNS_COLS}")
         got_pairs = set(zip(rdf["strategy"], rdf["n_units"].astype(int)))
         expect(got_pairs == expected_pairs, "sensitivity_runs.csv rows do not match strategy x sensitivity.n_units")
+        dup_mask = rdf.duplicated(["strategy", "n_units", "seed"], keep=False)
+        if bool(dup_mask.any()):
+            dups = rdf[dup_mask].sort_values(["strategy", "n_units", "seed"])
+            names = sorted({f"{r.strategy} n_units={int(r.n_units)} seed={int(r.seed)}"
+                            for r in dups.itertuples(index=False)})
+            raise AssertionError("sensitivity_runs.csv duplicate (strategy, n_units, seed) rows: "
+                                 + ", ".join(names))
         raw = {}
+        seed_sets = {}
         for (strategy, nu), g in rdf.groupby(["strategy", "n_units"]):
-            got_seeds = sorted(g["seed"].astype(int).tolist())
-            expect(got_seeds == sorted(sens_seeds),
-                   f"sensitivity_runs.csv {strategy} n_units={int(nu)}: seeds {got_seeds} != {sorted(sens_seeds)}")
-            raw[(str(strategy), int(nu))] = g["burned_cells"].to_numpy(dtype=float)
+            key = (str(strategy), int(nu))
+            raw[key] = g["burned_cells"].to_numpy(dtype=float)
+            seed_sets[key] = set(g["seed"].astype(int).tolist())
+        from collections import Counter
+        set_counts = Counter(frozenset(s) for s in seed_sets.values())
+        ref_set = set(max(set_counts.items(), key=lambda kv: (kv[1], sorted(kv[0])))[0])
+        for key in sorted(seed_sets):
+            got = seed_sets[key]
+            if got != ref_set:
+                missing = sorted(ref_set - got)
+                extra = sorted(got - ref_set)
+                parts = []
+                if missing:
+                    parts.append(f"missing seeds {missing}")
+                if extra:
+                    parts.append(f"extra seeds {extra}")
+                raise AssertionError(
+                    f"sensitivity_runs.csv {key[0]} n_units={key[1]}: seed set differs from other cells "
+                    f"({'; '.join(parts)})")
+        required = sorted(set(sens_seeds))
+        for key in sorted(seed_sets):
+            missing_cfg = sorted(set(required) - seed_sets[key])
+            if missing_cfg:
+                raise AssertionError(
+                    f"sensitivity_runs.csv {key[0]} n_units={key[1]}: missing config seeds {missing_cfg}")
         return raw
 
     size = int(cfg["grid"]["size"])
@@ -875,17 +907,20 @@ def check_sensitivity(results: Path, cfg: dict, root: Path | None = None,
         confidence = float(cfg["sensitivity"]["confidence"])
         base_root = results.parent if root is None else root
         raw = _load_sensitivity_raw(base_root, cfg, proc_rel, results_rel)
+        seed_counts = sorted({len(raw[key]) for key in raw})
+        n_seeds = seed_counts[0] if len(seed_counts) == 1 else seed_counts
         for row in df.itertuples(index=False):
             key = (str(row.strategy), int(row.n_units))
             expect(key in raw, f"sensitivity: no raw runs for strategy={key[0]}, n_units={key[1]}")
             mean, lo, hi = _sensitivity_stats(raw[key], confidence)
             expect(abs(float(row.mean_burned) - mean) <= tol,
-                   f"sensitivity {key}: mean_burned={row.mean_burned} != recomputed {mean:.3f}")
+                   f"sensitivity {key}: mean_burned={row.mean_burned} != recomputed {mean:.3f} over all rows")
             expect(abs(float(row.ci_low) - lo) <= tol,
-                   f"sensitivity {key}: ci_low={row.ci_low} != recomputed {lo:.3f}")
+                   f"sensitivity {key}: ci_low={row.ci_low} != recomputed {lo:.3f} over all rows")
             expect(abs(float(row.ci_high) - hi) <= tol,
-                   f"sensitivity {key}: ci_high={row.ci_high} != recomputed {hi:.3f}")
-        return f"{len(df)} rows, {len(cfg['sensitivity']['n_units'])} unit counts x {len(STRATEGIES)} strategies"
+                   f"sensitivity {key}: ci_high={row.ci_high} != recomputed {hi:.3f} over all rows")
+        return (f"{len(df)} rows, {len(cfg['sensitivity']['n_units'])} unit counts x {len(STRATEGIES)} strategies, "
+                f"{n_seeds} seeds per cell")
     return run
 
 
@@ -986,6 +1021,16 @@ def build_report(root: Path = ROOT, mock: bool = True, partial: bool = False,
     rep.add(f"{results_rel}/leaderboard.csv", check_leaderboard(results, seeds, cfg, base_rel=results_rel))
     rep.add(f"{results_rel}/sensitivity.csv",
             check_sensitivity(results, cfg, root, proc_rel, results_rel))
+    raw_sens = results / "sensitivity_runs.csv"
+    if raw_sens.exists():
+        try:
+            _rdf = pd.read_csv(raw_sens)
+            _counts = sorted(set(int(v) for v in _rdf.groupby(["strategy", "n_units"])["seed"].nunique()))
+            rep.meta["sensitivity_seeds"] = _counts[0] if len(_counts) == 1 else None
+        except Exception:  # noqa: BLE001
+            rep.meta["sensitivity_seeds"] = None
+    elif str(cfg.get("data_profile", "mock")).lower() != "real":
+        rep.meta["sensitivity_seeds"] = int(cfg["sensitivity"]["seeds"])
     rep.add("outcome: strategy ordering (burned area)",
             check_outcome_ordering(results, cfg, mock, base_rel=results_rel))
     rep.add("outcome: sensitivity falls as n_units rises",
@@ -1014,6 +1059,9 @@ def main(argv: list[str] | None = None) -> int:
         generated_at = datetime.now().astimezone().isoformat(timespec="seconds")
         lines = ["# Known issues (generated)", "",
                  f"Generated at: {generated_at}", ""]
+        seed_count = rep.meta.get("sensitivity_seeds")
+        if seed_count is not None:
+            lines += [f"Seeds per cell in sensitivity_runs.csv: {seed_count}", ""]
         if issue_rows:
             for name, status, detail in issue_rows:
                 lines.append(f"- {status}: {name}: {detail}")

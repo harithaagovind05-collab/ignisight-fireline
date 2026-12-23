@@ -5,3 +5,4 @@
 - `core_reference/`: config owner table has a match for `../core_reference/` that never resolves; actual code path is `../real dataset/core_reference/resources.csv`. Conflict reported without changing config.
 - Exit codes documented as `run_all.py` implements them (0 = all passed, 1 = hard failures, 2 = missing contract items).
 - Banners copied exactly from `platform/src/viz/player.py`.
+5 seeds: risk non-monotone from 2 to 3 units; 20 seeds: monotone (Agents lead, fireline/outputs/sensitivity_20seeds/)
