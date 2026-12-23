@@ -41,8 +41,8 @@ RAW DATA (core + supplementary)
 
 | Block | Purpose | Status |
 |---|---|---|
-| 1. Data layer | Cleaning, integration, feature engineering, issue log | done (on synthetic data), real data pending |
-| 2. ML layer | Calibrated ignition risk, vulnerability map, spread prior | done (on synthetic data) |
+| 1. Data layer | Cleaning, integration, feature engineering, issue log | done (`docs/core_cleaning_log.md`; standalone demo on synthetic data in `src/ml/run_pipeline.py`, not the pipeline behind the dashboard) |
+| 2. ML layer | Trained spread model, calibrated simulator risk map | done (`docs/spread_model_report.md`, `docs/fire_sim_report.md`, `docs/risk_map.md`; standalone demo on synthetic data in `src/ml/run_pipeline.py`, not the pipeline behind the dashboard) |
 | 3. Fire simulator | Vectorised cellular automaton, 10-minute steps, seeded randomness | in progress |
 | 4. Agents + optimiser | Units, cooldowns, assignment, firebreaks, replanning | in progress |
 | 5. Evaluation | Burned area, containment time, resources, travel distance | planned |
@@ -261,13 +261,11 @@ total unit travel distance.
 
 ## Assumptions and limitations
 
-- Current ML results are computed on synthetic data and demonstrate the
-  pipeline only.
-- The spread formula is a simplified physics-style model, not a full
-  Rothermel implementation. Its coefficients must be calibrated on the
-  provided historical fires.
-- The risk model is trained on tabular rows and applied to a grid, so
-  probabilities are rank-reliable but not guaranteed to be absolute.
+- **Standalone demo on synthetic data (`src/ml/run_pipeline.py`), not the pipeline behind the dashboard.** For the real-data pipeline behind the dashboard, see `docs/spread_model_report.md`, `docs/fire_sim_report.md`, `docs/risk_map.md`, and `docs/core_cleaning_log.md`.
+- The legacy spread formula is a simplified physics-style model, not a full
+  Rothermel implementation; the dashboard uses the CORE-fitted spread model
+  (`docs/spread_model_report.md`, `docs/fire_sim_report.md`).
+- The current dashboard `risk_map.npy` is a **Monte Carlo burn probability from the calibrated simulator using the trained spread model** (see `docs/risk_map.md`); the legacy tabular risk model in `src/ml/run_pipeline.py` is a standalone demo on synthetic data, not the pipeline behind the dashboard.
 - Units move at constant speed and cannot cross active fire.
 - Add further assumptions here as they are made.
 

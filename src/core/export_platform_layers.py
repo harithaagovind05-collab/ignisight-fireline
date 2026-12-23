@@ -84,6 +84,10 @@ def main(argv=None) -> None:
         build_risk_map()
         print("\nexporting corrected model_metrics.json ...")
         record = build_record()
+        for req_key in ("pr_auc", "brier", "base_rate"):
+            val = record.get(req_key)
+            if val is None or not np.isfinite(float(val)):
+                raise ValueError(f"missing or non-finite {req_key} from spread_cv_results.json")
         METRICS_PATH.parent.mkdir(parents=True, exist_ok=True)
         METRICS_PATH.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         print(f"wrote {METRICS_PATH.relative_to(ROOT)}")

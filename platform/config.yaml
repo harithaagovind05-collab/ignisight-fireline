@@ -93,6 +93,8 @@ owners:
     owner: "ML lead"
   - match: "docs/cleaning_log.md"
     owner: "ML lead"
+  - match: "docs/cleaning_log_core.md"
+    owner: "ML lead"
   - match: "docs/"
     owner: "Integration"
   - match: "results/leaderboard.csv"

@@ -132,6 +132,13 @@ else:
     c1.metric("ROC-AUC", f"{metrics.get('roc_auc', 0):.3f}")
     c2.metric("Precision", f"{metrics.get('precision', 0):.3f}")
     c3.metric("Recall", f"{metrics.get('recall', 0):.3f}")
+    if metrics.get("pr_auc") is not None or metrics.get("brier") is not None:
+        c4, c5, _c6 = st.columns(3)
+        if metrics.get("pr_auc") is not None:
+            c4.metric("PR-AUC", f"{float(metrics['pr_auc']):.3f}")
+        if metrics.get("brier") is not None:
+            c5.metric("Brier", f"{float(metrics['brier']):.3f}")
+    st.caption(player.MODEL_METRICS_SOURCE_SENTENCE)
 
     cm = metrics.get("confusion_matrix", [])
     if cm and len(cm) == 2 and len(cm[0]) == 2:
@@ -145,8 +152,21 @@ else:
         if fig is not None:
             st.plotly_chart(fig, use_container_width=True)
 
-# "What we cleaned" panel (real profile: data_real/docs/cleaning_log.md)
+# "What we cleaned" panel (core log plus earlier synthetic log)
 st.header("What we cleaned")
+st.subheader("Core data cleaning")
+_core_log_rel = "docs/cleaning_log_core.md"
+try:
+    _core_log_text = player_data.load_text(str(ROOT), _core_log_rel)
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    _core_log_text = None
+if not _core_log_text or not _core_log_text.strip():
+    _owner_message(_core_log_rel)
+else:
+    st.markdown(_core_log_text)
+
+st.subheader("Earlier synthetic demo (not used for the dashboard results)")
 cl_rel = player.profile_rel(cfg, "docs/cleaning_log.md")
 cl_invalid = False
 try:

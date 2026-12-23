@@ -57,6 +57,31 @@ if raw_path.exists():
         raw_df = None
 if raw_df is not None and not raw_df.empty:
     st.caption("Computed from results/sensitivity_runs.csv")
+    try:
+        _cell_counts = sorted(set(int(v) for v in raw_df.groupby(["strategy", "n_units"])["seed"].nunique()))
+    except Exception:  # noqa: BLE001
+        _cell_counts = []
+    n_sens = None
+    if _cell_counts:
+        if len(_cell_counts) == 1:
+            n_sens = _cell_counts[0]
+            st.caption(f"{n_sens} seeds per cell")
+        else:
+            st.caption(f"Seeds per cell vary: {_cell_counts}")
+    lb_rel = player.results_rel(cfg, "leaderboard.csv")
+    lb_path = ROOT / lb_rel
+    if n_sens is not None and lb_path.exists():
+        try:
+            _lb = pd.read_csv(lb_path)
+            if "n_seeds" in _lb.columns:
+                _lb_counts = sorted({int(v) for v in _lb["n_seeds"].dropna().tolist()})
+                if _lb_counts and n_sens not in _lb_counts:
+                    st.caption(
+                        f"Note: leaderboard uses {_lb_counts[0]} seeds per row; "
+                        f"sensitivity uses {n_sens} seeds per cell."
+                    )
+        except Exception:  # noqa: BLE001
+            pass
     # Compare means with sensitivity.csv
     try:
         computed = raw_df.groupby(["strategy", "n_units"])["burned_cells"].mean().reset_index()

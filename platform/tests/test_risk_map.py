@@ -1,7 +1,7 @@
 """Properties of the risk map layers.
 
 The property "risk is zero on non-burnable cells" holds for the real map
-(the heuristic map masks non-burnable cells). The mock map is a smooth
+(the Monte Carlo risk map masks non-burnable cells). The mock map is a smooth
 random field and does not mask them. The active-profile test therefore
 reads the data_source.json flag and skips on mock data. The second test
 checks the built real map path under data_real/.

@@ -62,7 +62,7 @@ See [docs/contract.md](docs/contract.md).
 - Two data profiles: mock (`data_mock/`, `results_mock/`) and real (`data_real/`, `results_real/`).
 - Real-data adapters copy core layers, wind series and unit rules without changing teammate files.
 - Contract checker (`check_contract.py`) validates every rule in `docs/contract.md`.
-- Offline Streamlit dashboard (`app/Home.py` plus 8 pages).
+- Offline Streamlit dashboard (`app/Home.py` plus 9 pages).
 
 ## Strategies
 
@@ -78,6 +78,7 @@ Run files use these strategy names exactly: `none`, `nearest`, `risk`, `risk_fir
 - `6_Sensitivity.py` — burned area vs number of units with CI band.
 - `7_Sandbox.py` — placeholder only ("Not in this build").
 - `8_Methods.py` — pipeline, assumptions, limitations, datasets, licences.
+- `9_Blackout.py` — offline BLIND01/BLIND02 probability maps, unit dispatch plan, and CAL01 calibration/leakage checks.
 
 ## Testing
 
@@ -131,7 +132,7 @@ Full-size test mode sets `FIRELINE_FULL_SIZE=1`.
 
 Data sources and licences are documented in `docs/datasets.md`. The repo records the following licence status for tracked groups:
 
-- **Core datasets** (`data/processed/core/`, `real dataset.zip`): licence not recorded (TODO owner: ML lead). These are organiser-provided simulation datasets.
+- **Core datasets** (`data/processed/core/`, `real dataset.zip`): Provided to participants for OOTY HACKS 2026; licence or terms of use not stated by the organizers. Source: ML lead, 2026-12-23.
 - **Public supplementary layers** (`data/processed/public/`, scenarios): recorded licences per `docs/datasets.md`:
   - Copernicus DEM GLO‑30: COP‑DEM‑GLO‑30 free and open licence (COP‑DEM‑GLO‑30‑F, attribution required)
   - ESA WorldCover 2021 v200: CC BY 4.0 (attribution required)
@@ -140,7 +141,7 @@ Data sources and licences are documented in `docs/datasets.md`. The repo records
   - No licence recorded for wildlife images/audio manifests; treat per‑manifest licences (CC BY‑NC, CC BY, CC BY‑NC‑ND, CC BY‑NC‑SA, CC BY‑SA, CC0, all‑rights‑reserved).
 - **Generated platform data** (`results/`, `results_mock/`, `data_real/`, `results_real/`): no separate licence recorded; these are derived from the above sources.
 
-**Flagged:** Core datasets and the `real dataset.zip` have no licence recorded in the repo.
+**Flagged:** Core datasets and the `real dataset.zip`: Provided to participants for OOTY HACKS 2026; licence or terms of use not stated by the organizers. Source: ML lead, 2026-12-23.
 
 ## Real profile from a fresh clone
 

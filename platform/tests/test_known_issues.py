@@ -24,7 +24,7 @@ def _methods_root(mock_project, tmp_path):
     root = tmp_path / "known_issues_project"
     shutil.copytree(mock_project, root)
     (root / "docs").mkdir(exist_ok=True)
-    for name in ("cleaning_log.md", "assumptions.md", "limitations.md",
+    for name in ("cleaning_log.md", "cleaning_log_core.md", "assumptions.md", "limitations.md",
                  "datasets.md", "data_sources.md"):
         shutil.copy(ROOT / "docs" / name, root / "docs" / name)
     shutil.copy(MANUAL, root / "docs" / "known_issues_manual.md")

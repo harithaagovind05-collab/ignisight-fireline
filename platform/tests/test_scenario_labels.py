@@ -94,7 +94,7 @@ def test_methods_table_shows_scenario_label(mock_project, monkeypatch, tmp_path)
     shutil.copytree(mock_project, root)
     _add_scenario_id(root, "CAL01")
     (root / "docs").mkdir(exist_ok=True)
-    for name in ("cleaning_log.md", "assumptions.md", "limitations.md", "datasets.md", "data_sources.md"):
+    for name in ("cleaning_log.md", "cleaning_log_core.md", "assumptions.md", "limitations.md", "datasets.md", "data_sources.md"):
         shutil.copy(ROOT / "docs" / name, root / "docs" / name)
 
     rows = player.core_vs_supplementary_rows(root)

@@ -54,6 +54,9 @@ A JSON object with these keys:
 | Key | Type | Rule |
 |---|---|---|
 | `roc_auc` | float | 0 to 1 |
+| `pr_auc` | float | 0 to 1 (spread model CV mean from `docs/spread_cv_results.json`) |
+| `brier` | float | 0 to 1 (spread model CV mean from `docs/spread_cv_results.json`) |
+| `base_rate` | float | 0 to 1 (positive share in `docs/spread_cv_results.json`) |
 | `precision` | float | 0 to 1 |
 | `recall` | float | 0 to 1 |
 | `confusion_matrix` | 2 x 2 list of ints | `[[TN, FP], [FN, TP]]`, all >= 0 |
@@ -93,14 +96,14 @@ mix them up:
   results on `BLIND01` and `BLIND02` plus unit-test references.
 - `packet_decay_curve` (`model: "fire_sim"`): sensor packet ROC-AUC by age `k`.
 - `blackout_final_forecast` (`model: "fire_sim"`): final column methods
-  (warm-started fusion for `now` columns; `CAL01` Platt-calibrated `sim_only`
+  (open-loop fusion for `now` columns; `CAL01` Platt-calibrated `sim_only`
   for `p_new_30`/`p_new_60`), `CAL01` LOCO PR-AUC and chance level, and blind
   summaries.
 - `orientation_check` (`model: "fire_sim"`): empirical grid-orientation check.
 - `caveats`: list of methodological limitations (single labelled scenario,
-  cutoff-54 `p_affected_now` over-prediction, inferred orientation, forecasts
-  only modestly above chance at mid/late cutoffs, two separately fitted
-  simulators).
+  archived warm-start cutoff-54 over-prediction resolved by switching to
+  open-loop fusion, inferred orientation, forecasts only modestly above chance
+  at mid/late cutoffs, two separately fitted simulators).
 
 Every table section carries both `"model"` (`"fire_sim"` or
 `"fireline_fitted"`) and a one-line `"description"`.
@@ -270,8 +273,12 @@ Raw per-seed values may be stored in `results/sensitivity_runs.csv` with columns
 profile (Phase 1 mock data), `check_contract.py` recomputes the sweep with the
 deterministic mock generator. In the real profile the raw file is required;
 the checker never recomputes real sensitivity from the mock generator.
-It recomputes `mean_burned` and the CI from the raw values within
-`checks.summary_tolerance`.
+Seed rule: every config seed (`runs.seeds[:sensitivity.seeds]`) must be in
+`sensitivity_runs.csv`; extra seeds are allowed. Every `(strategy, n_units)`
+cell must have the identical seed set, and `(strategy, n_units, seed)` rows
+must be unique. The checker recomputes `mean_burned` and the CI from all raw
+seed rows within `checks.summary_tolerance`, and writes the seed count per
+cell to the checker report and the generated known-issues file.
 
 Outcome rule: `mean_burned` must fall (or stay equal) as `n_units` rises.
 

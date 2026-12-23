@@ -1,11 +1,17 @@
-"""STEP 5b: warm-started state estimation, 30/60-minute forecasts, blind predictions.
+"""STEP 5b: open-loop state estimation, 30/60-minute forecasts, blind predictions.
 
-This module extends the STEP 5a estimator. It never reads future packets:
-every weather/thermal input passes through the existing
-``available_step <= cutoff`` accessor.
+This module extends the STEP 5a estimator. Final outputs use the open-loop
+fused estimator at every checkpoint (``BURN_FEATURES`` fresh evidence for
+burning, ``AFF_FEATURES`` all-history evidence for affected) and CAL01
+Platt-calibrated ``sim_only`` for ``p_new_30`` / ``p_new_60``. The legacy
+warm-started chain (``run_warm_chain`` / ``_blind_chain``) is kept strictly as
+an archived experiment behind ``use_warm_chain=False`` (``--use-warm-chain``).
+It never reads future packets: every weather/thermal input passes through the
+existing ``available_step <= cutoff`` accessor.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -679,8 +685,9 @@ def evaluate_cal01(
     am: Any,
     n_runs: int = N_SAMPLES,
     seed: int = SEED,
+    use_warm_chain: bool = False,
 ) -> Dict[str, Any]:
-    _log("building CAL01 open-loop frames")
+    _log(f"building CAL01 open-loop frames (use_warm_chain={use_warm_chain})")
     open_frames = build_openloop_frames(
         "CAL01", weather_df, thermal_df, truth_df, layers, params, bm, am, n_runs, seed
     )
@@ -725,32 +732,34 @@ def evaluate_cal01(
         ma, _ = fit_fusion_model(train, "affected", "logistic", AFF_FEATURES)
         test = open_frames[held]
         p_open_b, p_open_a = _predict_frame(test, mb, ma, BURN_FEATURES, AFF_FEATURES)
-        chain = run_warm_chain(
-            "CAL01",
-            mb,
-            ma,
-            BURN_FEATURES,
-            AFF_FEATURES,
-            weather_df,
-            thermal_df,
-            truth_df,
-            layers,
-            params,
-            bm,
-            am,
-            max_cutoff=held,
-            n_runs=n_runs,
-            seed=seed,
-        )
-        w = chain[held]
         tr = _truth_arrays(truth_df, held)
         yb = tr["burning"]
         ya = tr["affected"]
         bm_mask = tr["burnable"]
-        for sname, pb, pa in [
-            ("open_loop", p_open_b, p_open_a),
-            ("warm_started", w["p_burning_now"], w["p_affected_now"]),
-        ]:
+        systems_eval = [("open_loop", p_open_b, p_open_a)]
+        state_b, state_a = p_open_b, p_open_a
+        if use_warm_chain:
+            chain = run_warm_chain(
+                "CAL01",
+                mb,
+                ma,
+                BURN_FEATURES,
+                AFF_FEATURES,
+                weather_df,
+                thermal_df,
+                truth_df,
+                layers,
+                params,
+                bm,
+                am,
+                max_cutoff=held,
+                n_runs=n_runs,
+                seed=seed,
+            )
+            w = chain[held]
+            systems_eval.append(("warm_started", w["p_burning_now"], w["p_affected_now"]))
+            state_b, state_a = w["p_burning_now"], w["p_affected_now"]
+        for sname, pb, pa in systems_eval:
             mb_m = _metrics(yb[bm_mask], pb[bm_mask])
             ma_m = _metrics(ya[bm_mask], pa[bm_mask])
             warm_rows.append(
@@ -771,7 +780,7 @@ def evaluate_cal01(
             )
         # Raw forecasts at the held OOF state (fused and sim-only).
         fused_fc = _forecast_raw(
-            "CAL01", held, w["p_burning_now"], w["p_affected_now"],
+            "CAL01", held, state_b, state_a,
             weather_df, layers, params, n_runs, seed, state_seed_tag="fused",
         )
         prior_open = _open_prior("CAL01", held, weather_df, layers, params, n_runs, seed)
@@ -781,10 +790,10 @@ def evaluate_cal01(
             _flat(prior_open["sim_p_affected"]),
             weather_df, layers, params, n_runs, seed, state_seed_tag="sim",
         )
-        adj = _adjacent_baseline(w["p_affected_now"])
+        adj = _adjacent_baseline(state_a)
         oof[held] = {
-            "p_burn": w["p_burning_now"],
-            "p_aff": w["p_affected_now"],
+            "p_burn": state_b,
+            "p_aff": state_a,
             "fused_raw3": fused_fc["p_new_30"],
             "fused_raw6": fused_fc["p_new_60"],
             "sim_raw3": sim_fc["p_new_30"],
@@ -955,6 +964,53 @@ def evaluate_cal01(
     }
 
 
+def _blind_open_loop(
+    scenario: str,
+    model_burn: Any,
+    model_aff: Any,
+    weather_df: pd.DataFrame,
+    thermal_df: pd.DataFrame,
+    layers: Dict[str, np.ndarray],
+    params: Dict[str, Any],
+    bm: Any,
+    am: Any,
+    platt_all: Dict[str, LogisticRegression],
+    max_cutoff: int = 66,
+    n_runs: int = N_SAMPLES,
+    seed: int = SEED,
+) -> Dict[int, Dict[str, np.ndarray]]:
+    """Open-loop blind predictions at every checkpoint (no warm-chain compounding)."""
+    burnable = _burnable(layers)
+    out: Dict[int, Dict[str, np.ndarray]] = {}
+    for c in CUTOFFS:
+        if c > max_cutoff:
+            break
+        prior_open = _open_prior(scenario, c, weather_df, layers, params, n_runs, seed)
+        ev = _evidence(scenario, c, thermal_df, layers, bm, am)
+        frame = _frame_for(
+            scenario, c, prior_open, ev, weather_df, thermal_df, None, layers, bm, am, n_runs, seed
+        )
+        p_open_b, p_open_a = _predict_frame(frame, model_burn, model_aff, BURN_FEATURES, AFF_FEATURES)
+        fc = _forecast_raw(
+            scenario, c,
+            _flat(prior_open["sim_p_burning"]),
+            _flat(prior_open["sim_p_affected"]),
+            weather_df, layers, params, n_runs, seed, state_seed_tag="blind-sim",
+        )
+        p30 = _platt_apply(platt_all["30"], fc["p_new_30"])
+        p60 = _platt_apply(platt_all["60"], fc["p_new_60"])
+        pb, pa, p30, p60 = enforce_forecast_constraints(
+            p_open_b, p_open_a, p30, p60, burnable
+        )
+        out[c] = {
+            "p_burning_now": pb,
+            "p_affected_now": pa,
+            "p_new_30": p30,
+            "p_new_60": p60,
+        }
+    return out
+
+
 def _blind_chain(
     scenario: str,
     model_burn: Any,
@@ -1025,6 +1081,7 @@ def blind_predictions(
     am: Any,
     n_runs: int = N_SAMPLES,
     seed: int = SEED,
+    use_warm_chain: bool = False,
 ) -> Dict[str, Any]:
     open_frames = eval_result["open_frames"]
     train_all = pd.concat([open_frames[c] for c in CUTOFFS], ignore_index=True)
@@ -1050,8 +1107,9 @@ def blind_predictions(
     out_dir.mkdir(parents=True, exist_ok=True)
     summaries = {}
     for scenario in ("BLIND01", "BLIND02"):
-        _log(f"building blind predictions for {scenario}")
-        res = _blind_chain(
+        _log(f"building blind predictions for {scenario} (use_warm_chain={use_warm_chain})")
+        runner = _blind_chain if use_warm_chain else _blind_open_loop
+        res = runner(
             scenario, mb, ma, weather_df, thermal_df, layers, params, bm, am,
             platt_sim_all, max_cutoff=66, n_runs=n_runs, seed=seed,
         )
@@ -1103,14 +1161,16 @@ def leakage_test_blind(
     am: Any,
     n_runs: int = 50,
     seed: int = SEED,
+    use_warm_chain: bool = False,
 ) -> Dict[str, Any]:
     """Add future packets (available_step > cutoff) and check no output changes."""
     cutoff = 30
+    runner = _blind_chain if use_warm_chain else _blind_open_loop
     by_scenario: Dict[str, Dict[str, Any]] = {}
     overall_max = 0.0
     overall_pass = True
     for scenario in ("BLIND01", "BLIND02"):
-        base = _blind_chain(
+        base = runner(
             scenario, model_burn, model_aff, weather_df, thermal_df, layers, params,
             bm, am, platt_all, max_cutoff=cutoff, n_runs=n_runs, seed=seed,
         )
@@ -1124,7 +1184,7 @@ def leakage_test_blind(
         extra_w["event_step"] = cutoff
         extra_w["available_step"] = cutoff + 100
         w_mod = pd.concat([weather_df, extra_w], ignore_index=True)
-        mod = _blind_chain(
+        mod = runner(
             scenario, model_burn, model_aff, w_mod, th_mod, layers, params,
             bm, am, platt_all, max_cutoff=cutoff, n_runs=n_runs, seed=seed,
         )
@@ -1149,6 +1209,17 @@ def _mean_by(rows: List[Dict[str, Any]], key_fields: Sequence[str], value_field:
 
 
 def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(description="Run Blackout forecasting pipeline.")
+    parser.add_argument(
+        "--use-warm-chain",
+        action="store_true",
+        default=False,
+        help="Archived experiment: use warm-started chain instead of open-loop fusion (default: off).",
+    )
+    args = parser.parse_args(argv)
+    use_warm_chain = bool(args.use_warm_chain)
+    state_mode = "warm_started" if use_warm_chain else "open_loop"
+
     t0 = time.time()
     weather = pd.read_csv(ROOT / "data/raw/weather_packets.csv")
     thermal = pd.read_csv(ROOT / "data/raw/thermal_packets.csv")
@@ -1159,16 +1230,16 @@ def main(argv=None) -> None:
 
     eval_result = evaluate_cal01(
         weather, thermal, truth, layers, params, bm, am,
-        n_runs=N_SAMPLES, seed=SEED,
+        n_runs=N_SAMPLES, seed=SEED, use_warm_chain=use_warm_chain,
     )
     blind_result = blind_predictions(
         eval_result, weather, thermal, truth, layers, params, bm, am,
-        n_runs=N_SAMPLES, seed=SEED,
+        n_runs=N_SAMPLES, seed=SEED, use_warm_chain=use_warm_chain,
     )
     mb, ma = blind_result["models"]
     leak = leakage_test_blind(
         mb, ma, blind_result["platt_all"], weather, thermal, layers, params,
-        bm, am, n_runs=50, seed=SEED,
+        bm, am, n_runs=50, seed=SEED, use_warm_chain=use_warm_chain,
     )
     _log(f"blind leakage test: {leak}")
 
@@ -1207,6 +1278,7 @@ def main(argv=None) -> None:
             r["sim_degradation"] = float(r["sim_pr_auc_mean"] - base_sim[key])
 
     results = {
+        "state_mode": state_mode,
         "fresh_rows": eval_result["fresh_rows"],
         "warm_rows": eval_result["warm_rows"],
         "forecast_rows": eval_result["forecast_rows"],
@@ -1260,11 +1332,12 @@ def main(argv=None) -> None:
     doc = []
     doc.append("# Blackout forecasts (STEP 5b)\n")
     doc.append(
-        "Warm-started estimator, 30/60-minute forecasts, wind-stress test and blind "
-        "predictions for CAL01 / BLIND01 / BLIND02. All packet access uses "
-        "`available_step <= cutoff`. Raw inputs are never modified.\n"
+        "Open-loop fused state estimation, 30/60-minute forecasts, wind-stress test and blind "
+        "predictions for CAL01 / BLIND01 / BLIND02 (active state mode: "
+        f"`{state_mode}`). All packet access uses `available_step <= cutoff`. "
+        "Raw inputs are never modified.\n"
     )
-    doc.append("\n## 1. Warm start LOCO (burning_now and affected_now)\n")
+    doc.append("\n## 1. State estimation LOCO (burning_now and affected_now)\n")
     doc.append(md_table(eval_result["warm_rows"], warm_cols))
     doc.append(
         "\nChance level is the positive share among burnable cells. "
@@ -1290,10 +1363,13 @@ def main(argv=None) -> None:
     doc.append("\n## 5. Blind predictions\n")
     doc.append(
         "\nMethod used per column (and why):\n"
-        "- `p_burning_now`, `p_affected_now`: warm-started logistic sensor-fusion estimator "
-        "(`run_warm_chain`; fresh thermal evidence with age `<= 3` steps for burning, all-history "
-        "evidence for affected, fitted on `CAL01` open-loop frames). Kept unchanged because it "
-        "incorporates live thermal observations.\n"
+        "- `p_burning_now`, `p_affected_now`: **open-loop** logistic sensor-fusion estimator "
+        "(`_blind_open_loop`: simulator prior from ignition `C2015` with wind packets available "
+        "by the cutoff; fresh thermal evidence with age `<= 3` steps via `BURN_FEATURES` for "
+        "burning, all-history evidence via `AFF_FEATURES` for affected, fitted on all 5 `CAL01` "
+        "open-loop frames). Switched off the archived warm-started chain (`run_warm_chain`, kept "
+        "behind `--use-warm-chain` defaulting to off) because it compounded early over-prediction "
+        "to 2.4–2.9x at cutoffs 30–42.\n"
         "- `p_new_30`, `p_new_60`: **Platt-calibrated `sim_only`** (200-member Monte Carlo rollout "
         "from each scenario's open-loop `sim_prior`, using that scenario's own weather packets up "
         "to `available_step <= cutoff` including its own wind-direction change distribution, with "
@@ -1329,8 +1405,9 @@ def main(argv=None) -> None:
         "- Sampling uses 200 ensemble members; Monte Carlo noise remains.\n"
         "- Platt calibration is fitted on four `CAL01` checkpoints and applied to the fifth "
         "(LOCO). Blind `sim_only` calibration uses all `CAL01` out-of-fold raw `sim_only` forecasts.\n"
-        "- At CAL01 cutoff 54, `p_affected_now` over-predicts (expected 3442 cells vs 2060 true), "
-        "so the cap lowers new-spread PR-AUC there.\n"
+        "- The archived warm-started chain (`run_warm_chain`, behind `--use-warm-chain`, off by "
+        "default) compounded early over-prediction (reaching 3,442 expected vs 2,060 true affected "
+        "at `CAL01` cutoff 54). Final outputs use open-loop fusion (1,953 vs 2,060 true at cutoff 54).\n"
         "- Saved models were pickled under different scikit-learn versions (1.9.0 and 1.10.0).\n"
     )
     doc.append("\n## 7. Archived negative result: mean-field forecast (`experiment/mean-field`)\n")
