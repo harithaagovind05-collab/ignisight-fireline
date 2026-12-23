@@ -199,3 +199,23 @@ Blind leakage test (overall): `max_diff = 0.000e+00`, `pass = True`.
 - Platt calibration is fitted on four `CAL01` checkpoints and applied to the fifth (LOCO). Blind `sim_only` calibration uses all `CAL01` out-of-fold raw `sim_only` forecasts.
 - At CAL01 cutoff 54, `p_affected_now` over-predicts (expected 3442 cells vs 2060 true), so the cap lowers new-spread PR-AUC there.
 - Saved models were pickled under different scikit-learn versions (1.9.0 and 1.10.0).
+
+
+## 7. Archived negative result: mean-field forecast (`experiment/mean-field`)
+
+A mean-field rollout variant (replacing Monte Carlo propagation inside `fused_calibrated`) was archived on branch `experiment/mean-field` (`bae09aa`) and not merged into `main`. Although it scored higher at late checkpoints (cutoffs 54–66), it collapsed at early checkpoints (`new_60` fell **below chance** at cutoffs 18 and 30: `0.753x` and `0.821x`, and `new_30` at cutoff 18 dropped from `0.047` to `0.027`), and its `warm_started` outputs duplicated `open_loop` across cutoffs 30–66.
+
+| cutoff | target | mean-field PR-AUC | mean-field Brier | expected_total | pr_auc_over_chance |
+|---|---|---:|---:|---:|---:|
+| 18 | new_30 | 0.027 | 0.021 | 264.479 | 1.447 |
+| 18 | new_60 | 0.033 | 0.049 | 474.386 | 0.753 |
+| 30 | new_30 | 0.078 | 0.032 | 225.133 | 2.390 |
+| 30 | new_60 | 0.058 | 0.067 | 408.209 | 0.821 |
+| 42 | new_30 | 0.107 | 0.055 | 165.210 | 1.821 |
+| 42 | new_60 | 0.130 | 0.095 | 309.082 | 1.222 |
+| 54 | new_30 | 0.077 | 0.055 | 139.307 | 1.328 |
+| 54 | new_60 | 0.121 | 0.097 | 253.839 | 1.119 |
+| 66 | new_30 | 0.119 | 0.058 | 124.206 | 1.908 |
+| 66 | new_60 | 0.234 | 0.093 | 224.107 | 2.223 |
+
+Archived blind means: `BLIND01` (`0.042` / `0.078`), `BLIND02` (`0.042` / `0.077`).
