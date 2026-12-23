@@ -81,6 +81,8 @@ owners:
     owner: "Integration"
   - match: "../data/processed/core/"
     owner: "ML lead"
+  - match: "../data/raw/core_reference/"
+    owner: "ML lead"
   - match: "../real dataset/"
     owner: "ML lead"
   - match: "../core_reference/"
@@ -154,7 +156,7 @@ paths:
     slope: slope.npy
     vegetation: fuel_density.npy
     moisture: fuel_moisture.npy
-  core_resources: "../real dataset/core_reference/resources.csv"  # core unit table
+  core_resources: "../data/raw/core_reference/resources.csv"  # core unit table
 
 # Platform strategy name -> teammate (fireline / agents-role3) strategy name.
 # Used only by the real exporter step; mock generation does not use it.

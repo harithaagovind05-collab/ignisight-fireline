@@ -31,6 +31,7 @@ def _mock_data_banner() -> None:
 
 
 st.set_page_config(page_title="Adaptability", page_icon="🌬️", layout="wide")
+player.render_sidebar_nav()
 st.title("Adaptability")
 
 _mock_data_banner()

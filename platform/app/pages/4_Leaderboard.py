@@ -41,6 +41,7 @@ def _owner_message(rel: str) -> None:
 
 
 st.set_page_config(page_title="Leaderboard", page_icon="🏆", layout="wide")
+player.render_sidebar_nav()
 st.title("Leaderboard")
 
 _mock_data_banner()
@@ -90,13 +91,15 @@ if _caption:
 for _note in player.identical_strategy_notes(str(ROOT), seeds):
     st.info(_note)
 
-# Bars with error bars
+# Bars with error bars (drop flat Units used bar chart; note it in a caption)
 st.header("Strategy comparison")
 metrics_to_show = [
     ("burned_cells_mean", "burned_cells_std", "Burned cells"),
-    ("units_used_mean", "units_used_std", "Units used"),
     ("distance_mean", "distance_std", "Distance (m)"),
 ]
+if "units_used_mean" in lb.columns:
+    _u_vals = [f"{r['strategy']}={float(r['units_used_mean']):.0f}" for _, r in lb.iterrows()]
+    st.caption("Units used (mean): " + ", ".join(_u_vals))
 
 for mean_col, std_col, label in metrics_to_show:
     st.subheader(label)
@@ -129,8 +132,16 @@ ranked = lb.drop(
 ranked["ever_ignited (computed by dashboard)"] = ranked["strategy"].map(
     lambda s: ever_ignited.get(str(s))
 )
+if "distance_mean" in ranked.columns:
+    ranked["distance_km_mean"] = (ranked["distance_mean"] / 1000.0).round(2)
+if "distance_std" in ranked.columns:
+    ranked["distance_km_std"] = (ranked["distance_std"] / 1000.0).round(2)
+ranked = ranked.drop(columns=[c for c in ("distance_mean", "distance_std") if c in ranked.columns])
+for _col in ("burned_cells_mean", "burned_cells_std", "ever_ignited (computed by dashboard)"):
+    if _col in ranked.columns:
+        ranked[_col] = pd.to_numeric(ranked[_col], errors="coerce").round(1)
 st.caption("Ever ignited column computed by dashboard from run files.")
-st.text(str(ranked.to_string()))
+st.dataframe(ranked, use_container_width=True, hide_index=True)
 
 # Containment summary computed from run files (no -1 in the mean step)
 st.header("Containment (computed by dashboard)")
@@ -139,24 +150,31 @@ st.caption(
     "are left out of the mean containment step."
 )
 containment = player.containment_by_strategy(str(ROOT), seeds)
-_cont_lines = [
-    "strategy  contained/seeds  containment rate  mean containment step (contained only)  not contained"
-]
+_cont_rows = []
 for _strategy in player.STRATEGIES:
     _c = containment.get(_strategy)
     if not _c or not _c["seeds"]:
-        _cont_lines.append(f"{_strategy}  -  -  -  not contained: -")
+        _cont_rows.append({
+            "strategy": _strategy,
+            "contained / seeds": "-",
+            "containment rate": "-",
+            "mean containment step (contained only)": "-",
+            "not contained": "-",
+        })
         continue
-    _rate = f"{_c['rate']:.2f}" if _c["rate"] is not None else "-"
+    _rate = f"{_c['rate'] * 100:.0f}%" if _c["rate"] is not None else "-"
     _mean = (
-        f"{_c['mean_contained_step']:.2f}"
+        f"{_c['mean_contained_step']:.1f}"
         if _c["mean_contained_step"] is not None else "none"
     )
-    _cont_lines.append(
-        f"{_strategy}  {_c['contained']}/{_c['seeds']}  {_rate}  {_mean}  "
-        f"not contained: {_c['not_contained']}"
-    )
-st.text("\n".join(_cont_lines))
+    _cont_rows.append({
+        "strategy": _strategy,
+        "contained / seeds": f"{_c['contained']}/{_c['seeds']}",
+        "containment rate": _rate,
+        "mean containment step (contained only)": _mean,
+        "not contained": int(_c["not_contained"]),
+    })
+st.dataframe(pd.DataFrame(_cont_rows), use_container_width=True, hide_index=True)
 
 # Burned-area-over-time curves with mean and band, computed from run files
 st.header("Burned area over time")

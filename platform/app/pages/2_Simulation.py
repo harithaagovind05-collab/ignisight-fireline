@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
 from src.viz import player, player_chart, player_data  # noqa: E402
 
 st.set_page_config(page_title="Simulation player", page_icon="🔥", layout="wide")
+player.render_sidebar_nav()
 
 root = player.project_root()
 root_str = str(root)
@@ -45,7 +46,8 @@ speed_choices = player.speed_names(cfg)
 state = st.session_state
 state.setdefault("sim_mode", "Single strategy")
 state.setdefault("sim_seed", seeds[0])
-state.setdefault("sim_step", 0)
+_default_step = 0 if player.data_profile(cfg) == "mock" else min(48, max(0, n_steps // 3))
+state.setdefault("sim_step", _default_step)
 state.setdefault("sim_playing", False)
 state.setdefault("sim_last_tick", None)
 state.setdefault("sim_speed", speed_choices[0])

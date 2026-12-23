@@ -30,6 +30,7 @@ def _mock_data_banner() -> None:
 
 
 st.set_page_config(page_title="Sensitivity", page_icon="📈", layout="wide")
+player.render_sidebar_nav()
 st.title("Sensitivity")
 
 _mock_data_banner()

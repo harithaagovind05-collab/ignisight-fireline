@@ -1,21 +1,152 @@
 """Mission 01: The Fireline - dashboard home page."""
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player  # noqa: E402
+from src.viz import player, player_data  # noqa: E402
 
 st.set_page_config(page_title="The Fireline", page_icon="🔥", layout="wide")
-st.title("Mission 01: The Fireline")
+player.render_sidebar_nav()
 
-_notice = player.data_source_notice(player.project_root())
+st.title("Ignisight — Mission 01: The Fireline & The Blackout")
+st.caption("Offline wildfire simulation, partial-observability forecasting, and decision support on CORE data.")
+
+root = player.project_root()
+_notice = player.data_source_notice(root)
 if _notice:
     st.warning(_notice)
 
-st.write("Offline wildfire simulation, partial-observability forecasting, and decision-support platform (real CORE data).")
-st.write("Use the sidebar to open any view: Data and Risk, Simulation, Uncertainty, Leaderboard, Adaptability, Sensitivity, Methods, and Blackout.")
+try:
+    cfg = player_data.load_config(str(root))
+except player.MissingFileError:
+    cfg = None
+
+if cfg is not None:
+    st.caption(player.scenario_caption(cfg, player.profile_scenario_id(root, cfg)))
+
+# Read all summary numbers dynamically from exported files (never hard-coded).
+metrics = None
+lb30 = None
+sens = None
+cal01 = None
+
+if cfg is not None:
+    try:
+        metrics = player_data.load_json(str(root), player.processed_rel(cfg, "model_metrics.json"))
+    except Exception:
+        metrics = None
+    try:
+        lb30_path = root.parent / "fireline" / "outputs" / "leaderboard_30seeds.csv"
+        if lb30_path.exists():
+            lb30 = pd.read_csv(lb30_path)
+    except Exception:
+        lb30 = None
+    try:
+        sens_runs_rel = player.results_rel(cfg, "sensitivity_runs.csv")
+        if (root / sens_runs_rel).exists():
+            sens = player_data.load_csv(str(root), sens_runs_rel)
+    except Exception:
+        sens = None
+    try:
+        cal01 = player_data.load_json(str(root), player.processed_rel(cfg, "validation_cal01.json"))
+    except Exception:
+        cal01 = None
+
+def _burned_mean(df: pd.DataFrame, strategy: str) -> float | None:
+    try:
+        sub = df[df["strategy"] == strategy]["burned_cells_mean"]
+        if sub.empty:
+            return None
+        return float(sub.iloc[0])
+    except Exception:
+        return None
+
+
+def _compare_text(rf: float, base: float, name: str) -> tuple[str, str]:
+    diff = rf - base
+    pct = (diff / base) * 100.0 if base != 0 else 0.0
+    if diff > 0:
+        return (f"+{pct:.1f}% vs {name} (worse)", f"{abs(diff):.1f} more burned cells than {name}")
+    if diff < 0:
+        return (f"{pct:.1f}% vs {name} (better)", f"{abs(diff):.1f} fewer burned cells than {name}")
+    return (f"0.0% vs {name} (tied)", f"same burned cells as {name}")
+
+
+k1, k2, k3, k4 = st.columns(4)
+if isinstance(metrics, dict) and metrics.get("roc_auc") is not None:
+    k1.metric("CORE spread ROC-AUC", f"{float(metrics['roc_auc']):.3f}")
+else:
+    k1.metric("CORE spread ROC-AUC", "n/a")
+
+rf_mean = _burned_mean(lb30, "risk_firebreak") if lb30 is not None else None
+none_mean = _burned_mean(lb30, "none") if lb30 is not None else None
+near_mean = _burned_mean(lb30, "nearest") if lb30 is not None else None
+
+if rf_mean is not None and none_mean is not None and near_mean is not None:
+    vs_none_val, vs_none_desc = _compare_text(rf_mean, none_mean, "none")
+    vs_near_val, vs_near_desc = _compare_text(rf_mean, near_mean, "nearest")
+    k2.metric(
+        "risk_firebreak vs none / nearest (30 seeds, demo scenario)",
+        vs_none_val,
+        delta=vs_near_val,
+        delta_color="inverse" if rf_mean > near_mean else "normal",
+    )
+else:
+    vs_none_desc = None
+    vs_near_desc = None
+    k2.metric("risk_firebreak vs none / nearest (30 seeds, demo scenario)", "n/a")
+
+if sens is not None and not sens.empty and {"strategy", "n_units", "seed"}.issubset(sens.columns):
+    _counts = sens.groupby(["strategy", "n_units"])["seed"].nunique()
+    k3.metric("Sensitivity sweep", f"{int(_counts.min())} seeds/cell")
+else:
+    k3.metric("Sensitivity sweep", "n/a")
+
+if isinstance(cal01, dict):
+    leak = (cal01.get("blackout_leakage_tests") or {}).get("blind_future_packet_check") or {}
+    if "pass" in leak:
+        k4.metric(
+            "Blackout leakage check",
+            "PASS" if leak["pass"] else "FAIL",
+            delta=f"max_diff {float(leak.get('max_diff', 0.0)):.1e}",
+        )
+    else:
+        k4.metric("Blackout leakage check", "n/a")
+else:
+    k4.metric("Blackout leakage check", "n/a")
+
+if lb30 is not None and not lb30.empty:
+    st.subheader("30 seeds, demo scenario — strategy summary")
+    cols = [
+        c for c in ("strategy", "n_seeds", "burned_cells_mean", "burned_cells_std", "share_not_contained")
+        if c in lb30.columns
+    ]
+    summary = lb30[cols].copy()
+    for c in ("burned_cells_mean", "burned_cells_std"):
+        if c in summary.columns:
+            summary[c] = pd.to_numeric(summary[c], errors="coerce").round(1)
+    if "share_not_contained" in summary.columns:
+        summary["share_not_contained"] = (
+            pd.to_numeric(summary["share_not_contained"], errors="coerce") * 100.0
+        ).round(1).map(lambda v: f"{v:.1f}%" if pd.notna(v) else "n/a")
+    st.dataframe(summary, use_container_width=True, hide_index=True)
+    if vs_none_desc and vs_near_desc:
+        st.caption(
+            f"Plain comparison (30 seeds, demo scenario, from `fireline/outputs/leaderboard_30seeds.csv`): "
+            f"`risk_firebreak` has **{vs_none_desc}**, and **{vs_near_desc}**."
+        )
+        if rf_mean is not None and near_mean is not None and rf_mean > near_mean:
+            st.caption("On mean burned cells over 30 seeds, `risk_firebreak` is worse than `nearest`.")
+
+st.markdown(
+    "Use the sidebar to explore **Data and Risk**, **Simulation**, **Uncertainty**, "
+    "**Leaderboard**, **Adaptability**, **Sensitivity**, **Methods**, and **Blackout**."
+)

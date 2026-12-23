@@ -7,7 +7,7 @@
 - The organiser scenarios CAL01, BLIND01 and BLIND02 do not have agent-simulated run files in `results/`; their offline Blackout forecasts, open-loop containment dispatch plan (`outputs/blackout/containment_plan.csv`, not simulated back through the fire engine; straight-line Euclidean distance; `30/30` firebreaks), and `CAL01` calibration summary are shown on the **Blackout** page (`pages/9_Blackout.py`).
 - Weather source of the demo scenario: the run files record `data_sources`: layers core, weather core, units core.
 - The demo run files in `results/` are 4 strategies x 5 seeds on the 64 x 64 grid at 100 m. Each run has 144 steps (145 frames) and uses 6 units.
-- The Sandbox page is a placeholder only.
+- The Sandbox page is hidden from the demo sidebar navigation (placeholder only).
 
 ## Mock profile
 
@@ -18,9 +18,9 @@
 
 ## Real profile
 
-- The real layers are 64 x 64 cells at 100 m. Units are the 6 core units from `../real dataset/core_reference/resources.csv`.
-- The `risk` and `risk_firebreak` rows are effectively tied (2492.4 and 2492.6 burned cells, 5 seeds). Over 30 seeds, `risk_firebreak` placed only 6 firebreak orders and equals `risk` in 28 of 30 seeds (`fireline/outputs/firebreak_usage.md`).
-- The real checker reports one warning: mean burned cells rises from 2 to 3 units for `risk` and `risk_firebreak` in the sensitivity sweep.
+- The real layers are 64 x 64 cells at 100 m. Units are the 6 core units from `data/raw/core_reference/resources.csv`.
+- The `risk` and `risk_firebreak` rows are effectively tied (2492.4 and 2492.6 burned cells, 5 seeds; vs `none` 3507.2 and `nearest` 2620.4). Over 30 seeds, `risk_firebreak` placed only 6 firebreak orders and equals `risk` in 28 of 30 seeds (`fireline/outputs/firebreak_usage.md`).
+- The real checker reports one warning: on the 5-seed leaderboard, `risk` (2492.4) burns 0.2 cells less than `risk_firebreak` (2492.6). The 30-seed sensitivity sweep is monotone across all 4 strategies.
 - The ROC-AUC of 0.832 in model_metrics.json comes from the organisers' real core data. It does not come from synthetic data. The spread model was trained on historical_transitions.csv (12,000 rows after removing 120 exact duplicates, 120 scenarios). It was validated with 5-fold cross-validation grouped by scenario_id, so no scenario appears in both the training and test folds. The metrics are pooled out-of-fold predictions: ROC-AUC 0.832, PR-AUC 0.578, Brier 0.116 (base rate 0.197). At a threshold of 0.31, precision is 0.520, recall is 0.608, and the confusion matrix is [[8317, 1323], [924, 1436]]. We chose logistic regression over gradient boosting because its mean cross-validated PR-AUC was higher (0.578 against 0.529). The file docs/model_report.md describes an earlier standalone demo pipeline that was trained on synthetic data. It is not the source of the dashboard metrics. The exported 6-hour risk_map.npy is not a trained classifier's output and not a heuristic index. It is a Monte Carlo result from our calibrated fire simulator, which uses the trained spread model inside it. It is the share of runs in which each cell burns within 6 hours, over 200 random ignition cells with 20 random seeds each. The map itself has no ground truth to validate against. Its inputs are validated separately: the spread model by cross-validation, and the simulator by calibration against the labelled CAL01 fire.
   Source: ML lead, 2026-12-23
 - Yes. fuel_density is the organisers' per-cell column in terrain.csv: a relative fuel or vegetation density from 0 to 1 (about 0.1 to 1.0 after cleaning; 70 cells with the placeholder value -999 were imputed). The organisers did not supply a data dictionary, so we treat it as relative fuel density. It is the same as the contract's vegetation layer: vegetation.npy is fuel_density copied directly (mean 0.545). The 206 rock cells (land cover rock) are marked non-burnable separately.
@@ -29,8 +29,8 @@
 - "Ever ignited" is computed by the dashboard from the run arrays. It is not stored in the run files.
 - The demo results are means over 5 seeds, and the seed spread is large: `risk` burns 2492.4 ± 1291.2 cells and `risk_firebreak` 2492.6 ± 1291.3 (mean ± std). Use the 30-seed table (`fireline/outputs/leaderboard_30seeds.csv`) for comparisons, where `nearest` burns fewer cells (2839) than `risk` (2945). Owner: Agents lead.
 - The demo runs have no wind shift: the run wind schedule does not turn at the shift step, so adaptability is not demonstrated in these runs. Owner: Simulation engineer.
-- `risk` and `risk_firebreak` gave identical results in these runs (only distance differs). Owner: Agents lead (confirm whether the firebreak action is used).
-- Three different risk maps exist: strategies use `models/risk_map.npy` (owner: ML lead); page 1 shows `data/processed/risk_map.npy` (owner: ML lead); and the public heuristic map is `data_real/processed/risk_map.npy` (owner: ML lead).
+- On 5 seeds, `risk` (2492.4) and `risk_firebreak` (2492.6) are nearly tied (0.2 cells apart); over 30 seeds, `risk_firebreak` placed 6 firebreak orders and matched `risk` in 28 of 30 seeds.
+- Official risk map: **`platform/data/processed/risk_map.npy`** (built from CORE layers and the calibrated simulator). Demo strategies also reference `models/risk_map.npy` (legacy placeholder, pending alignment).
 
 ## Adapters and errors
 

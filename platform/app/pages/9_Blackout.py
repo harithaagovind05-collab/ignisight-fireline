@@ -30,8 +30,10 @@ def _heatmap(
     title: str,
     colorscale: str = "YlOrRd",
     targets: Optional[pd.DataFrame] = None,
+    zmax: float = 1.0,
+    colorbar_title: str = "Prob",
 ) -> go.Figure:
-    """Create a 64x64 heatmap matching ``1_Data_and_Risk.py`` orientation."""
+    """Create a square 64x64 heatmap matching ``1_Data_and_Risk.py`` orientation."""
     size = int(grid.shape[0])
     coords = list(range(size))
     fig = go.Figure(
@@ -40,44 +42,50 @@ def _heatmap(
             x=coords,
             y=coords,
             zmin=0.0,
-            zmax=1.0,
+            zmax=float(zmax),
             colorscale=colorscale,
             showscale=True,
+            colorbar=dict(title=colorbar_title),
             hovertemplate="col=%{x}, row_plot=%{y}, p=%{z:.3f}<extra></extra>",
         )
     )
     if targets is not None and not targets.empty:
-        xs, ys, labels = [], [], []
-        for _, rec in targets.iterrows():
+        pos_cycle = ("top center", "bottom center", "middle right", "middle left", "top right", "bottom left")
+        xs, ys, labels, positions = [], [], [], []
+        for idx, (_, rec) in enumerate(targets.iterrows()):
             row, col = blackout_data.cell_id_to_row_col(rec["target_cell"], grid_size=size)
             xs.append(col)
             ys.append((size - 1) - row)
             labels.append(str(rec["unit_id"]))
+            positions.append(pos_cycle[idx % len(pos_cycle)])
         fig.add_trace(
             go.Scatter(
                 x=xs,
                 y=ys,
                 mode="markers+text",
                 text=labels,
-                textposition="top center",
-                marker=dict(size=9, color="#0055aa", symbol="x", line=dict(width=2, color="white")),
+                textposition=positions,
+                textfont=dict(color="white", size=11),
+                marker=dict(size=9, color="#00d4ff", symbol="x", line=dict(width=2, color="black")),
                 name="Dispatched units",
                 hovertemplate="unit=%{text}<extra></extra>",
             )
         )
     fig.update_layout(
         title=title,
-        height=380,
-        margin=dict(l=10, r=10, t=36, b=10),
+        height=390,
+        margin=dict(l=10, r=10, t=38, b=10),
         paper_bgcolor="white",
         plot_bgcolor="white",
-        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
+        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, constrain="domain"),
+        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False,
+                   scaleanchor="x", scaleratio=1, constrain="domain"),
     )
     return fig
 
 
 st.set_page_config(page_title="The Blackout", page_icon="🛰️", layout="wide")
+player.render_sidebar_nav()
 st.title("The Blackout — Partial Observability Forecasts & Dispatch")
 st.caption(
     "Offline mission outputs | 64×64 grid, 100 m cells, 10-minute steps | "
@@ -131,20 +139,36 @@ with c2:
     st.plotly_chart(_heatmap(g_aff, "p_affected_now (open-loop fusion)"), use_container_width=True)
 
 c3, c4 = st.columns(2)
+g_n30 = blackout_data.grid_for_checkpoint(blind_df, checkpoint_step, "p_new_30")
+g_n60 = blackout_data.grid_for_checkpoint(blind_df, checkpoint_step, "p_new_60")
+p_new_zmax = max(0.25, float(np.ceil(max(float(g_n30.max()), float(g_n60.max())) * 20.0) / 20.0))
 with c3:
-    g_n30 = blackout_data.grid_for_checkpoint(blind_df, checkpoint_step, "p_new_30")
-    st.plotly_chart(_heatmap(g_n30, "p_new_30 (CAL01-calibrated sim_only)", colorscale="Cividis"), use_container_width=True)
-with c4:
-    g_n60 = blackout_data.grid_for_checkpoint(blind_df, checkpoint_step, "p_new_60")
     st.plotly_chart(
         _heatmap(
-            g_n60,
-            "p_new_60 (CAL01-calibrated sim_only + unit targets)",
+            g_n30,
+            f"p_new_30 (CAL01-calibrated sim_only, scale 0–{p_new_zmax:.2f})",
             colorscale="Cividis",
-            targets=plan_slice,
+            zmax=p_new_zmax,
+            colorbar_title=f"Prob (0–{p_new_zmax:.2f})",
         ),
         use_container_width=True,
     )
+with c4:
+    st.plotly_chart(
+        _heatmap(
+            g_n60,
+            f"p_new_60 (CAL01-calibrated sim_only + targets, scale 0–{p_new_zmax:.2f})",
+            colorscale="Cividis",
+            targets=plan_slice,
+            zmax=p_new_zmax,
+            colorbar_title=f"Prob (0–{p_new_zmax:.2f})",
+        ),
+        use_container_width=True,
+    )
+st.caption(
+    f"Colour scale note: top row (`p_burning_now`, `p_affected_now`) uses 0.00–1.00; "
+    f"bottom row (`p_new_30`, `p_new_60`) zooms to 0.00–{p_new_zmax:.2f} so the predicted spread ring is visible."
+)
 
 st.subheader("Offline containment dispatch plan")
 if not plan_path.exists():
@@ -158,6 +182,15 @@ else:
         "Open-loop decision support: plans were not simulated back through the fire engine; "
         "straight-line Euclidean distance is used; current weights pick firebreak for all 30/30 assignments."
     )
+    table_df = plan_slice.copy()
+    if "distance_m" in table_df.columns:
+        table_df["dist_km"] = (table_df["distance_m"] / 1000.0).round(2)
+    for _c in ("eta_min", "arrival_min"):
+        if _c in table_df.columns:
+            table_df[_c] = table_df[_c].round(1)
+    for _c in ("p_burning_now", "p_new_30", "p_new_60", "priority_score"):
+        if _c in table_df.columns:
+            table_df[_c] = table_df[_c].round(3)
     display_cols = [
         c
         for c in (
@@ -165,19 +198,22 @@ else:
             "start_cell",
             "target_cell",
             "action",
-            "distance_m",
+            "dist_km",
             "eta_min",
             "arrival_min",
-            "cooldown_until_min",
             "remaining_capacity",
             "p_burning_now",
             "p_new_30",
             "p_new_60",
             "priority_score",
         )
-        if c in plan_slice.columns
+        if c in table_df.columns
     ]
-    st.dataframe(plan_slice[display_cols], use_container_width=True, hide_index=True)
+    st.dataframe(
+        table_df[display_cols].rename(columns={"remaining_capacity": "cap_left", "priority_score": "priority"}),
+        use_container_width=True,
+        hide_index=True,
+    )
 
 st.subheader("CAL01 calibration & leakage checks")
 cal_path = blackout_data.cal01_summary_path(ROOT)

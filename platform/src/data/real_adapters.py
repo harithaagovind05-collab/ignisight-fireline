@@ -307,12 +307,13 @@ def build_real(platform_root: Path | str | None = None) -> dict:
     rows = coverage.coverage_rows(root, cfg, profile="real")
     missing = coverage.missing_items(rows)
     layer_names = {name: layer_source for name in REAL_LAYERS}
+    risk_source = "core" if (layer_source == "core" and (root / "data" / "processed" / "risk_map.npy").exists()) else "public"
     payload = {
         "source": "real",
         "layer_source": layer_source,
         "core_layers_missing": core_missing,
         "layers": layer_names,
-        "risk_map": {"source": "public"},
+        "risk_map": {"source": risk_source},
         "weather": weather_info,
         "units": {k: v for k, v in units_info.items() if k != "units"},
         "missing": missing,

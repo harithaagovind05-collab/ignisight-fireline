@@ -32,7 +32,10 @@ Exit codes:
 
 ## Launch the dashboard
 
+On a fresh clone, run `python run_all.py --real` **before** starting the app (it generates the gitignored `data_real/data_source.json`, `data_real/docs/cleaning_log.md`, and `results_generated/known_issues_generated.md` files read by the real-profile dashboard):
+
 ```bash
+python run_all.py --real
 streamlit run app/Home.py --server.address 127.0.0.1 --browser.gatherUsageStats false
 ```
 

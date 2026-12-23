@@ -34,7 +34,7 @@ Simulation engine  ->  wind_schedule.npy, results/{strategy}_{seed}.npz
 Agents and strategies  ->  results/leaderboard.csv, results/sensitivity.csv
         |
         v
-Dashboard  ->  pages 1-8 (offline Streamlit)
+Dashboard  ->  pages 1-9 (offline Streamlit)
 """
 
 
@@ -57,6 +57,7 @@ def _render_doc(rel: str) -> None:
 
 
 st.set_page_config(page_title="Methods", page_icon="📚", layout="wide")
+player.render_sidebar_nav()
 st.title("Methods")
 
 notice = player.data_source_notice(ROOT)
@@ -79,9 +80,22 @@ st.code(PIPELINE_TEXT, language=None)
 # 2. Data and cleaning summary
 st.header("Data and cleaning summary")
 st.subheader("Core data cleaning")
-_render_doc("docs/cleaning_log_core.md")
-st.subheader("Earlier synthetic demo (not used for the dashboard results)")
-_render_doc("docs/cleaning_log.md")
+try:
+    _core_txt = player_data.load_text(str(ROOT), "docs/cleaning_log_core.md")
+except player.InvalidFileError as exc:
+    st.error(str(exc))
+    _core_txt = None
+if not _core_txt or not _core_txt.strip():
+    _owner_message("docs/cleaning_log_core.md")
+else:
+    # Drop duplicate leading H1 if present and keep a compact label.
+    _clines = _core_txt.splitlines()
+    if _clines and _clines[0].strip().lower() == "# core data cleaning":
+        _core_txt = "\n".join(_clines[1:]).lstrip()
+    st.markdown("**Core data cleaning summary:**\n\n" + _core_txt)
+with st.expander("Audit logs (raw logs & legacy synthetic demo notes)", expanded=False):
+    st.subheader("Earlier synthetic demo (not used for the dashboard results)")
+    _render_doc("docs/cleaning_log.md")
 
 # 3. Model and validation (numbers from model_metrics.json)
 st.header("Model and validation")
@@ -181,15 +195,16 @@ else:
     lines += [f"| {item} | {source} | {detail} |" for item, source, detail in table_rows]
     st.markdown("\n".join(lines))
 
-# 9. Data sources and licences
+# 9. Data sources and licences (collapsed in Audit logs)
 st.header("Data sources and licences")
-_render_doc("docs/data_sources.md")
+with st.expander("Audit logs (practice data sources & licences)", expanded=False):
+    _render_doc("docs/data_sources.md")
 
-
-# 10. Known issues (manual notes plus generated checker FAIL/WARN lines)
+# 10. Known issues (current checker findings visible; manual notes in Audit logs)
 st.header("Known issues")
-st.subheader("Manual notes")
-_render_doc("docs/known_issues_manual.md")
+with st.expander("Audit logs (manual conflict notes)", expanded=False):
+    st.subheader("Manual notes")
+    _render_doc("docs/known_issues_manual.md")
 st.subheader("Current checker findings")
 _generated_rel = "results_generated/known_issues_generated.md"
 try:

@@ -201,8 +201,8 @@ def build_feature_importance_figure(metrics: dict | None) -> go.Figure | None:
     values = [float(fi[key]) for key in features]
     fig = go.Figure(go.Bar(x=features, y=values, marker_color="#0072B2"))
     fig.update_layout(
-        height=300,
-        margin=dict(l=10, r=10, t=30, b=10),
+        height=320,
+        margin=dict(l=64, r=20, t=35, b=50),
         paper_bgcolor="white",
         plot_bgcolor="white",
         xaxis_title="Feature",

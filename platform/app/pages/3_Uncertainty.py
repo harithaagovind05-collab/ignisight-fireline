@@ -45,6 +45,7 @@ def snapshot_index(steps: np.ndarray, step: int) -> int:
 
 
 st.set_page_config(page_title="Uncertainty", page_icon="🔥", layout="wide")
+player.render_sidebar_nav()
 st.title("Uncertainty")
 
 _mock_data_banner()
@@ -82,7 +83,8 @@ snap_steps = bp_data["snapshot_steps"]
 hour_steps = sorted(set(int(s) for s in snap_steps))
 hour_labels = [f"Step {s} ({player.step_to_clock(s, step_minutes)})" for s in hour_steps]
 
-selected_step = st.slider("Time step", min_value=0, max_value=n_steps, value=0, step=1)
+_default_u_step = 0 if player.data_profile(cfg) == "mock" else min(48, max(0, n_steps // 3))
+selected_step = st.slider("Time step", min_value=0, max_value=n_steps, value=_default_u_step, step=1)
 idx = snapshot_index(snap_steps, selected_step)
 
 bp_slice = burn_prob[idx]
