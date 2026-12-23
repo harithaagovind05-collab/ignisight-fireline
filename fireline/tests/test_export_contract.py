@@ -447,3 +447,17 @@ def test_scenario_npz_source_and_aliases():
         rmap = np.load(ROOT.parent / "data" / "processed" / "public" /
                        "outputs" / platform_name / "risk_map.npy")
         assert np.array_equal(st["risk_map"], rmap.astype(np.float32))
+
+
+def test_export_run_records_provenance(tmp_path):
+    cfg = _cfg(steps=10, units=[_unit("u1", [32, 10])])
+    state = make_controlled_state(cfg, fuel=1, moisture=0.35)
+    state["fire_state"][32, 32] = 1
+    state["burn_timer"][32, 32] = 1000
+    result = simulate(state, FixedOrdersStrategy(), seed=3, cfg=cfg)
+    path = export_run(result, cfg, "NoOp", 3, tmp_path)
+    ds = _load(path)["data_sources"].item()
+    assert isinstance(ds["git_commit"], str) and len(ds["git_commit"]) == 40
+    assert all(c in "0123456789abcdef" for c in ds["git_commit"])
+    assert ds["python_version"]
+    assert ds["numpy_version"] == np.__version__

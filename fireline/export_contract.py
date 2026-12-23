@@ -32,6 +32,8 @@ import csv
 import hashlib
 import json
 import math
+import platform as _py_platform
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -198,6 +200,20 @@ def _wind_schedule_array(result: dict, n_steps: int = 144,
     return np.asarray(rows[:n_steps], dtype=np.float32)
 
 
+
+def _git_commit() -> str | None:
+    """Best-effort git HEAD of the repo containing this exporter."""
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", str(_REPO_ROOT), "rev-parse", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        return out.strip() or None
+    except Exception:
+        return None
+
+
 def _config_hash(cfg: dict) -> str:
     """Deterministic SHA-256 of the run config (timestamps/paths excluded)."""
     payload = {k: v for k, v in cfg.items() if not str(k).startswith("_")}
@@ -231,6 +247,9 @@ def _data_sources_for(cfg: dict) -> dict:
         "units": src,
         "spread_model": model,
         "config_hash": _config_hash(cfg),
+        "git_commit": _git_commit(),
+        "python_version": _py_platform.python_version(),
+        "numpy_version": np.__version__,
     }
     rm_cfg = cfg.get("risk_map") or {}
     rm_source = str(rm_cfg.get("source", "platform")).strip().lower()
