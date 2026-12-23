@@ -5,7 +5,7 @@ project:
 
 # Data source for the dashboard and the checker: mock (data/processed + results)
 # or real (data_real/processed + results_real).
-data_profile: mock
+data_profile: real
 
 grid:
   size: 64              # cells per side

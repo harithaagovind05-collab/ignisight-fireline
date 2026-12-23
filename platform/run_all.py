@@ -186,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     from check_contract import main as check_main
     check_args = ["--root", str(ROOT)]
     if args.mock:
-        check_args.append("--mock")
+        check_args.extend(["--mock", "--profile", "mock"])
     check_code = int(check_main(check_args))
     # Restore tracked teammate layers before pytest: tests/test_risk_map.py
     # checks the exported real risk map in data/processed, not the mock one.

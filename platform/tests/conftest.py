@@ -20,6 +20,7 @@ def fast_test_config() -> dict:
     """Small version of config.yaml so one mock build takes about 2 seconds."""
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
     cfg = copy.deepcopy(cfg)
+    cfg["data_profile"] = "mock"
     cfg["grid"]["size"] = 16
     cfg["time"]["n_steps"] = 12
     cfg["runs"]["seeds"] = [7, 42]
@@ -63,6 +64,7 @@ def full_size_project(tmp_path_factory):
     (root / "config.yaml").write_text(cfg_text, encoding="utf-8")
     import yaml as _y
     _cfg = _y.safe_load(cfg_text)
+    _cfg["data_profile"] = "mock"
     _cfg.setdefault("paths", {})
     _cfg["paths"]["mock_processed"] = "data/processed"
     _cfg["paths"]["mock_results"] = "results"

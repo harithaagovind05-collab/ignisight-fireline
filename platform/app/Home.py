@@ -17,6 +17,5 @@ _notice = player.data_source_notice(player.project_root())
 if _notice:
     st.warning(_notice)
 
-st.write("Wildfire simulation and decision-support platform.")
-st.info("The dashboard pages are built in the next phases.")
-st.write("Use the pages in the sidebar to open each view.")
+st.write("Offline wildfire simulation, partial-observability forecasting, and decision-support platform (real CORE data).")
+st.write("Use the sidebar to open any view: Data and Risk, Simulation, Uncertainty, Leaderboard, Adaptability, Sensitivity, Methods, and Blackout.")
