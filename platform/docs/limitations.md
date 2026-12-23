@@ -14,7 +14,7 @@
 - All files in `data_mock/` and `results_mock/` come from `mock/make_mock.py`. All mock numbers are fake. They test the dashboard format only and are not results.
 - The mock fire model is a simple cellular automaton. It does not model embers, spotting, fuel types, water limits or real unit coordination.
 - Mock burn probability uses the configured `monte_carlo.runs` (10) Monte Carlo runs per strategy and seed.
-- Mock run files do not record a `scenario_id`. The checker reports this warning for all 20 mock run files. TODO owner: Simulation engineer: which scenario id should be recorded in each run file?
+- Mock runs are fake and not scenario-labelled; real runs record `scenario_id`.
 
 ## Real profile
 

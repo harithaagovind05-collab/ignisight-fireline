@@ -11,16 +11,18 @@ untracked). Cleaned core layers are in `data/processed/core/`.
 
 | File in core dataset | Used for | Source | Licence |
 |---|---|---|---|
-| `core_reference/terrain.csv` | elevation, slope, fuel density, fuel moisture, burnable mask, land cover code | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
-| `core_reference/weather.csv` | hourly wind series (`wind_hourly.npz`, `wind_u.npy`, `wind_v.npy`) | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
-| `core_reference/historical_transitions.csv` | historical fire spread transitions for model training and validation | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
-| `core_reference/resources.csv` | unit speed, capacity, cooldown and start cells | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
-| `calibration_truth.csv` | calibration truth data | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
-| `checkpoints.csv` | event/checkpoint table | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
-| `scenario_catalog.csv` | scenario list | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
-| `sensor_sources.csv` | sensor source table | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
-| `thermal_packets.csv` | thermal sensor packets | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
-| `weather_packets.csv` | weather packets | Provided core simulation datasets (organiser release) | TODO owner: ML lead |
+| `core_reference/terrain.csv` | elevation, slope, fuel density, fuel moisture, burnable mask, land cover code | Provided core simulation datasets (organiser release) | not recorded |
+| `core_reference/weather.csv` | hourly wind series (`wind_hourly.npz`, `wind_u.npy`, `wind_v.npy`) | Provided core simulation datasets (organiser release) | not recorded |
+| `core_reference/historical_transitions.csv` | historical fire spread transitions for model training and validation | Provided core simulation datasets (organiser release) | not recorded |
+| `core_reference/resources.csv` | unit speed, capacity, cooldown and start cells | Provided core simulation datasets (organiser release) | not recorded |
+| `calibration_truth.csv` | calibration truth data | Provided core simulation datasets (organiser release) | not recorded |
+| `checkpoints.csv` | event/checkpoint table | Provided core simulation datasets (organiser release) | not recorded |
+| `scenario_catalog.csv` | scenario list | Provided core simulation datasets (organiser release) | not recorded |
+| `sensor_sources.csv` | sensor source table | Provided core simulation datasets (organiser release) | not recorded |
+| `thermal_packets.csv` | thermal sensor packets | Provided core simulation datasets (organiser release) | not recorded |
+| `weather_packets.csv` | weather packets | Provided core simulation datasets (organiser release) | not recorded |
+
+Licence of the core datasets: TODO owner: ML lead (one answer covers all ten files)
 
 ## Supplementary datasets
 
@@ -36,22 +38,45 @@ public layers, not the core datasets.
 | Open-Meteo Historical Weather API | hourly weather, wind and moisture proxy (`weather_10min.npz`, `moisture.npy`, wind layers) | https://archive-api.open-meteo.com/v1/archive | API data CC BY 4.0. Attribution: "Weather data by Open-Meteo.com" (https://open-meteo.com/). Underlying models ERA5/ECMWF and national weather services keep their own open licences |
 | Open-Meteo Elevation API (old cache, not used in the current build) | Old 16 x 16 elevation cache only | https://api.open-meteo.com/v1/elevation | API data CC BY 4.0; elevation data from Copernicus DEM GLO-90 with the Copernicus attribution notice |
 
+## Core files in `real dataset.zip`
+
+The archive has 10 files:
+
+- `core_reference/terrain.csv`
+- `core_reference/weather.csv`
+- `core_reference/historical_transitions.csv`
+- `core_reference/resources.csv`
+- `calibration_truth.csv`
+- `checkpoints.csv`
+- `scenario_catalog.csv`
+- `sensor_sources.csv`
+- `thermal_packets.csv`
+- `weather_packets.csv`
+
 ## Which core files the platform reads
 
-The platform reads these core files through `player_data.py`:
+The platform reads these core files from the archive:
+
+- `core_reference/resources.csv` (`src/data/core_units.py`, `src/data/real_adapters.py`)
+- `scenario_catalog.csv` (`check_contract.py`, when a run records `scenario_id`)
+
+The platform reads these derived layers in `data/processed/core/` through `player_data.py` (built from `core_reference/terrain.csv` and `core_reference/weather.csv` per `docs/cleaning_log.md`):
 
 - `elevation.npy`
 - `slope.npy`
 - `fuel_density.npy`
 - `fuel_moisture.npy`
-- `wind_hourly.csv`
-- `resources.csv`
+- `wind_hourly.npz`
 
 The platform does not read these core files directly:
 
-- `ignition_points.csv`
-- `suppression_resources.csv`
-- `historical_transitions.csv`
-- `scenario_catalog.csv`
+- `core_reference/terrain.csv`
+- `core_reference/weather.csv`
+- `core_reference/historical_transitions.csv`
+- `calibration_truth.csv`
+- `checkpoints.csv`
+- `sensor_sources.csv`
+- `thermal_packets.csv`
+- `weather_packets.csv`
 
 TODO owner: ML lead: say whether any of the unread core files should be used by the platform.
