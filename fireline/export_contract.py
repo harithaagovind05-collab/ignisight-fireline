@@ -61,6 +61,11 @@ from sim.config import apply_scenario, load_config
 from sim.engine import simulate
 from sim.state import make_state
 from sim.strategy import NearestBurningStrategy, NoOpStrategy
+try:
+    from sim.realdata import risk_map_path, risk_map_sha256
+except Exception:  # pragma: no cover
+    risk_map_path = lambda cfg: None
+    risk_map_sha256 = lambda cfg: None
 from sim.weather import weather_at
 
 ROOT = Path(__file__).resolve().parent
@@ -220,13 +225,27 @@ def _data_sources_for(cfg: dict) -> dict:
         fitted = spread.get("fitted") or {}
         model = f"fitted(wind_speed_scale={fitted.get('wind_speed_scale')}," \
                 f"burn_steps_slope={fitted.get('burn_steps_slope')})"
-    return {
+    result = {
         "layers": src,
         "weather": weather_src,
         "units": src,
         "spread_model": model,
         "config_hash": _config_hash(cfg),
     }
+    rm_cfg = cfg.get("risk_map") or {}
+    rm_source = str(rm_cfg.get("source", "platform")).strip().lower()
+    result["risk_map_source"] = rm_source
+    path = risk_map_path(cfg)
+    if path is not None:
+        pstr = str(path)
+        result["risk_map_path"] = pstr
+        result["risk_map_file"] = pstr
+        result["risk_map"] = pstr
+    rhash = risk_map_sha256(cfg)
+    if rhash is not None:
+        result["risk_map_sha256"] = rhash
+        result["risk_map_hash"] = rhash
+    return result
 
 
 def _ignition_cells_for(cfg: dict, result: dict) -> np.ndarray:

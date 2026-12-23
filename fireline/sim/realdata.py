@@ -171,23 +171,51 @@ def load_scenario_layers(cfg: dict) -> dict | None:
 _CORE_LAND_COVER_FUEL = np.array([2, 1, 0, 4], dtype=np.int32)
 
 
-def _model_layers(models_dir: Path, root: Path | None = None,
-                  rd: dict | None = None) -> dict:
-    risk_rel = (rd or {}).get(
-        "platform_risk_file", "platform/data/processed/risk_map.npy"
-    )
-    risk_path = models_dir / "risk_map.npy"
-    if root is not None:
-        candidate = root / str(risk_rel)
-        if candidate.exists():
-            risk_path = candidate
-    risk = np.load(risk_path).astype(np.float32)
+def _risk_map_source_path(cfg: dict, root: Path, rd: dict,
+                          models_dir: Path) -> Path:
+    """Resolve the risk map file for the configured source.
+
+    ``platform`` (default) reads the official platform map at
+    ``risk_map.path`` (relative to the repo root, no flip). If that key is
+    absent, fall back to ``repo_data.platform_risk_file``. ``models_legacy``
+    keeps the old ``models/risk_map.npy`` path selectable.
+    """
+    rm_cfg = cfg.get("risk_map") or {}
+    source = str(rm_cfg.get("source", "platform")).strip().lower()
+    if source == "models_legacy":
+        return models_dir / "risk_map.npy"
+    if source != "platform":
+        raise ValueError(
+            f"risk_map.source={source!r} must be 'platform' or 'models_legacy'"
+        )
+    rel = rm_cfg.get("path")
+    if rel is None:
+        rel = (rd or {}).get(
+            "platform_risk_file", "platform/data/processed/risk_map.npy"
+        )
+    path = Path(rel)
+    if not path.is_absolute():
+        path = root / path
+    if not path.exists():
+        raise FileNotFoundError(f"platform risk map not found: {path}")
+    return path
+
+
+def _load_risk_map(cfg: dict, root: Path, rd: dict,
+                   models_dir: Path) -> np.ndarray:
+    path = _risk_map_source_path(cfg, root, rd, models_dir)
+    risk = np.load(path).astype(np.float32)
+    return np.clip(risk, 0.0, 1.0).astype(np.float32)
+
+
+def _model_layers(cfg: dict, root: Path, rd: dict, models_dir: Path) -> dict:
+    risk = _load_risk_map(cfg, root, rd, models_dir)
     vuln = np.load(models_dir / "vulnerability_map.npy").astype(np.float32)
     prior = np.load(models_dir / "spread_prior.npy").astype(np.float32)
     if prior.ndim == 3:
         prior = prior.mean(axis=0)
     return {
-        "risk_map": np.clip(risk, 0.0, 1.0).astype(np.float32),
+        "risk_map": risk,
         "vulnerability_map": np.clip(vuln, 0.0, 1.0).astype(np.float32),
         "spread_prior": np.clip(prior, 0.0, 1.0).astype(np.float32),
     }
@@ -232,11 +260,10 @@ def _load_core_repo_layers(cfg: dict, root: Path, rd: dict,
         "burnable": burnable,
         "land_cover_code": land_cover_code,
     }
-    layers.update(_model_layers(models_dir, root, rd))
+    layers.update(_model_layers(cfg, root, rd, models_dir))
     return layers
 
-
-def _load_legacy_public_repo_layers(rd: dict, root: Path,
+def _load_legacy_public_repo_layers(cfg: dict, rd: dict, root: Path,
                                     models_dir: Path) -> dict:
     layers_dir = root / rd.get("layers_dir", "data/processed/public")
     elevation = np.load(layers_dir / "elevation.npy").astype(np.float32)
@@ -256,8 +283,38 @@ def _load_legacy_public_repo_layers(rd: dict, root: Path,
         "fuel_density": density,
         "moisture": moisture,
     }
-    layers.update(_model_layers(models_dir, root, rd))
+    layers.update(_model_layers(cfg, root, rd, models_dir))
     return layers
+
+
+def risk_map_path(cfg: dict):
+    """Resolved path to the risk map used for a run, or None if synthetic."""
+    rd = cfg.get("repo_data") or {}
+    if not rd.get("enabled", False):
+        return None
+    root = repo_root(cfg)
+    models_dir = root / rd.get("models_dir", "models")
+    try:
+        return _risk_map_source_path(cfg, root, rd, models_dir)
+    except Exception:
+        return None
+
+
+def risk_map_sha256(cfg: dict) -> str | None:
+    """SHA-256 of the resolved risk map file, or None if unavailable."""
+    import hashlib
+
+    path = risk_map_path(cfg)
+    if path is None:
+        return None
+    path = Path(path)
+    if not path.is_file():
+        return None
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def load_repo_layers(cfg: dict) -> dict | None:
@@ -274,17 +331,19 @@ def load_repo_layers(cfg: dict) -> dict | None:
     models_dir = root / rd.get("models_dir", "models")
     if source == "core":
         core_dir = root / rd.get("core_layers_dir", "data/processed/core")
-        key = ("layers_core", str(core_dir), str(models_dir))
+        key = ("layers_core", str(core_dir), str(models_dir),
+               str(cfg.get("risk_map")))
     else:
         layers_dir = root / rd.get("layers_dir", "data/processed/public")
-        key = ("layers_legacy_public", str(layers_dir), str(models_dir))
+        key = ("layers_legacy_public", str(layers_dir), str(models_dir),
+               str(cfg.get("risk_map")))
     if key in _CACHE:
         return _CACHE[key]
 
     if source == "core":
         layers = _load_core_repo_layers(cfg, root, rd, models_dir)
     else:
-        layers = _load_legacy_public_repo_layers(rd, root, models_dir)
+        layers = _load_legacy_public_repo_layers(cfg, rd, root, models_dir)
     _CACHE[key] = layers
     return layers
 
@@ -415,11 +474,7 @@ def data_source_report(cfg: dict) -> str:
     root = repo_root(cfg)
     source = str(rd.get("source", "core")).strip().lower()
     models_dir = root / rd.get("models_dir", "models")
-    risk_path = root / rd.get(
-        "platform_risk_file", "platform/data/processed/risk_map.npy"
-    )
-    if not risk_path.exists():
-        risk_path = models_dir / "risk_map.npy"
+    risk_path = _risk_map_source_path(cfg, root, rd, models_dir)
     model_files = ", ".join(
         str(p)
         for p in (

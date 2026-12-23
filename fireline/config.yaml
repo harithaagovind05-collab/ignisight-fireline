@@ -34,6 +34,13 @@ repo_data:
   scenarios_dir: "data/processed/public/scenarios"
   outputs_dir: "data/processed/public/outputs"
 
+# Risk map used by real-data runs. "platform" (default) points at the official
+# platform map (relative to the repo root, loaded with no flip). "models_legacy"
+# keeps the old models/risk_map.npy path selectable.
+risk_map:
+  path: "platform/data/processed/risk_map.npy"
+  source: "platform"
+
 # Fuel classes. 0 = bare rock: never burns.
 #   spread_factor: multiplier on ignition probability (0..~1.5)
 #   burn_steps:   how many steps a burning cell stays burning before it is burnt
