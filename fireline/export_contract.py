@@ -30,6 +30,7 @@ import argparse
 import copy
 import csv
 import hashlib
+from datetime import datetime, timezone
 import json
 import math
 import platform as _py_platform
@@ -214,6 +215,20 @@ def _git_commit() -> str | None:
         return None
 
 
+
+def _git_dirty() -> bool:
+    """Best-effort dirty flag for the repo containing this exporter."""
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", str(_REPO_ROOT), "status", "--porcelain"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        return bool(out.strip())
+    except Exception:
+        return False
+
+
 def _config_hash(cfg: dict) -> str:
     """Deterministic SHA-256 of the run config (timestamps/paths excluded)."""
     payload = {k: v for k, v in cfg.items() if not str(k).startswith("_")}
@@ -248,8 +263,10 @@ def _data_sources_for(cfg: dict) -> dict:
         "spread_model": model,
         "config_hash": _config_hash(cfg),
         "git_commit": _git_commit(),
+        "git_dirty": _git_dirty(),
         "python_version": _py_platform.python_version(),
         "numpy_version": np.__version__,
+        "exported_at": datetime.now(timezone.utc).isoformat(),
     }
     rm_cfg = cfg.get("risk_map") or {}
     rm_source = str(rm_cfg.get("source", "platform")).strip().lower()
@@ -519,10 +536,13 @@ def export_burn_prob(strategy, state: dict, cfg: dict, n_runs: int,
         counts += (fs[snapshots] == 2)
     bp = (counts / float(max(1, int(n_runs)))).astype(np.float32)
     path = results_dir / f"burn_prob_{name}.npz"
+    ds_arr = np.empty((), dtype=object)
+    ds_arr[()] = _data_sources_for(cfg)
     np.savez(
         path,
         burn_prob=bp,
         snapshot_steps=snapshots.astype(np.int64),
+        data_sources=ds_arr,
     )
     return path
 

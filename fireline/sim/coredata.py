@@ -28,11 +28,7 @@ CELL_SIZE_M = 100.0
 ROOT = Path(__file__).resolve().parents[1]  # fireline/ folder
 DEFAULT_CORE_DIR = ROOT.parent / "data" / "core"
 RAW_CORE_DIR = ROOT.parent / "data" / "raw"
-MISSING_CORE_DATA_MSG = (
-    "Organisers' CORE dataset not found (expected data/core/core_reference "
-    "or data/raw/core_reference, or set FIRELINE_CORE_DIR). "
-    "See README section 'Getting the data'."
-)
+MISSING_CORE_DATA_MSG = "organizer data not in repo; put it in data/raw/"
 
 #: Land-cover name -> engine fuel class (see config.yaml fuel_table).
 LAND_COVER_FUEL_CLASS = {"rock": 0, "grass": 1, "forest": 2, "shrub": 4}

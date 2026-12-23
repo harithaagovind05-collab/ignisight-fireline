@@ -461,3 +461,5 @@ def test_export_run_records_provenance(tmp_path):
     assert all(c in "0123456789abcdef" for c in ds["git_commit"])
     assert ds["python_version"]
     assert ds["numpy_version"] == np.__version__
+    assert isinstance(ds["git_dirty"], bool)
+    assert ds["exported_at"]
