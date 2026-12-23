@@ -158,7 +158,7 @@ def validate_layer(name: str, arr, size: int) -> np.ndarray:
 
 
 def risk_map_from_scenario(output_dir: Path, size: int) -> np.ndarray:
-    """Risk map (heuristic) from outputs/<scenario>/risk_map.npy."""
+    """Risk map from outputs/<scenario>/risk_map.npy (Monte Carlo of the calibrated fire simulator, ML lead; no ground truth)."""
     path = Path(output_dir) / "risk_map.npy"
     if not path.exists():
         raise FileNotFoundError(f"scenario risk map missing: {path}")

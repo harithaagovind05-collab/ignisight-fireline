@@ -107,6 +107,13 @@ else:
         except (TypeError, ValueError):
             shown = "n/a"
         col.metric(label, shown)
+    if metrics.get("pr_auc") is not None or metrics.get("brier") is not None:
+        c4, c5, _c6 = st.columns(3)
+        if metrics.get("pr_auc") is not None:
+            c4.metric("PR-AUC", f"{float(metrics['pr_auc']):.3f}")
+        if metrics.get("brier") is not None:
+            c5.metric("Brier", f"{float(metrics['brier']):.3f}")
+    st.caption(player.MODEL_METRICS_SOURCE_SENTENCE)
 
     cm = metrics.get("confusion_matrix")
     st.subheader("Confusion matrix")

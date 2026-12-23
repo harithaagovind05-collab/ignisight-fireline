@@ -33,10 +33,8 @@
   from the public supplementary layers and `data_real/data_source.json`
   records `"layer_source": "public"` and `"core_layers_missing": [...]`.
   The risk map is always from the public scenario files.
-- Core `fuel_density.npy` and `fuel_moisture.npy` are in 0..1 and are used as
-  the contract `vegetation` and `moisture` layers. The numeric range matches,
-  but the exact physical meaning of core `fuel_density` is not documented in
-  the contract. It is not confirmed to equal WorldCover vegetation cover.
+- Yes. fuel_density is the organisers' per-cell column in terrain.csv: a relative fuel or vegetation density from 0 to 1 (about 0.1 to 1.0 after cleaning; 70 cells with the placeholder value -999 were imputed). The organisers did not supply a data dictionary, so we treat it as relative fuel density. It is the same as the contract's vegetation layer: vegetation.npy is fuel_density copied directly (mean 0.545). The 206 rock cells (land cover rock) are marked non-burnable separately.
+  Source: ML lead, 2026-12-23
 - Wind: if core `wind_hourly.npz` exists and covers 24 hourly values (hours
   0..23, m/s, FROM direction, `wind_u`/`wind_v` components), the real adapter
   averages `wind_u` and `wind_v` over the grid, interpolates the hourly series
@@ -56,13 +54,8 @@
 - Moisture is flat: `moisture.npy` is a uniform, time-mean weather proxy
   (about 0.59 for the public window), not measured fuel moisture. There is no
   in-situ fuel moisture dataset for this area.
-- The risk map copied from `outputs/<scenario>/risk_map.npy` is heuristic:
-  normalised vegetation x (1 - moisture) x (1 + slope factor), with no fire
-  labels for Nilgiris. It is not trained. Because moisture is one value for
-  the whole grid, the spatial pattern is the same in every scenario.
-- If the ML source is switched to the model, that model is trained on
-  synthetic placeholder data, not on Nilgiris fires. Its probabilities are
-  not validated for this area.
+- The ROC-AUC of 0.832 in model_metrics.json comes from the organisers' real core data. It does not come from synthetic data. The spread model was trained on historical_transitions.csv (12,000 rows after removing 120 exact duplicates, 120 scenarios). It was validated with 5-fold cross-validation grouped by scenario_id, so no scenario appears in both the training and test folds. The metrics are pooled out-of-fold predictions: ROC-AUC 0.832, PR-AUC 0.578, Brier 0.116 (base rate 0.197). At a threshold of 0.31, precision is 0.520, recall is 0.608, and the confusion matrix is [[8317, 1323], [924, 1436]]. We chose logistic regression over gradient boosting because its mean cross-validated PR-AUC was higher (0.578 against 0.529). The file docs/model_report.md describes an earlier standalone demo pipeline that was trained on synthetic data. It is not the source of the dashboard metrics. The exported 6-hour risk_map.npy is not a trained classifier's output and not a heuristic index. It is a Monte Carlo result from our calibrated fire simulator, which uses the trained spread model inside it. It is the share of runs in which each cell burns within 6 hours, over 200 random ignition cells with 20 random seeds each. The map itself has no ground truth to validate against. Its inputs are validated separately: the spread model by cross-validation, and the simulator by calibration against the labelled CAL01 fire.
+  Source: ML lead, 2026-12-23
 - The wind series is converted from m/s to km/h and from FROM to TOWARD. The
   `wind_shift` scenario includes an injected wind shift to test replanning and
   adaptability; it is a scenario input, not a weather forecast.

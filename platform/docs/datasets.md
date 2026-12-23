@@ -22,7 +22,9 @@ untracked). Cleaned core layers are in `data/processed/core/`.
 | `thermal_packets.csv` | thermal sensor packets | Provided core simulation datasets (organiser release) | not recorded |
 | `weather_packets.csv` | weather packets | Provided core simulation datasets (organiser release) | not recorded |
 
-Licence of the core datasets: TODO owner: ML lead (one answer covers all ten files)
+Licence of the core datasets: Provided to participants for OOTY HACKS 2026; licence or terms of use not stated by the organizers.
+
+Source: ML lead, 2026-12-23
 
 ## Supplementary datasets
 
@@ -79,4 +81,6 @@ The platform does not read these core files directly:
 - `thermal_packets.csv`
 - `weather_packets.csv`
 
-TODO owner: ML lead: say whether any of the unread core files should be used by the platform.
+historical_transitions.csv is used. It trains the spread model, and the dashboard shows its results (metrics and feature importance) through model_metrics.json. The raw rows don't need to be shown. calibration_truth.csv and scenario_catalog.csv are used to calibrate and check both simulators against the labelled CAL01 fire. The dashboard should show them only through validation_cal01.json (the Validation page), not the raw files. The thermal and weather packets, checkpoints and sensor sources are used by the Blackout pipeline. The dashboard should show the derived Blackout results in outputs/blackout (BLIND01 and BLIND02 forecasts, source reliability, the containment plan) if time allows. The raw packets should not be read at run time, because the raw data is not redistributed and the dashboard must work offline on a fresh clone.
+
+Source: ML lead, 2026-12-23

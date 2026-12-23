@@ -633,6 +633,21 @@ def profile_scenario_id(root_path: Path | str | None = None, cfg: dict | None = 
     return None
 
 
+MODEL_METRICS_SOURCE_SENTENCE = (
+    "The ROC-AUC of 0.832 in model_metrics.json comes from the organisers' real core data. "
+    "It does not come from synthetic data. "
+    "The spread model was trained on historical_transitions.csv (12,000 rows after removing 120 exact duplicates, 120 scenarios). "
+    "It was validated with 5-fold cross-validation grouped by scenario_id, so no scenario appears in both the training and test folds. "
+    "The metrics are pooled out-of-fold predictions: ROC-AUC 0.832, PR-AUC 0.578, Brier 0.116 (base rate 0.197). "
+    "The exported 6-hour risk_map.npy is not a trained classifier's output and not a heuristic index. "
+    "It is a Monte Carlo result from our calibrated fire simulator, which uses the trained spread model inside it. "
+    "It is the share of runs in which each cell burns within 6 hours, over 200 random ignition cells with 20 random seeds each. "
+    "The map itself has no ground truth to validate against. "
+    "Its inputs are validated separately: the spread model by cross-validation, and the simulator by calibration against the labelled CAL01 fire. "
+    "Source: ML lead, 2026-12-23."
+)
+
+
 def core_vs_supplementary_rows(root: Path | str | None = None) -> list[list[str]]:
     """Rows [item, source, detail] for the Methods core vs supplementary table."""
     root_path = Path(root) if root is not None else project_root()
@@ -662,7 +677,8 @@ def core_vs_supplementary_rows(root: Path | str | None = None) -> list[list[str]
     weather_detail += f"; matches {wind_source_match(root_path)}"
     rows.append(["Weather (wind)", str(weather.get("source", "unknown")), weather_detail])
     risk = payload.get("risk_map") or {}
-    rows.append(["Risk map", str(risk.get("source", "unknown")), "scenario risk_map.npy"])
+    rows.append(["Risk map", str(risk.get("source", "unknown")),
+                 "Monte Carlo of the calibrated fire simulator (ML lead), no ground truth"])
     units = payload.get("units") or {}
     if units.get("found"):
         rows.append(["Units", str(units.get("source", "core_resources")),

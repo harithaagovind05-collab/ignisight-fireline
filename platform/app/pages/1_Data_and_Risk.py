@@ -132,6 +132,13 @@ else:
     c1.metric("ROC-AUC", f"{metrics.get('roc_auc', 0):.3f}")
     c2.metric("Precision", f"{metrics.get('precision', 0):.3f}")
     c3.metric("Recall", f"{metrics.get('recall', 0):.3f}")
+    if metrics.get("pr_auc") is not None or metrics.get("brier") is not None:
+        c4, c5, _c6 = st.columns(3)
+        if metrics.get("pr_auc") is not None:
+            c4.metric("PR-AUC", f"{float(metrics['pr_auc']):.3f}")
+        if metrics.get("brier") is not None:
+            c5.metric("Brier", f"{float(metrics['brier']):.3f}")
+    st.caption(player.MODEL_METRICS_SOURCE_SENTENCE)
 
     cm = metrics.get("confusion_matrix", [])
     if cm and len(cm) == 2 and len(cm[0]) == 2:
