@@ -20,7 +20,7 @@ PLATFORM_ROOT = Path(__file__).resolve().parents[2]
 if str(PLATFORM_ROOT) not in sys.path:
     sys.path.insert(0, str(PLATFORM_ROOT))
 
-from src.viz import blackout_data, player  # noqa: E402
+from src.viz import blackout_data, player, theme  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -45,7 +45,7 @@ def _heatmap(
             zmax=float(zmax),
             colorscale=colorscale,
             showscale=True,
-            colorbar=dict(title=colorbar_title),
+            colorbar=dict(title=colorbar_title, tickfont=dict(color=theme.MUTED), titlefont=dict(color=theme.TEXT)),
             hovertemplate="col=%{x}, row_plot=%{y}, p=%{z:.3f}<extra></extra>",
         )
     )
@@ -72,11 +72,12 @@ def _heatmap(
             )
         )
     fig.update_layout(
-        title=title,
+        title=dict(text=title, font=dict(color=theme.TEXT, size=14)),
         height=390,
-        margin=dict(l=10, r=10, t=38, b=10),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
+        margin=dict(l=10, r=10, t=40, b=10),
+        paper_bgcolor=theme.CARD_BG,
+        plot_bgcolor=theme.CARD_BG,
+        font=dict(color=theme.TEXT),
         xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, constrain="domain"),
         yaxis=dict(showgrid=False, zeroline=False, showticklabels=False,
                    scaleanchor="x", scaleratio=1, constrain="domain"),
@@ -84,9 +85,12 @@ def _heatmap(
     return fig
 
 
-st.set_page_config(page_title="The Blackout", page_icon="🛰️", layout="wide")
+st.set_page_config(page_title="Ignisight — The Blackout", page_icon="🔥", layout="wide")
 player.render_sidebar_nav()
-st.title("The Blackout — Partial Observability Forecasts & Dispatch")
+theme.render_page_header(
+    "The Blackout — Partial Observability Forecasts & Dispatch",
+    "Offline blind forecasts (open-loop fusion + CAL01-calibrated sim_only) and 6-unit dispatch plan.",
+)
 st.caption(
     "Offline mission outputs | 64×64 grid, 100 m cells, 10-minute steps | "
     "Strict packet arrival rule: available_step <= cutoff_step"

@@ -17,9 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_chart, player_data  # noqa: E402
+from src.viz import player, player_chart, player_data, theme  # noqa: E402
 
-st.set_page_config(page_title="Simulation player", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ignisight — Simulation", page_icon="🔥", layout="wide")
 player.render_sidebar_nav()
 
 root = player.project_root()
@@ -27,7 +27,10 @@ root_str = str(root)
 try:
     cfg = player_data.load_config(root_str)
 except player.MissingFileError as exc:
-    st.title("Simulation player")
+    theme.render_page_header(
+    "Simulation player",
+    "Step-by-step replay of fire spread, unit movement, and live burned-cell counts.",
+)
     st.error(str(exc))
     st.stop()
 
@@ -103,15 +106,24 @@ try:
         if strategy not in runs:
             runs[strategy] = player_data.load_run(root_str, strategy, seed)
 except player.MissingFileError as exc:
-    st.title("Simulation player")
+    theme.render_page_header(
+    "Simulation player",
+    "Step-by-step replay of fire spread, unit movement, and live burned-cell counts.",
+)
     st.error(str(exc))
     st.stop()
 except player.InvalidFileError as exc:
-    st.title("Simulation player")
+    theme.render_page_header(
+    "Simulation player",
+    "Step-by-step replay of fire spread, unit movement, and live burned-cell counts.",
+)
     st.error(str(exc))
     st.stop()
 except Exception as exc:  # keep tracebacks off the screen
-    st.title("Simulation player")
+    theme.render_page_header(
+    "Simulation player",
+    "Step-by-step replay of fire spread, unit movement, and live burned-cell counts.",
+)
     st.error(f"Could not read the data files: {exc}")
     st.stop()
 
@@ -174,7 +186,7 @@ def render_grid(strategy: str, run: dict, chart_key: str) -> None:
 
     counters = player.grid_counters(frame, actions, st_step, cell_size_m)
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Burned cells", f"{counters['burned_cells']:,}")
+    c1.metric("Burned cells", f"{counters['burned_cells']:,}", delta=f"{counters['hectares']:,.1f} ha")
     c2.metric("Hectares", f"{counters['hectares']:,.1f}")
     c3.metric("Active fires", f"{counters['active_fires']:,}")
     c4.metric("Units active", f"{counters['units_active']:,}")
@@ -244,7 +256,10 @@ def render_explainability(step: int) -> None:
                 )
 
 
-st.title("Simulation player")
+theme.render_page_header(
+    "Simulation player",
+    "Step-by-step replay of fire spread, unit movement, and live burned-cell counts.",
+)
 
 _scenario_id = None
 for _run in runs.values():
@@ -280,22 +295,50 @@ def player_body() -> None:
                     ss["sim_playing"] = False
                     playing = False
 
-    ctrl_play, ctrl_clock, ctrl_seed = st.columns([1.0, 2.2, 1.0])
+    ctrl_play, ctrl_clock, ctrl_burned, ctrl_seed = st.columns([1.1, 1.8, 1.4, 0.9])
     with ctrl_play:
-        if st.button("Pause" if playing else "Play", key="sim_play_button",
-                     use_container_width=True):
+        if st.button(
+            "Pause" if playing else "Play",
+            icon="⏸️" if playing else "▶️",
+            key="sim_play_button",
+            type="primary",
+            use_container_width=True,
+        ):
             ss["sim_playing"] = not playing
             ss["sim_last_tick"] = time.monotonic()
             st.rerun()
     step = max(0, min(int(ss.get("sim_step", 0)), n_steps))
     with ctrl_clock:
-        st.markdown(f"### {player.step_to_clock(step, step_minutes)}")
-        st.caption(f"Step {step} of {n_steps}")
+        st.markdown(
+            f'<div class="ign-sim-bar">'
+            f'<div class="ign-clock">{player.step_to_clock(step, step_minutes)}</div>'
+            f'<div class="ign-clock-sub">Step {step} of {n_steps}</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+    with ctrl_burned:
+        _lead_run = runs[selected[0]]
+        _lead_cnt = player.grid_counters(
+            _lead_run["fire_state"][step], _lead_run["unit_actions"], step, cell_size_m
+        )
+        st.markdown(
+            f'<div class="ign-sim-bar">'
+            f'<div class="ign-clock">{_lead_cnt["burned_cells"]:,} cells</div>'
+            f'<div class="ign-clock-sub">Burned ({selected[0]})</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
     with ctrl_seed:
-        st.caption(f"Seed {seed}")
+        st.markdown(
+            f'<div class="ign-sim-bar">'
+            f'<div class="ign-clock">#{seed}</div>'
+            f'<div class="ign-clock-sub">Seed</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
 
     # Time slider, shared by both grids in side-by-side mode.
-    st.slider("Time step", min_value=0, max_value=n_steps, step=1,
+    st.slider("Time step (10 min per step)", min_value=0, max_value=n_steps, step=1,
               key="sim_step", on_change=_on_step_change)
 
     # Replan mini timeline under the slider, then the jump selectbox.

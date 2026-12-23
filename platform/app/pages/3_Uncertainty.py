@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_data  # noqa: E402
+from src.viz import player, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -44,9 +44,12 @@ def snapshot_index(steps: np.ndarray, step: int) -> int:
     return idx
 
 
-st.set_page_config(page_title="Uncertainty", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ignisight — Uncertainty", page_icon="🔥", layout="wide")
 player.render_sidebar_nav()
-st.title("Uncertainty")
+theme.render_page_header(
+    "Uncertainty",
+    "Monte Carlo burn probability with 25%, 50%, and 75% contours over time.",
+)
 
 _mock_data_banner()
 
@@ -119,10 +122,12 @@ for level in (0.25, 0.50, 0.75):
 fig.update_layout(
     height=600,
     margin=dict(l=10, r=10, t=30, b=10),
-    paper_bgcolor="white",
-    plot_bgcolor="white",
-    xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-    yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
+    paper_bgcolor=theme.CARD_BG,
+    plot_bgcolor=theme.CARD_BG,
+    font=dict(color=theme.TEXT, size=13),
+    xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, constrain="domain"),
+    yaxis=dict(showgrid=False, zeroline=False, showticklabels=False,
+               scaleanchor="x", scaleratio=1, constrain="domain"),
 )
 st.plotly_chart(fig, use_container_width=True)
 

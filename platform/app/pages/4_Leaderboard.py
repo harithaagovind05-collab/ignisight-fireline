@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_data  # noqa: E402
+from src.viz import player, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -40,9 +40,12 @@ def _owner_message(rel: str) -> None:
     st.error(f"file missing: {rel} (owner: {owner})")
 
 
-st.set_page_config(page_title="Leaderboard", page_icon="🏆", layout="wide")
+st.set_page_config(page_title="Ignisight — Leaderboard", page_icon="🔥", layout="wide")
 player.render_sidebar_nav()
-st.title("Leaderboard")
+theme.render_page_header(
+    "Leaderboard",
+    "Side-by-side comparison of none, nearest, risk, and risk_firebreak across saved runs.",
+)
 
 _mock_data_banner()
 
@@ -118,16 +121,12 @@ for mean_col, std_col, label in metrics_to_show:
         fig.add_trace(go.Bar(
             x=[strategy],
             y=[mean],
-            error_y=dict(type="data", array=[std], visible=True),
+            error_y=dict(type="data", array=[std], visible=True, color=theme.TEXT),
+            marker_color=theme.strategy_color(strategy),
             name=strategy,
         ))
-    fig.update_layout(
-        height=300,
-        margin=dict(l=10, r=10, t=30, b=10),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
-        showlegend=False,
-    )
+    theme.style_plotly(fig, height=310, margin=dict(l=48, r=16, t=28, b=36))
+    fig.update_layout(showlegend=False)
     st.plotly_chart(fig, use_container_width=True)
 
 # Ranked table (ever ignited computed by the dashboard from run files)
@@ -238,6 +237,7 @@ for strategy in player.STRATEGIES:
         steps = np.arange(len(mean))
         fig.add_trace(go.Scatter(
             x=steps, y=mean, mode="lines", name=strategy,
+            line=dict(color=theme.strategy_color(strategy), width=2.5),
         ))
         fig.add_trace(go.Scatter(
             x=steps, y=mean + std, mode="lines", line=dict(width=0),
@@ -245,17 +245,11 @@ for strategy in player.STRATEGIES:
         ))
         fig.add_trace(go.Scatter(
             x=steps, y=mean - std, mode="lines", line=dict(width=0),
-            fill="tonexty", showlegend=False, hoverinfo="skip",
+            fill="tonexty", opacity=0.25, showlegend=False, hoverinfo="skip",
         ))
     except Exception:
         pass
 
-fig.update_layout(
-    height=400,
-    margin=dict(l=10, r=10, t=30, b=10),
-    paper_bgcolor="white",
-    plot_bgcolor="white",
-    xaxis_title="Step",
-    yaxis_title="Burned cells",
-)
+theme.style_plotly(fig, height=400, margin=dict(l=54, r=18, t=28, b=46))
+fig.update_layout(xaxis_title="Step", yaxis_title="Burned cells")
 st.plotly_chart(fig, use_container_width=True)

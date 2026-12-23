@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_chart, player_data  # noqa: E402
+from src.viz import player, player_chart, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -41,9 +41,10 @@ def _figure_from_array(arr: np.ndarray, title: str, height: int = 300) -> go.Fig
     ))
     fig.update_layout(
         height=height,
-        margin=dict(l=8, r=8, t=32, b=8),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
+        margin=dict(l=8, r=8, t=34, b=8),
+        paper_bgcolor=theme.CARD_BG,
+        plot_bgcolor=theme.CARD_BG,
+        font=dict(color=theme.TEXT, size=12),
         xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, constrain="domain"),
         yaxis=dict(showgrid=False, zeroline=False, showticklabels=False,
                    scaleanchor="x", scaleratio=1, constrain="domain"),
@@ -70,9 +71,12 @@ def _owner_message(rel: str) -> None:
     st.error(f"file missing: {rel} (owner: {owner})")
 
 
-st.set_page_config(page_title="Data and Risk", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Ignisight — Data and Risk", page_icon="🔥", layout="wide")
 player.render_sidebar_nav()
-st.title("Data and Risk")
+theme.render_page_header(
+    "Data and Risk",
+    "Terrain inputs, 6-hour Monte Carlo burn risk map, and spread-model checks on CORE data.",
+)
 
 _mock_data_banner()
 

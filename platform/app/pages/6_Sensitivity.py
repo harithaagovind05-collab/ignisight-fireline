@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_data  # noqa: E402
+from src.viz import player, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -29,9 +29,12 @@ def _mock_data_banner() -> None:
         st.warning(notice)
 
 
-st.set_page_config(page_title="Sensitivity", page_icon="📈", layout="wide")
+st.set_page_config(page_title="Ignisight — Sensitivity", page_icon="🔥", layout="wide")
 player.render_sidebar_nav()
-st.title("Sensitivity")
+theme.render_page_header(
+    "Sensitivity",
+    "Mean burned cells vs firefighting unit count with 95% confidence band.",
+)
 
 _mock_data_banner()
 
@@ -134,6 +137,8 @@ if not strategy_sens.empty:
 
     fig.add_trace(go.Scatter(
         x=n_units_vals, y=mean_vals, mode="lines+markers", name="mean",
+        line=dict(color=theme.strategy_color(strategy), width=3),
+        marker=dict(size=8, color=theme.strategy_color(strategy)),
     ))
     fig.add_trace(go.Scatter(
         x=n_units_vals, y=ci_high_vals, mode="lines", line=dict(width=0),
@@ -141,7 +146,8 @@ if not strategy_sens.empty:
     ))
     fig.add_trace(go.Scatter(
         x=n_units_vals, y=ci_low_vals, mode="lines", line=dict(width=0),
-        fill="tonexty", showlegend=False, hoverinfo="skip", name="CI lower",
+        fill="tonexty", fillcolor="rgba(249, 115, 22, 0.20)",
+        showlegend=False, hoverinfo="skip", name="CI lower",
     ))
 
     # Diminishing returns wording computed from sensitivity_runs.csv.
@@ -152,14 +158,8 @@ if not strategy_sens.empty:
         except Exception:  # noqa: BLE001
             diminishing = ""
 
-fig.update_layout(
-    height=400,
-    margin=dict(l=10, r=10, t=30, b=10),
-    paper_bgcolor="white",
-    plot_bgcolor="white",
-    xaxis_title="Number of units (n_units)",
-    yaxis_title="Mean burned cells",
-)
+theme.style_plotly(fig, height=400, margin=dict(l=58, r=18, t=28, b=46))
+fig.update_layout(xaxis_title="Number of units (n_units)", yaxis_title="Mean burned cells")
 st.plotly_chart(fig, use_container_width=True)
 
 # Diminishing returns sentence (only for a non-flat curve)

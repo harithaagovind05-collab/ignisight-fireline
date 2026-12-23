@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_chart, player_data  # noqa: E402
+from src.viz import player, player_chart, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -56,9 +56,12 @@ def _render_doc(rel: str) -> None:
         st.markdown(text)
 
 
-st.set_page_config(page_title="Methods", page_icon="📚", layout="wide")
+st.set_page_config(page_title="Ignisight — Methods", page_icon="🔥", layout="wide")
 player.render_sidebar_nav()
-st.title("Methods")
+theme.render_page_header(
+    "Methods",
+    "Offline pipeline, cleaning summary, model checks, assumptions, and audit logs.",
+)
 
 notice = player.data_source_notice(ROOT)
 if notice:

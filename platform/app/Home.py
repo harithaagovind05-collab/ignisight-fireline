@@ -1,4 +1,4 @@
-"""Mission 01: The Fireline - dashboard home page."""
+"""Ignisight — Mission 01: The Fireline & The Blackout dashboard home page."""
 from __future__ import annotations
 
 import sys
@@ -11,13 +11,23 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_data  # noqa: E402
+from src.viz import player, player_data, theme  # noqa: E402
 
-st.set_page_config(page_title="The Fireline", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ignisight", page_icon="🔥", layout="wide")
 player.render_sidebar_nav()
 
-st.title("Ignisight — Mission 01: The Fireline & The Blackout")
-st.caption("Offline wildfire simulation, partial-observability forecasting, and decision support on CORE data.")
+st.markdown(
+    f'<div class="ign-hero">'
+    f'<div class="ign-kicker">Mission 01 · The Fireline &amp; The Blackout</div>'
+    f'<h1 class="ign-hero-title">🔥 {theme.APP_NAME}</h1>'
+    f'<div class="ign-hero-tagline">{theme.APP_TAGLINE}</div>'
+    f'<div class="ign-hero-pitch">'
+    f'Offline wildfire risk mapping, calibrated spread simulation, partial-observability forecasting, '
+    f'and firefighting dispatch on the 64×64 Nilgiris CORE grid.'
+    f'</div>'
+    f'</div>',
+    unsafe_allow_html=True,
+)
 
 root = player.project_root()
 _notice = player.data_source_notice(root)
@@ -60,6 +70,7 @@ if cfg is not None:
     except Exception:
         cal01 = None
 
+
 def _burned_mean(df: pd.DataFrame, strategy: str) -> float | None:
     try:
         sub = df[df["strategy"] == strategy]["burned_cells_mean"]
@@ -94,8 +105,8 @@ if rf_mean is not None and none_mean is not None and near_mean is not None:
     vs_none_val, vs_none_desc = _compare_text(rf_mean, none_mean, "none")
     vs_near_val, vs_near_desc = _compare_text(rf_mean, near_mean, "nearest")
     k2.metric(
-        "risk_firebreak vs none / nearest (30 seeds, demo scenario)",
-        vs_none_val,
+        "risk_firebreak (30 seeds, demo)",
+        f"{((rf_mean - none_mean) / none_mean) * 100.0:+.1f}% vs none",
         delta=vs_near_val,
         delta_color="inverse" if rf_mean > near_mean else "normal",
     )
@@ -117,11 +128,56 @@ if isinstance(cal01, dict):
             "Blackout leakage check",
             "PASS" if leak["pass"] else "FAIL",
             delta=f"max_diff {float(leak.get('max_diff', 0.0)):.1e}",
+            delta_color="off",
         )
     else:
         k4.metric("Blackout leakage check", "n/a")
 else:
     k4.metric("Blackout leakage check", "n/a")
+
+st.markdown(
+    '<div class="ign-flow">'
+    '<div class="ign-flow-card">'
+    '<div class="ign-flow-step">01 · Data</div>'
+    '<div class="ign-flow-title">🗺️ Terrain &amp; Weather</div>'
+    '<div class="ign-flow-desc">Cleaned CORE terrain, fuel, moisture, and hourly wind on a 64×64 grid.</div>'
+    '</div>'
+    '<div class="ign-flow-card">'
+    '<div class="ign-flow-step">02 · Predict</div>'
+    '<div class="ign-flow-title">📊 Spread &amp; Risk</div>'
+    '<div class="ign-flow-desc">Logistic spread model and 6-hour Monte Carlo burn probability map.</div>'
+    '</div>'
+    '<div class="ign-flow-card">'
+    '<div class="ign-flow-step">03 · Simulate</div>'
+    '<div class="ign-flow-title">🔥 Strategy Runs</div>'
+    '<div class="ign-flow-desc">Step-by-step replay comparing none, nearest, risk, and risk_firebreak.</div>'
+    '</div>'
+    '<div class="ign-flow-card">'
+    '<div class="ign-flow-step">04 · Respond</div>'
+    '<div class="ign-flow-title">🛰️ Blackout Dispatch</div>'
+    '<div class="ign-flow-desc">Offline partial-observability forecasts and 6-unit containment plan.</div>'
+    '</div>'
+    '</div>',
+    unsafe_allow_html=True,
+)
+
+# Quick-jump buttons to the main pages (safely guarded for single-page AppTest runs).
+st.subheader("Jump to view")
+bcols = st.columns(5)
+_quick_links = [
+    ("pages/1_Data_and_Risk.py", "Data and Risk", "🗺️"),
+    ("pages/2_Simulation.py", "Simulation", "🔥"),
+    ("pages/4_Leaderboard.py", "Leaderboard", "🏆"),
+    ("pages/6_Sensitivity.py", "Sensitivity", "📈"),
+    ("pages/9_Blackout.py", "Blackout", "🛰️"),
+]
+for col, (rel_page, label, icon) in zip(bcols, _quick_links):
+    with col:
+        if st.button(f"{icon}  {label}", key=f"home_go_{label}", use_container_width=True):
+            try:
+                st.switch_page(rel_page)
+            except Exception:
+                pass
 
 if lb30 is not None and not lb30.empty:
     st.subheader("30 seeds, demo scenario — strategy summary")
@@ -145,8 +201,3 @@ if lb30 is not None and not lb30.empty:
         )
         if rf_mean is not None and near_mean is not None and rf_mean > near_mean:
             st.caption("On mean burned cells over 30 seeds, `risk_firebreak` is worse than `nearest`.")
-
-st.markdown(
-    "Use the sidebar to explore **Data and Risk**, **Simulation**, **Uncertainty**, "
-    "**Leaderboard**, **Adaptability**, **Sensitivity**, **Methods**, and **Blackout**."
-)

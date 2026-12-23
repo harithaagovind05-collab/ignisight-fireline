@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_data  # noqa: E402
+from src.viz import player, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -30,9 +30,12 @@ def _mock_data_banner() -> None:
         st.warning(notice)
 
 
-st.set_page_config(page_title="Adaptability", page_icon="🌬️", layout="wide")
+st.set_page_config(page_title="Ignisight — Adaptability", page_icon="🔥", layout="wide")
 player.render_sidebar_nav()
-st.title("Adaptability")
+theme.render_page_header(
+    "Adaptability",
+    "Checks how strategies respond around a wind shift when present in the run.",
+)
 
 _mock_data_banner()
 
@@ -141,6 +144,7 @@ for strategy in [strategy_a, strategy_b]:
         # Plot against snapshot steps
         fig.add_trace(go.Scatter(
             x=list(snap_steps), y=mean, mode="lines", name=strategy,
+            line=dict(color=theme.strategy_color(strategy), width=2.5),
         ))
         if arr.ndim == 2 and arr.shape[0] > 1:
             fig.add_trace(go.Scatter(
@@ -154,14 +158,8 @@ for strategy in [strategy_a, strategy_b]:
     except Exception as e:
         st.sidebar.caption(f"Error computing {strategy}: {e}")
 
-fig.update_layout(
-    height=500,
-    margin=dict(l=10, r=10, t=30, b=10),
-    paper_bgcolor="white",
-    plot_bgcolor="white",
-    xaxis_title="Step",
-    yaxis_title="Burned cells",
-)
+theme.style_plotly(fig, height=440, margin=dict(l=54, r=18, t=28, b=46))
+fig.update_layout(xaxis_title="Step", yaxis_title="Burned cells")
 st.plotly_chart(fig, use_container_width=True)
 
 # Metrics before and after wind-shift step from config

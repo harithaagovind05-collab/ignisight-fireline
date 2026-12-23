@@ -1238,29 +1238,32 @@ def explanation_sentence(action: dict | None, cell_size_m: float, unit_id=None, 
     )
 
 
-NAV_PAGES: tuple[tuple[str, str], ...] = (
-    ("Home.py", "Home"),
-    ("pages/1_Data_and_Risk.py", "Data and Risk"),
-    ("pages/2_Simulation.py", "Simulation"),
-    ("pages/3_Uncertainty.py", "Uncertainty"),
-    ("pages/4_Leaderboard.py", "Leaderboard"),
-    ("pages/5_Adaptability.py", "Adaptability"),
-    ("pages/6_Sensitivity.py", "Sensitivity"),
-    ("pages/8_Methods.py", "Methods"),
-    ("pages/9_Blackout.py", "Blackout"),
+NAV_PAGES: tuple[tuple[str, str, str], ...] = (
+    ("Home.py", "Home", "🏠"),
+    ("pages/1_Data_and_Risk.py", "Data and Risk", "🗺️"),
+    ("pages/2_Simulation.py", "Simulation", "🔥"),
+    ("pages/3_Uncertainty.py", "Uncertainty", "📊"),
+    ("pages/4_Leaderboard.py", "Leaderboard", "🏆"),
+    ("pages/5_Adaptability.py", "Adaptability", "🌬️"),
+    ("pages/6_Sensitivity.py", "Sensitivity", "📈"),
+    ("pages/8_Methods.py", "Methods", "📚"),
+    ("pages/9_Blackout.py", "Blackout", "🛰️"),
 )
 
 
 def render_sidebar_nav() -> None:
-    """Render sidebar navigation for the 9 active pages (hides Sandbox placeholder)."""
+    """Render Ignisight branding + sidebar navigation for the 9 active pages."""
     try:
         import streamlit as _st
+        from src.viz import theme as _theme
     except Exception:  # pragma: no cover
         return
+    _theme.inject_css()
+    _theme.render_brand_sidebar()
     with _st.sidebar:
-        for rel_page, label in NAV_PAGES:
+        for rel_page, label, icon in NAV_PAGES:
             try:
-                _st.page_link(rel_page, label=label)
+                _st.page_link(rel_page, label=label, icon=icon)
             except Exception:
                 # Single-page AppTest runs do not register sibling pages.
                 break

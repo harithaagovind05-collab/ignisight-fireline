@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import plotly.graph_objects as go
 
-from src.viz import player
+from src.viz import player, theme
 
 
 def build_grid_figure(
@@ -173,17 +173,18 @@ def build_grid_figure(
     fig.update_layout(
         height=int(height_px),
         margin=dict(l=4, r=4, t=24, b=4),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
         shapes=shapes,
         annotations=annotations,
         legend=dict(
             orientation="h",
             yanchor="bottom", y=1.01,
             xanchor="left", x=0,
-            bgcolor="rgba(255,255,255,0)",
-            font=dict(size=12),
+            bgcolor="rgba(0,0,0,0)",
+            font=dict(size=12, color=theme.TEXT),
         ),
+        paper_bgcolor=theme.CARD_BG,
+        plot_bgcolor=theme.CARD_BG,
+        font=dict(color=theme.TEXT),
         xaxis=dict(range=[-0.5, size - 0.5], showgrid=False, zeroline=False,
                    showticklabels=False, constrain="domain"),
         yaxis=dict(range=[-0.5, size - 0.5], showgrid=False, zeroline=False,
@@ -199,14 +200,15 @@ def build_feature_importance_figure(metrics: dict | None) -> go.Figure | None:
         return None
     features = list(fi.keys())
     values = [float(fi[key]) for key in features]
-    fig = go.Figure(go.Bar(x=features, y=values, marker_color="#0072B2"))
+    fig = go.Figure(go.Bar(x=features, y=values, marker_color=theme.ACCENT))
     fig.update_layout(
         height=320,
         margin=dict(l=64, r=20, t=35, b=50),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
-        xaxis_title="Feature",
-        yaxis_title="Importance",
+        paper_bgcolor=theme.CARD_BG,
+        plot_bgcolor=theme.CARD_BG,
+        font=dict(color=theme.TEXT, size=13),
+        xaxis=dict(title="Feature", gridcolor=theme.GRID_LINE, color=theme.MUTED),
+        yaxis=dict(title="Importance", gridcolor=theme.GRID_LINE, color=theme.MUTED),
     )
     return fig
 
@@ -245,8 +247,8 @@ def build_replan_timeline(events: list, n_steps: int, current_step: int, height_
     fig.update_layout(
         height=int(height_px),
         margin=dict(l=4, r=4, t=4, b=4),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
+        paper_bgcolor=theme.CARD_BG,
+        plot_bgcolor=theme.CARD_BG,
         showlegend=False,
         xaxis=dict(range=[-0.5, n_steps + 0.5], showgrid=False, zeroline=False,
                    showticklabels=False),
