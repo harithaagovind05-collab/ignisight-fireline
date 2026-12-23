@@ -293,7 +293,8 @@ layer, wind and unit files it uses.
 ## Final export notes
 
 - `platform/results/leaderboard.csv` uses 5 seeds.
-- `platform/results/sensitivity.csv` and `sensitivity_runs.csv` use 20 seeds.
+- `platform/results/sensitivity.csv` and `sensitivity_runs.csv` use 30 seeds (seeds 7, 13, 21, 42, 99, 100-124).
+- A copy of the 30-seed sensitivity files is in `fireline/outputs/sensitivity_30seeds/`.
 - Official risk map: `platform/data/processed/risk_map.npy`
   (SHA-256 `db4c1243ce6f6c1523a356a740096f3533b8038f58d141fcf1b65499e7f0b249`).
 - 30-seed table (`fireline/outputs/leaderboard_30seeds.csv`, windy_shift, 144 steps,
