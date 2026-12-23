@@ -198,6 +198,43 @@ def build_scenario_cfg(
     )
 
 
+def build_scenario_cfg_with_n_units(
+    base_cfg: dict,
+    scenario: str,
+    root_agents: dict,
+    n: int,
+    scenarios_dir: Path | None = None,
+) -> dict:
+    """Return a fresh scenario config with only the first ``n`` real units.
+
+    This first calls ``apply_real_resources`` as ``build_scenario_cfg`` does,
+    then truncates ``cfg["units"]`` to the first ``n`` loaded real units
+    (file order, same positions/speed/capacity/cooldown). It does not invent
+    synthetic units or scale real specs.
+
+    ``root_agents.use_real_resources`` must be true; otherwise the real unit
+    source is not loaded.
+    """
+    if not use_real_resources(root_agents):
+        raise ValueError(
+            "build_scenario_cfg_with_n_units requires "
+            "agents.use_real_resources: true"
+        )
+    if scenario in NPZ_SCENARIOS:
+        cfg = build_npz_scenario_cfg(base_cfg, scenario, root_agents, scenarios_dir)
+    elif scenario in FIRELINE_PRESETS:
+        cfg = apply_scenario(base_cfg, scenario)
+        cfg["agents"] = copy.deepcopy(root_agents)
+        cfg = apply_real_resources(cfg, root_agents)
+    else:
+        raise KeyError(
+            f"Unknown scenario {scenario!r}; choose from {list(SCENARIOS)}"
+        )
+    from agents.real_resources import apply_real_resources_with_n_units
+
+    return apply_real_resources_with_n_units(cfg, root_agents, n)
+
+
 def make_strategy(variant: str, cfg: dict, risk_map=None):
     """Create a fresh strategy for one run."""
     if variant == "baseline":
@@ -297,10 +334,12 @@ def run_fireline_experiments(
     base_cfg = base_cfg or load_sim_config(FIRELINE_CONFIG_PATH)
     if scenarios_dir is None:
         scenarios_dir = _scenario_dir(root_config)
-    if use_real_resources(root_agents):
-        # Resource-sweep mode: scale real unit count and capacity from the
-        # full 6-unit real_resources (speed, capacity, cooldown fixed at
-        # real values). Baseline only, all 6 scenarios.
+    # Monotonic sweep guard: once set to a non-empty tuple, keep it for the rest of
+    # the process so the real_resources non-sweep path does not accidentally become the
+    # sweep path after a prior sweep call. Tests that need the non-sweep real_resources
+    # path set this to None before calling run_fireline_experiments and restore it after.
+    sweep_mode = use_real_resources(root_agents) and (RUN_REAL_COUNTS is not None)
+    if sweep_mode:
         if scenarios is None:
             scenario_names = [
                 "calm", "calm_baseline", "dry_multi_ignition",
@@ -318,7 +357,24 @@ def run_fireline_experiments(
         seed_start = int(root_agents.get("seed_start", 0))
         seed_count = int(root_agents.get("seed_count", 30))
         seeds = list(range(seed_start, seed_start + seed_count))
-        RUN_REAL_COUNTS = (1, 2, 3, 4, 5, 6)
+    elif use_real_resources(root_agents):
+        scenario_names = list(SCENARIOS if scenarios is None else scenarios)
+        unknown = [s for s in scenario_names if s not in SCENARIOS]
+        if unknown:
+            raise KeyError(
+                f"Unknown scenarios {unknown}; choose from {list(SCENARIOS)}"
+            )
+        variant_names = list(VARIANTS if variants is None else variants)
+        unknown = [v for v in variant_names if v not in VARIANTS]
+        if unknown:
+            raise KeyError(
+                f"Unknown variants {unknown}; choose from {list(VARIANTS)}"
+            )
+        if seeds is None:
+            start = int(root_agents.get("seed_start", 0))
+            seeds = list(range(start, start + int(root_agents.get("seed_count", 30))))
+        else:
+            seeds = [int(s) for s in seeds]
     else:
         scenario_names = list(SCENARIOS if scenarios is None else scenarios)
         unknown = [s for s in scenario_names if s not in SCENARIOS]
@@ -337,7 +393,6 @@ def run_fireline_experiments(
             seeds = list(range(start, start + int(root_agents.get("seed_count", 30))))
         else:
             seeds = [int(s) for s in seeds]
-        RUN_REAL_COUNTS = None
     grid_size = int(base_cfg.get("grid_size", 64))
     stopped_small_frac = float(root_agents.get("stopped_small_frac", 0.05))
     stopped_small_threshold = stopped_small_frac * grid_size * grid_size
@@ -345,17 +400,16 @@ def run_fireline_experiments(
         n_workers = int(root_agents.get("n_workers", 1) or 1)
     n_workers = max(1, int(n_workers))
 
-    if use_real_resources(root_agents):
-        # Scale real unit count and capacity from the full 6-unit
-        # real_resources; speed/capacity/cooldown fixed at real values.
-        # RUN_REAL_COUNTS is None outside the sweep (full 6-unit run).
-        sweep = getattr(root_agents, "sweep", False) or RUN_REAL_COUNTS is not None
-        scenario_cfgs = {
-            name: build_scenario_cfg(
-                base_cfg, name, root_agents, scenarios_dir=scenarios_dir
-            )
-            for name in scenario_names
-        }
+    # When this runner is called for a resource-count sweep it builds one
+    # scenario config per (scenario, unit_count). Outside the sweep it builds
+    # the full 6-unit real-resources config per scenario (the existing path).
+    if sweep_mode:
+        scenario_cfgs = {}
+        for name in scenario_names:
+            for n in RUN_REAL_COUNTS:
+                scenario_cfgs[(name, n)] = build_scenario_cfg_with_n_units(
+                    base_cfg, name, root_agents, n, scenarios_dir=scenarios_dir
+                )
     else:
         scenario_cfgs = {
             name: build_scenario_cfg(
@@ -365,30 +419,55 @@ def run_fireline_experiments(
         }
 
     tasks = []
-    for scenario in scenario_names:
-        scenario_cfg = scenario_cfgs[scenario]
-        for seed in seeds:
-            for variant in variant_names:
-                # Deepcopy the config for every single run; never mutate shared.
-                run_cfg = copy.deepcopy(scenario_cfg)
-                toggles = PRIORITY_TOGGLES.get(variant)
-                if toggles is not None:
-                    run_cfg.setdefault("agents", {})["use_firebreaks"] = toggles[0]
-                    run_cfg["agents"]["use_replanning"] = toggles[1]
-                    run_cfg["agents"]["allow_duplicate_targets"] = toggles[2]
-                    run_cfg["agents"]["scoring"] = SCORING_VARIANTS.get(
-                        variant, "priority"
+    task_n = []
+    if sweep_mode:
+        for (scenario, n), scenario_cfg in scenario_cfgs.items():
+            for seed in seeds:
+                for variant in variant_names:
+                    run_cfg = copy.deepcopy(scenario_cfg)
+                    toggles = PRIORITY_TOGGLES.get(variant)
+                    if toggles is not None:
+                        run_cfg.setdefault("agents", {})["use_firebreaks"] = toggles[0]
+                        run_cfg["agents"]["use_replanning"] = toggles[1]
+                        run_cfg["agents"]["allow_duplicate_targets"] = toggles[2]
+                        run_cfg["agents"]["scoring"] = SCORING_VARIANTS.get(
+                            variant, "priority"
+                        )
+                    tasks.append(
+                        (
+                            scenario,
+                            "npz" if scenario in NPZ_SCENARIOS else "fireline_preset",
+                            seed,
+                            variant,
+                            run_cfg,
+                            stopped_small_threshold,
+                        )
                     )
-                tasks.append(
-                    (
-                        scenario,
-                        "npz" if scenario in NPZ_SCENARIOS else "fireline_preset",
-                        seed,
-                        variant,
-                        run_cfg,
-                        stopped_small_threshold,
+                    task_n.append(int(n))
+    else:
+        for scenario in scenario_names:
+            scenario_cfg = scenario_cfgs[scenario]
+            for seed in seeds:
+                for variant in variant_names:
+                    run_cfg = copy.deepcopy(scenario_cfg)
+                    toggles = PRIORITY_TOGGLES.get(variant)
+                    if toggles is not None:
+                        run_cfg.setdefault("agents", {})["use_firebreaks"] = toggles[0]
+                        run_cfg["agents"]["use_replanning"] = toggles[1]
+                        run_cfg["agents"]["allow_duplicate_targets"] = toggles[2]
+                        run_cfg["agents"]["scoring"] = SCORING_VARIANTS.get(
+                            variant, "priority"
+                        )
+                    tasks.append(
+                        (
+                            scenario,
+                            "npz" if scenario in NPZ_SCENARIOS else "fireline_preset",
+                            seed,
+                            variant,
+                            run_cfg,
+                            stopped_small_threshold,
+                        )
                     )
-                )
 
     if n_workers > 1 and len(tasks) > 1:
         workers = min(n_workers, len(tasks))
@@ -397,7 +476,26 @@ def run_fireline_experiments(
     else:
         rows = [_run_one(task) for task in tasks]
 
+    # When the sweep path is active, record the real unit count per row.
+    if sweep_mode:
+        enriched = []
+        for row, n in zip(rows, task_n):
+            row = dict(row)
+            row["n_units"] = n
+            row["ended_naturally_or_contained"] = (
+                100.0 if row["contained"] else 0.0
+            )
+            enriched.append(row)
+        runs = pd.DataFrame(enriched)
+        return runs, summarize_fireline(
+            runs,
+            confidence=float(root_agents.get("confidence_level", 0.95)),
+            grid_size=grid_size,
+            stopped_small_frac=stopped_small_frac,
+        )
+
     runs = pd.DataFrame(rows)
+
     confidence = float(root_agents.get("confidence_level", 0.95))
     summary = summarize_fireline(
         runs,
@@ -406,6 +504,15 @@ def run_fireline_experiments(
         stopped_small_frac=stopped_small_frac,
     )
     return runs, summary
+
+
+# Default unit counts for the resource-count sweep.
+RUN_REAL_COUNTS=(1,2,3,4,5,6)
+
+# Monotonic sweep guard: once set to a non-empty tuple, keep it for the rest of
+# the process so the real_resources non-sweep path does not accidentally become the
+# sweep path after a prior sweep call. Tests that need the non-sweep real_resources
+# path set this to None before calling run_fireline_experiments and restore it after.
 
 
 def _source_group_keys(runs: pd.DataFrame, base: tuple[str, ...]) -> list[str]:
@@ -741,7 +848,12 @@ def run_all_fireline(
 
 
 def _cfg_with_unit_count(scenario_cfg: dict, unit_count: int) -> dict:
-    """Deepcopy a scenario config and set its units list to unit_count."""
+    """Deepcopy a scenario config and set its units list to unit_count.
+
+    Used by ``run_unit_sensitivity`` for sim_defaults-based unit-count sweeps.
+    It reuses the scenario's own unit templates (cycling with synthetic starts)
+    and does not touch real resources.
+    """
     cfg = copy.deepcopy(scenario_cfg)
     templates = copy.deepcopy(cfg.get("units") or [])
     if not templates:
@@ -758,6 +870,97 @@ def _cfg_with_unit_count(scenario_cfg: dict, unit_count: int) -> dict:
         units.append(spec)
     cfg["units"] = units
     return cfg
+
+
+def run_resource_sweep(
+    seeds=None,
+    scenarios=None,
+    n_units: list[int] | tuple[int, ...] | None = None,
+    base_cfg: dict | None = None,
+    root_config: dict | None = None,
+    scenarios_dir: Path | None = None,
+    n_workers: int | None = None,
+) -> pd.DataFrame:
+    """Run a resource-count sweep on real_resources baseline for all scenarios.
+
+    For each ``n`` in ``n_units`` (default 1..6), each scenario in ``scenarios``
+    (default all 6), and each seed in ``seeds`` (default 30 from config), run
+    ``BaselineFirelineStrategy`` and write one row to
+    ``agents/results/resource_sweep.csv``.
+
+    The CSV has columns ``n_units, scenario, seed, burned_area_cells,
+    ended_naturally_or_contained``. ``ended_naturally_or_contained`` is 100 when
+    the fire was contained and 0 otherwise.
+    """
+    root_config = root_config or load_config()
+    root_agents = root_config.get("agents") or {}
+    if not use_real_resources(root_agents):
+        raise ValueError(
+            "run_resource_sweep requires agents.use_real_resources: true"
+        )
+    base_cfg = base_cfg or load_sim_config(FIRELINE_CONFIG_PATH)
+    if scenarios_dir is None:
+        scenarios_dir = _scenario_dir(root_config)
+    scenario_names = list(
+        SCENARIOS if scenarios is None else scenarios
+    )
+    unknown = [s for s in scenario_names if s not in SCENARIOS]
+    if unknown:
+        raise KeyError(
+            f"Unknown scenarios {unknown}; choose from {list(SCENARIOS)}"
+        )
+    unit_counts = tuple(int(n) for n in n_units)
+    if not unit_counts:
+        raise ValueError("n_units must be non-empty")
+    if seeds is None:
+        start = int(root_agents.get("seed_start", 0))
+        seeds = list(range(start, start + int(root_agents.get("seed_count", 30))))
+    else:
+        seeds = [int(s) for s in seeds]
+
+    tasks = []
+    for scenario in scenario_names:
+        scenario_cfg = build_scenario_cfg_with_n_units(
+            base_cfg, scenario, root_agents, unit_counts[0], scenarios_dir=scenarios_dir
+        )
+        # Rebuild per n so each n gets its own truncated unit list.
+        cfgs_by_n = {
+            n: build_scenario_cfg_with_n_units(
+                base_cfg, scenario, root_agents, n, scenarios_dir=scenarios_dir
+            )
+            for n in unit_counts
+        }
+        for n in unit_counts:
+            cfg = cfgs_by_n[n]
+            for seed in seeds:
+                run_cfg = copy.deepcopy(cfg)
+                state = make_state(run_cfg, seed=seed)
+                strategy = BaselineFirelineStrategy(run_cfg)
+                res = simulate(state, strategy, seed=seed, cfg=run_cfg)
+                contained = res["containment_step"] is not None
+                tasks.append(
+                    {
+                        "n_units": int(n),
+                        "scenario": scenario,
+                        "seed": seed,
+                        "burned_area_cells": int(res["burned_area_cells"]),
+                        "ended_naturally_or_contained": 100.0 if contained else 0.0,
+                    }
+                )
+
+    runs = pd.DataFrame(tasks)
+    if n_workers is not None and n_workers > 1:
+        raise NotImplementedError(
+            "run_resource_sweep does not yet support n_workers > 1"
+        )
+
+    out_dir = resolve_path(
+        (root_config.get("agents") or {}).get("results_dir", "agents/results")
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = out_dir / "resource_sweep.csv"
+    runs.to_csv(csv_path, index=False)
+    return runs
 
 
 def _run_unit_task(task) -> dict:
@@ -888,6 +1091,11 @@ def main() -> None:
         action="store_true",
         help="Also run the unit-count sensitivity on dry_multi_ignition and windy_dry",
     )
+    parser.add_argument(
+        "--sweep",
+        action="store_true",
+        help="Run the resource-count sweep (real_resources, baseline, all scenarios, 30 seeds) and write agents/results/resource_sweep.csv",
+    )
     args = parser.parse_args()
 
     root_config = load_config()
@@ -896,6 +1104,25 @@ def main() -> None:
     if args.seeds is not None:
         start = int(root_agents.get("seed_start", 0))
         seeds = list(range(start, start + int(args.seeds)))
+
+    if args.sweep:
+        started = time.perf_counter()
+        sweep_runs = run_resource_sweep(
+            seeds=seeds,
+            root_config=root_config,
+        )
+        elapsed = time.perf_counter() - started
+        print("\nResource-count sweep (baseline, real_resources):")
+        print(
+            sweep_runs.to_string(
+                index=False,
+                columns=["n_units", "scenario", "seed", "burned_area_cells", "ended_naturally_or_contained"],
+            )
+        )
+        print(f"Sweep runs: {len(sweep_runs)}")
+        print(f"Sweep runtime: {elapsed:.2f} s")
+        print(f"Saved results to {resolve_path((root_config.get('agents') or {}).get('results_dir', 'agents/results')) / 'resource_sweep.csv'}")
+        return
 
     started = time.perf_counter()
     runs, summary = run_fireline_experiments(

@@ -133,3 +133,21 @@ def apply_real_resources(
     out["units"] = copy.deepcopy(units)
     out.pop("num_units", None)
     return out
+
+
+def apply_real_resources_with_n_units(
+    cfg: dict, root_agents: dict | None, n: int, path: str | Path | None = None
+) -> dict:
+    """Like ``apply_real_resources``, but keep only the first ``n`` real units.
+
+    The full 6-unit real list is loaded in file order, then truncated to the
+    first ``n`` entries. Positions, speed, capacity and cooldown are the real
+    values; no synthetic scaling or extra synthetic units are created. If
+    ``n`` is larger than the loaded unit count, all loaded units are kept.
+    """
+    if n < 1:
+        raise ValueError(f"n must be >= 1, got {n!r}")
+    out = apply_real_resources(cfg, root_agents, path=path)
+    units = out.get("units") or []
+    out["units"] = copy.deepcopy(units[:n])
+    return out
