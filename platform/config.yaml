@@ -47,6 +47,13 @@ scenario:
   wind_shift_step: 72
   wind_shift_deg: 90
 
+# Labels for a run's scenario_id. Pages 2 to 6 show the label as a caption.
+scenario_labels:
+  windy_shift: "Demo scenario (our own what-if, not an organizer scenario)"
+  CAL01: "Organizer scenario CAL01"
+  BLIND01: "Organizer scenario BLIND01"
+  BLIND02: "Organizer scenario BLIND02"
+
 
 runs:
   seeds: [7, 13, 21, 42, 99]     # seeds for the run files in results/

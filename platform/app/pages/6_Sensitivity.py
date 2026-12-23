@@ -37,6 +37,7 @@ _mock_data_banner()
 import json
 
 cfg = player_data.load_config(str(ROOT))
+st.caption(player.scenario_caption(cfg, player.profile_scenario_id(ROOT, cfg)))
 player_data.require_items(str(ROOT), ["results/sensitivity.csv"])
 sens_rel = player.results_rel(cfg, "sensitivity.csv")
 try:

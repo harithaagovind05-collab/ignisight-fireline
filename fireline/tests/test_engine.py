@@ -28,6 +28,10 @@ from sim.strategy import BaseStrategy, NoOpStrategy  # noqa: E402
 
 @pytest.fixture()
 def cfg():
+    from sim import coredata
+
+    if not coredata.resolve_core_reference_file("resources.csv").exists():
+        pytest.skip(coredata.MISSING_CORE_DATA_MSG)
     return load_config(ROOT / "config.yaml")
 
 

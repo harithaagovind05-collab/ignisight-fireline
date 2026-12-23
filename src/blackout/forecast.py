@@ -1333,6 +1333,28 @@ def main(argv=None) -> None:
         "so the cap lowers new-spread PR-AUC there.\n"
         "- Saved models were pickled under different scikit-learn versions (1.9.0 and 1.10.0).\n"
     )
+    doc.append("\n## 7. Archived negative result: mean-field forecast (`experiment/mean-field`)\n")
+    doc.append(
+        "\nA mean-field rollout variant (replacing Monte Carlo propagation inside `fused_calibrated`) "
+        "was archived on branch `experiment/mean-field` (`bae09aa`) and not merged into `main`. "
+        "Although it scored higher at late checkpoints (cutoffs 54-66), it collapsed at early checkpoints "
+        "(`new_60` fell **below chance** at cutoffs 18 and 30: `0.753x` and `0.821x`, and `new_30` at "
+        "cutoff 18 dropped from `0.047` to `0.027`), and its `warm_started` outputs duplicated `open_loop` "
+        "across cutoffs 30-66.\n\n"
+        "| cutoff | target | mean-field PR-AUC | mean-field Brier | expected_total | pr_auc_over_chance |\n"
+        "|---|---|---:|---:|---:|---:|\n"
+        "| 18 | new_30 | 0.027 | 0.021 | 264.479 | 1.447 |\n"
+        "| 18 | new_60 | 0.033 | 0.049 | 474.386 | 0.753 |\n"
+        "| 30 | new_30 | 0.078 | 0.032 | 225.133 | 2.390 |\n"
+        "| 30 | new_60 | 0.058 | 0.067 | 408.209 | 0.821 |\n"
+        "| 42 | new_30 | 0.107 | 0.055 | 165.210 | 1.821 |\n"
+        "| 42 | new_60 | 0.130 | 0.095 | 309.082 | 1.222 |\n"
+        "| 54 | new_30 | 0.077 | 0.055 | 139.307 | 1.328 |\n"
+        "| 54 | new_60 | 0.121 | 0.097 | 253.839 | 1.119 |\n"
+        "| 66 | new_30 | 0.119 | 0.058 | 124.206 | 1.908 |\n"
+        "| 66 | new_60 | 0.234 | 0.093 | 224.107 | 2.223 |\n\n"
+        "Archived blind means: `BLIND01` (`0.042` / `0.078`), `BLIND02` (`0.042` / `0.077`).\n"
+    )
     out_md = ROOT / "docs" / "blackout_forecast_report.md"
     out_md.write_text("\n".join(doc), encoding="utf-8")
     _log(f"wrote {out_json.relative_to(ROOT)} and {out_md.relative_to(ROOT)} in {time.time()-t0:.1f}s")

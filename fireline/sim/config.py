@@ -98,7 +98,7 @@ def load_config(path: str | Path = "config.yaml") -> dict:
         }
         cfg["units_options"]["source"] = source
         if source == "resources_csv":
-            from .coredata import units_from_resources
+            from .coredata import resolve_core_reference_file, units_from_resources
 
             rel = raw_units.get(
                 "resources_file", "../data/core/core_reference/resources.csv"
@@ -106,6 +106,7 @@ def load_config(path: str | Path = "config.yaml") -> dict:
             path = Path(rel)
             if not path.is_absolute():
                 path = Path(cfg["_config_dir"]) / path
+            path = resolve_core_reference_file(path.name, path)
             cfg["units"] = units_from_resources(
                 path,
                 time_step_minutes=float(cfg.get("time_step_minutes", 10)),

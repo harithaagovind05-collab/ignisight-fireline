@@ -244,6 +244,13 @@ def render_explainability(step: int) -> None:
 
 st.title("Simulation player")
 
+_scenario_id = None
+for _run in runs.values():
+    _scenario_id = player.run_scenario_id(_run)
+    if _scenario_id is not None:
+        break
+st.caption(player.scenario_caption(cfg, _scenario_id))
+
 delay_ms = player.play_delay_ms(cfg, str(state["sim_speed"]))
 run_every = f"{delay_ms}ms" if state.get("sim_playing") else None
 

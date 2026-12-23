@@ -26,7 +26,10 @@ def test_confusion_at_threshold_tiny_fixture():
 
 
 def test_feature_importance_sorted_numbers():
-    imp = load_feature_importance(ROOT / 'models' / 'feature_importance.csv')
+    imp_path = ROOT / 'models' / 'feature_importance.csv'
+    if not imp_path.exists():
+        pytest.skip("Generated artifact models/feature_importance.csv not present (gitignored). Run python -m src.ml.run_pipeline; see README section 'Getting the data'.")
+    imp = load_feature_importance(imp_path)
     assert len(imp) == 21
     values = list(imp.values())
     assert values == sorted(values, reverse=True)
@@ -36,6 +39,8 @@ def test_feature_importance_sorted_numbers():
 
 @pytest.fixture(scope='module')
 def record():
+    if not (ROOT / 'models' / 'feature_importance.csv').exists():
+        pytest.skip("Generated artifact models/feature_importance.csv not present (gitignored). Run python -m src.ml.run_pipeline; see README section 'Getting the data'.")
     return build_metrics_record()
 
 

@@ -51,6 +51,7 @@ _mock_data_banner()
 
 cfg = player_data.load_config(str(ROOT))
 n_steps = int(cfg["time"]["n_steps"])
+st.caption(player.scenario_caption(cfg, player.profile_scenario_id(ROOT, cfg)))
 step_minutes = int(cfg["time"]["step_minutes"])
 snap_every = int(cfg["monte_carlo"]["snapshot_every"])
 snapshot_steps = list(range(0, n_steps + 1, snap_every))

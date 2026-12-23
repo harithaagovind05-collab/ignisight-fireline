@@ -62,6 +62,38 @@ A JSON object with these keys:
 `precision` and `recall` must match the confusion matrix:
 `precision = TP / (TP + FP)`, `recall = TP / (TP + FN)` (within `checks.metric_tolerance`).
 
+### 4.1 CAL01 validation summary (`data/processed/validation_cal01.json`)
+
+Read-only snapshot compiled directly from existing `CAL01` reports (no model
+re-runs). Records both separately fitted simulators so dashboard pages never
+mix them up:
+
+- `fire_sim` (`model: "fire_sim"`): Blackout simulator (`src/core/fire_sim.py`
+  + `models/spread_model.joblib`) fitted parameters and per-cutoff `18/30/42/54/66`
+  affected counts, percent error, ROC-AUC, Brier, and centroid error.
+- `fireline_fitted` (`model: "fireline_fitted"`): dashboard engine numpy
+  logistic spread model parameters, per-cutoff counts before and after
+  late-undershoot tuning, and held-out `54/66` error comparison.
+- `blackout_state_estimation` (`model: "fire_sim"`): per-cutoff LOCO PR-AUC,
+  ROC-AUC, Brier, and chance level for `A_sim`, `B_sensors`, and `C_fused`.
+- `blackout_robustness` (`model: "fire_sim"`): source-removal and 20%
+  corruption tables at cutoffs `30` and `54`.
+- `blackout_leakage_tests` (`model: "fire_sim"`): future-packet invariance
+  results on `BLIND01` and `BLIND02` plus unit-test references.
+- `packet_decay_curve` (`model: "fire_sim"`): sensor packet ROC-AUC by age `k`.
+- `blackout_final_forecast` (`model: "fire_sim"`): final column methods
+  (warm-started fusion for `now` columns; `CAL01` Platt-calibrated `sim_only`
+  for `p_new_30`/`p_new_60`), `CAL01` LOCO PR-AUC and chance level, and blind
+  summaries.
+- `orientation_check` (`model: "fire_sim"`): empirical grid-orientation check.
+- `caveats`: list of methodological limitations (single labelled scenario,
+  cutoff-54 `p_affected_now` over-prediction, inferred orientation, forecasts
+  only modestly above chance at mid/late cutoffs, two separately fitted
+  simulators).
+
+Every table section carries both `"model"` (`"fire_sim"` or
+`"fireline_fitted"`) and a one-line `"description"`.
+
 ## 5. Run files (`results/{strategy}_{seed}.npz`)
 
 One file per strategy and per seed in `config.yaml -> runs.seeds`.
