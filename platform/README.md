@@ -62,7 +62,7 @@ See [docs/contract.md](docs/contract.md).
 - Two data profiles: mock (`data_mock/`, `results_mock/`) and real (`data_real/`, `results_real/`).
 - Real-data adapters copy core layers, wind series and unit rules without changing teammate files.
 - Contract checker (`check_contract.py`) validates every rule in `docs/contract.md`.
-- Offline Streamlit dashboard (`app/Home.py` plus 8 pages).
+- Offline Streamlit dashboard (`app/Home.py` plus 9 pages).
 
 ## Strategies
 
@@ -78,6 +78,7 @@ Run files use these strategy names exactly: `none`, `nearest`, `risk`, `risk_fir
 - `6_Sensitivity.py` — burned area vs number of units with CI band.
 - `7_Sandbox.py` — placeholder only ("Not in this build").
 - `8_Methods.py` — pipeline, assumptions, limitations, datasets, licences.
+- `9_Blackout.py` — offline BLIND01/BLIND02 probability maps, unit dispatch plan, and CAL01 calibration/leakage checks.
 
 ## Testing
 

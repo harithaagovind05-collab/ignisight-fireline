@@ -4,7 +4,7 @@
 
 - The demo scenario is our own what-if scenario (`scenario_id` = `windy_shift`). It is not an organiser scenario.
 - The demo scenario runs in `results/` ignite at cell (8, 54). They do not use the organiser ignition cell C2015.
-- The organiser scenarios CAL01, BLIND01 and BLIND02 are not yet run on the platform. Their run files are not in `results/`.
+- The organiser scenarios CAL01, BLIND01 and BLIND02 do not have agent-simulated run files in `results/`; their offline Blackout forecasts, open-loop containment dispatch plan (`outputs/blackout/containment_plan.csv`, not simulated back through the fire engine; straight-line Euclidean distance; `30/30` firebreaks), and `CAL01` calibration summary are shown on the **Blackout** page (`pages/9_Blackout.py`).
 - Weather source of the demo scenario: TODO owner: Agents lead.
 - The demo run files in `results/` are 4 strategies x 5 seeds on the 64 x 64 grid at 100 m. Each run has 144 steps (145 frames) and uses 6 units.
 - The Sandbox page is a placeholder only.
