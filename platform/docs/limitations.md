@@ -27,10 +27,12 @@
   Source: ML lead, 2026-12-23
 - The wind-shift caption on the Adaptability page appears only when the run wind turns by at least half the shift angle within 6 steps of the shift step. When the run has no wind shift, the page shows that adaptability is not demonstrated here and hides the before/after metrics behind an expander.
 - "Ever ignited" is computed by the dashboard from the run arrays. It is not stored in the run files.
-- The demo results are means over 5 seeds, and the seed spread is large: `risk` burns 2492.4 ± 1291.2 cells and `risk_firebreak` 2492.6 ± 1291.3 (mean ± std). Use the 30-seed table (`fireline/outputs/leaderboard_30seeds.csv`) for comparisons, where `nearest` burns fewer cells (2839) than `risk` (2945). Owner: Agents lead.
+- The demo results are means over 5 seeds, and the seed spread is large: `risk` burns 2492.4 +/- 1291.2 cells and `risk_firebreak` 2492.6 +/- 1291.3 (mean +/- std). Use the 30-seed table (`fireline/outputs/leaderboard_30seeds.csv`) for comparisons. Owner: Agents lead.
 - The demo runs have no wind shift: the run wind schedule does not turn at the shift step, so adaptability is not demonstrated in these runs. Owner: Simulation engineer.
-- On 5 seeds, `risk` (2492.4) and `risk_firebreak` (2492.6) are nearly tied (0.2 cells apart); over 30 seeds, `risk_firebreak` placed 6 firebreak orders and matched `risk` in 28 of 30 seeds.
-- Official risk map: **`platform/data/processed/risk_map.npy`** (built from CORE layers and the calibrated simulator). Demo strategies also reference `models/risk_map.npy` (legacy placeholder, pending alignment).
+- On 5 seeds, `risk` (2492.4) and `risk_firebreak` (2492.6) are nearly tied (0.2 cells apart); over 30 seeds, `risk_firebreak` placed 6 firebreak orders and matched `risk` in 28 of 30 seeds. Owner: Agents lead. Source: `fireline/outputs/firebreak_usage.md`.
+- Official risk map: **`platform/data/processed/risk_map.npy`** (built from CORE layers and the calibrated simulator; checked via `risk_score` in run files). Demo strategies also reference `models/risk_map.npy` (legacy placeholder, not used). Owner: ML lead.
+- `risk` and `risk_firebreak` gave identical results in these runs (only distance differs). Owner: Agents lead (confirm whether the firebreak action is used).
+- Leaderboard uses 5 seeds; sensitivity uses 30 seeds. Owner: Agents lead.
 
 ## Adapters and errors
 

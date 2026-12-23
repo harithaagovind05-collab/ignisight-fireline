@@ -3,7 +3,7 @@
 Four strategies: burned area, containment time, resources used, distance.
 Bars with error bars from leaderboard.csv.
 Ranked table. Burned-area-over-time curves with mean and band, computed from run files.
-Headline card computed from leaderboard.csv: "risk_firebreak cut burned area by 58.0% vs nearest (5 seeds)".
+Headline card computed from leaderboard.csv (signed percent: less/more/no clear difference).
 Containment summary computed from run files: not-contained runs (-1) are left out of the mean step.
 Identical-strategy note computed from run files.
 Never hard-coded. If a number is missing, show nothing, not zero.
@@ -64,6 +64,13 @@ try:
 except player.InvalidFileError as exc:
     st.error(str(exc))
     st.stop()
+
+# Containment first, taken from the run files.
+containment = player.containment_by_strategy(str(ROOT), seeds)
+for _strategy in player.STRATEGIES:
+    _c = containment.get(_strategy)
+    if _c and _c.get("seeds"):
+        st.text(f"{_strategy}: contained in {_c['contained']} of {_c['seeds']} seeds")
 
 # Headline card: vs none and vs nearest.
 for baseline in ("none", "nearest"):
@@ -175,6 +182,36 @@ for _strategy in player.STRATEGIES:
         "not contained": int(_c["not_contained"]),
     })
 st.dataframe(pd.DataFrame(_cont_rows), use_container_width=True, hide_index=True)
+
+# 30-seed block from sensitivity_runs.csv
+st.header("6 units, 30 seeds (from sensitivity_runs.csv)")
+sens_rel = player.results_rel(cfg, "sensitivity_runs.csv")
+sens_path = ROOT / sens_rel
+if not sens_path.exists():
+    _owner_message(sens_rel)
+else:
+    try:
+        sr = player_data.load_csv(str(ROOT), sens_rel)
+    except player.InvalidFileError as exc:
+        st.error(str(exc))
+        sr = pd.DataFrame()
+    _sens_lines = []
+    for _strategy in player.STRATEGIES:
+        if sr.empty or "n_units" not in sr.columns:
+            _sens_lines.append(f"{_strategy}  -  -  -")
+            continue
+        _g = sr[(sr["strategy"] == _strategy) & (sr["n_units"] == 6)]
+        if _g.empty:
+            _sens_lines.append(f"{_strategy}  -  -  -")
+            continue
+        _vals = _g["burned_cells"].astype(float)
+        _mean = float(_vals.mean())
+        _std = float(_vals.std(ddof=1)) if len(_vals) > 1 else 0.0
+        _sens_lines.append(
+            f"{_strategy}  mean={_mean:.1f}  std={_std:.1f}  seeds={len(_vals)}"
+        )
+    st.text("\n".join(_sens_lines))
+st.caption("leaderboard above uses 5 seeds.")
 
 # Burned-area-over-time curves with mean and band, computed from run files
 st.header("Burned area over time")

@@ -349,7 +349,10 @@ def jump_to_replan(events: list, label: str | None) -> int | None:
 
 def headline_percent(lb: "pd.DataFrame", baseline: str = "nearest",
                       strategy: str = "risk_firebreak") -> float | None:
-    """Percent burned-area cut for a strategy vs a baseline, from leaderboard values."""
+    """Percent burned-area cut for a strategy vs a baseline, from leaderboard values.
+
+    Signed: positive means the strategy burned less than the baseline.
+    """
     try:
         baseline_mean = float(lb[lb["strategy"] == baseline]["burned_cells_mean"].iloc[0])
         rf_mean = float(lb[lb["strategy"] == strategy]["burned_cells_mean"].iloc[0])
@@ -371,17 +374,47 @@ def headline_seed_count(lb: "pd.DataFrame", strategy: str = "risk_firebreak") ->
     return n if n > 0 else None
 
 
+def _headline_phrase(pct: float | None, baseline: str, n: int | None) -> str | None:
+    """Build the headline phrase from a signed percent."""
+    if pct is None:
+        return None
+    seed_suffix = f" ({n} seeds)" if n is not None else ""
+    if pct > 0:
+        return f"burned {pct:.1f}% less than {baseline}{seed_suffix}"
+    if pct < 0:
+        return f"burned {abs(pct):.1f}% more than {baseline}{seed_suffix}"
+    return "no clear difference (within seed spread)"
+
+
 def headline_metric_label(lb: "pd.DataFrame", baseline: str = "nearest",
                           strategy: str = "risk_firebreak") -> str | None:
     """Metric label with the real percent and the seed count from the data."""
     pct = headline_percent(lb, baseline, strategy=strategy)
-    if pct is None:
+    # Baseline of zero: no percent.
+    try:
+        baseline_mean = float(lb[lb["strategy"] == baseline]["burned_cells_mean"].iloc[0])
+    except (KeyError, IndexError, ValueError):
+        baseline_mean = None
+    if baseline_mean == 0:
         return None
-    label = f"{strategy} cut burned area by {pct:.1f}% vs {baseline}"
     n = headline_seed_count(lb, strategy)
-    if n is not None:
-        label += f" ({n} seeds)"
-    return label
+    return _headline_phrase(pct, baseline, n)
+
+
+def headline_label(*args, **kwargs) -> str | None:
+    return headline_metric_label(*args, **kwargs)
+
+
+def headline_text(*args, **kwargs) -> str | None:
+    return headline_metric_label(*args, **kwargs)
+
+
+def headline_sentence(*args, **kwargs) -> str | None:
+    return headline_metric_label(*args, **kwargs)
+
+
+def headline(*args, **kwargs) -> str | None:
+    return headline_metric_label(*args, **kwargs)
 
 
 def _resolve_diminishing_inputs(*args, **kwargs):
