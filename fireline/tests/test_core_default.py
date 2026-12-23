@@ -370,3 +370,42 @@ def test_nearest_nonzero_and_deterministic_under_defaults():
         )
     assert sum(nearest) / len(seeds) > 0, f"NearestBurning burned nothing: {nearest}"
     assert sum(nearest) < sum(noop), f"nearest {nearest} vs noop {noop}"
+
+
+def test_wind_reference_core_hourly_and_run_schedule(tmp_path):
+    """Reference check: core wind_hourly hours 0, 12, 23 and run wind_schedule."""
+    base = load_config(ROOT / "config.yaml")
+    cfg = apply_scenario(base, "windy_shift")
+    refs = {0: (6.5, 71.0), 12: (6.7, 94.0), 23: (5.5, 117.0)}
+
+    with np.load(CORE / "wind_hourly.npz", allow_pickle=False) as z:
+        hours = z["hours"].astype(int)
+        u = z["wind_u"].astype(np.float64).mean(axis=(1, 2))
+        v = z["wind_v"].astype(np.float64).mean(axis=(1, 2))
+
+    for hour, (ref_speed, ref_dir) in refs.items():
+        i = int(np.where(hours == hour)[0][0])
+        speed = float(np.hypot(u[i], v[i]))
+        direction = float(np.degrees(np.arctan2(-u[i], -v[i])) % 360.0)
+        assert abs(speed - ref_speed) <= 0.3, (hour, speed, ref_speed)
+        assert abs((direction - ref_dir + 180.0) % 360.0 - 180.0) <= 3.0, (
+            hour, direction, ref_dir)
+
+    for hour, t in ((0, 0), (12, 72), (23, 138)):
+        ws, wd, ms = weather_at(t, cfg)
+        assert ws == pytest.approx(np.hypot(u[hour], v[hour]), abs=1e-6)
+        assert wd == pytest.approx(
+            float(np.degrees(np.arctan2(-u[hour], -v[hour])) % 360.0), abs=1e-6)
+        assert ms == pytest.approx(1.0)
+
+    # Run-file wind_schedule (km/h, TOWARD) converts back to the same values.
+    state = make_state(cfg, seed=7)
+    result = simulate(state, NoOpStrategy(), seed=7, cfg=cfg, max_steps=1)
+    path = export_run(result, cfg, "none", 7, tmp_path)
+    sched = np.load(path, allow_pickle=True)["wind_schedule"]
+    for hour, t in ((0, 0), (12, 72), (23, 138)):
+        speed_back = float(sched[t, 0]) / 3.6
+        from_back = float((sched[t, 1] - 180.0) % 360.0)
+        ws, wd, _ms = weather_at(t, cfg)
+        assert abs(speed_back - ws) <= 0.3
+        assert abs((from_back - wd + 180.0) % 360.0 - 180.0) <= 3.0
