@@ -121,6 +121,34 @@ def test_platform_risk_map_horizon_properties():
         assert np.all(rm[rock] == 0.0)
 
 
+def test_platform_risk_map_is_engine_oriented():
+    """risk_map.npy must use the engine orientation (row 0 = north)."""
+    rm = np.load(_platform_risk_map_path())
+    vegetation_path = ROOT / "data" / "processed" / "vegetation.npy"
+    if not vegetation_path.exists():
+        pytest.skip("platform vegetation layer not built")
+    vegetation = np.load(vegetation_path)
+
+    corr_engine = float(np.corrcoef(rm.ravel(), vegetation.ravel())[0, 1])
+    corr_flipped = float(
+        np.corrcoef(rm.ravel(), np.flipud(vegetation).ravel())[0, 1]
+    )
+    assert corr_engine > corr_flipped, (
+        "risk_map.npy looks flipped: it correlates better with flipped "
+        f"vegetation ({corr_flipped:.3f}) than engine vegetation ({corr_engine:.3f})"
+    )
+
+    c2015_path = ROOT / "data" / "processed" / "risk_map_c2015.npy"
+    arrival_path = ROOT / "data" / "processed" / "arrival_time_c2015.npy"
+    if c2015_path.exists() and arrival_path.exists():
+        c2015 = np.load(c2015_path)
+        arrival = np.load(arrival_path)
+        # Cell C2015 is provider cell index 2015 -> dataset (31,31) -> engine (32,31).
+        assert float(c2015[32, 31]) == 1.0
+        assert float(arrival[32, 31]) == 0.0
+        assert float(rm[32, 31]) > 0.0
+
+
 def test_c2015_outputs():
     root = ROOT / "data" / "processed"
     rm_path = root / "risk_map_c2015.npy"

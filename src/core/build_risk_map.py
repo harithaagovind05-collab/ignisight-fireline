@@ -128,7 +128,7 @@ def build():
     wdf = pd.read_csv(WEATHER_PATH)
     wind_speed, wind_dir = build_wind_from_weather(wdf, MAX_STEP + 1)
     burnable = np.asarray(layers["burnable"]).astype(bool)
-    rock_engine = ~_to_engine(burnable).astype(bool)
+    rock_core = ~burnable
 
     print("precomputing logits ...")
     logits = precompute_logits(
@@ -175,7 +175,7 @@ def build():
     # Correct normalisation: (runs in which the cell burned) / (total runs).
     maps = {h: total_acc[h] / float(total_runs) for h in HORIZONS + (MAX_STEP,)}
     for h in maps:
-        maps[h][rock_engine] = 0.0
+        maps[h][rock_core] = 0.0
 
     print("\nRandom ignition final burned fraction per run (step 144, /4096 cells):")
     frac = np.asarray(all_fractions, dtype=float)
@@ -246,7 +246,8 @@ def build():
     arrival_engine = _to_engine(arrival).astype(np.float32)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    np.save(OUT_DIR / "risk_map.npy", np.clip(out_risk, 0.0, 1.0).astype(np.float32))
+    np.save(OUT_DIR / "risk_map.npy",
+            np.clip(_to_engine(out_risk), 0.0, 1.0).astype(np.float32))
     np.save(OUT_DIR / "risk_map_c2015.npy", np.clip(_to_engine(c_map), 0.0, 1.0).astype(np.float32))
     np.save(OUT_DIR / "arrival_time_c2015.npy", arrival_engine)
     print(f"\nsaved risk_map.npy (H={chosen_h}), risk_map_c2015.npy, arrival_time_c2015.npy to {OUT_DIR}")
