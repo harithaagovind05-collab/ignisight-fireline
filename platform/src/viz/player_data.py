@@ -240,6 +240,12 @@ def _load_run_cached(path_str: str, mtime_ns: int) -> dict:
                 out["wind_schedule"] = np.asarray(data["wind_schedule"])
             except Exception:  # noqa: BLE001
                 out["wind_schedule"] = None
+        if "scenario_id" in data.files:
+            try:
+                v = data["scenario_id"]
+                out["scenario_id"] = v.item() if isinstance(v, np.ndarray) and v.shape == () else (v.tolist() if isinstance(v, np.ndarray) else v)
+            except Exception:  # noqa: BLE001
+                out["scenario_id"] = None
         if "data_sources" in data.files:
             try:
                 v = data["data_sources"]

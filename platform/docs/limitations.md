@@ -1,26 +1,33 @@
 # Limitations
 
+## Scenario and data scope
+
+- The demo scenario is our own what-if scenario (`scenario_id` = `windy_shift`). It is not an organiser scenario.
+- The demo scenario runs in `results/` ignite at cell (8, 54). They do not use the organiser ignition cell C2015.
+- The organiser scenarios CAL01, BLIND01 and BLIND02 are not yet run on the platform. Their run files are not in `results/`.
+- Weather source of the demo scenario: TODO owner: Agents lead.
+- The demo run files in `results/` are 4 strategies x 5 seeds on the 64 x 64 grid at 100 m. Each run has 144 steps (145 frames) and uses 6 units.
+- The Sandbox page is a placeholder only.
+
 ## Mock profile
 
-- All data in `data_mock/` and `results_mock/` is mock data from `mock/make_mock.py`. All mock numbers are fake. They are only for building and testing the dashboard, not results.
-- The mock simulation is a single simple cellular automaton. It does not model embers, spotting, fuel types, suppression water limits or real unit coordination.
-- The mock burn probability uses 10 Monte Carlo runs. It shows the format, not a scientific result.
-- The mock scenario is `core_v1`, a flat 64 x 64 grid with 12 units and 10 steps.
+- All files in `data_mock/` and `results_mock/` come from `mock/make_mock.py`. All mock numbers are fake. They test the dashboard format only and are not results.
+- The mock fire model is a simple cellular automaton. It does not model embers, spotting, fuel types, water limits or real unit coordination.
+- Mock burn probability uses the configured `monte_carlo.runs` (10) Monte Carlo runs per strategy and seed.
+- Mock run files do not record a `scenario_id`. The checker reports this warning for all 20 mock run files. TODO owner: Simulation engineer: which scenario id should be recorded in each run file?
 
 ## Real profile
 
-- The real grid is 800 x 800 cells at 30 m. The real run uses 32 units, 10 seeds and 10 steps.
-- The real run does not record the simulation scenario in its result files. The checker reports this as a warning for all 20 run files. TODO owner: Simulation engineer: which scenario id should be recorded in each run file?
-- Strategies tie at the full core fleet: there is one ignition and the fire is contained in 3 to 4 steps. In that case the leaderboard is a tie, not a ranking.
-- The risk model is validated on data according to teammate docs. The platform docs do not state which validation set, split or metric was used. TODO owner: ML lead: state the validation data and metric used for the risk model.
+- The real layers are 64 x 64 cells at 100 m. Units are the 6 core units from `../real dataset/core_reference/resources.csv`.
+- The `risk` and `risk_firebreak` rows tie on the demo leaderboard (1474.0 burned cells each). The leaderboard does not rank one above the other.
+- The real checker reports one warning: mean burned cells rises from 2 to 3 units for `risk` and `risk_firebreak` in the sensitivity sweep.
+- The risk map is heuristic and is not trained on Nilgiris fire labels. TODO owner: ML lead: state the validation data and metric used for the risk model.
 - The meaning of `fuel_density` compared with vegetation is not confirmed. TODO owner: ML lead: is `fuel_density` the same as, or different from, vegetation fuel load?
-- The moisture layer is a simple uniform time-mean proxy. It is not a full moisture model.
-- The wind-shift caption appears only when a run shows a wind turn of at least the threshold inside the first 6 steps. If the run does not show such a turn, no caption is shown.
-- The dashboard computes "ever ignited" from the run arrays. It is not stored in the run files.
+- The wind-shift caption on the Adaptability page appears only when the run wind turns by at least half the shift angle within 6 steps of the shift step.
+- "Ever ignited" is computed by the dashboard from the run arrays. It is not stored in the run files.
 
-## Adapters
+## Adapters and errors
 
-- Real data is loaded through the adapters in `player_data.py`. If an adapter is missing or a path is wrong, the dashboard shows "data source unknown".
-- The real profile is partial. Some checks are warnings, not failures, by design.
-- `results/sensitivity.csv` is currently stale or wrong: `mean_burned=104.6` does not match the recomputed `3210.600`. This is expected until the sensitivity file is regenerated.
-" 
+- The real adapters are in `src/data/real_adapters.py`. The dashboard loads the active profile through `player_data.py`.
+- A missing data file shows its path and owner role and stops the page.
+- If the profile flag file `data_source.json` is missing or unreadable, the dashboard shows an unknown-source notice.

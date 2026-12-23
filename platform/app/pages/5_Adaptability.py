@@ -39,6 +39,7 @@ import json
 
 cfg = player_data.load_config(str(ROOT))
 n_steps = int(cfg["time"]["n_steps"])
+st.caption(player.scenario_caption(cfg, player.profile_scenario_id(ROOT, cfg)))
 scenario_cfg = cfg.get("scenario") or {}
 shift_step = int(scenario_cfg.get("wind_shift_step", cfg["wind"]["shift_step"]))
 shift_angle = float(scenario_cfg.get("wind_shift_deg", cfg["wind"]["shift_angle_deg"]))

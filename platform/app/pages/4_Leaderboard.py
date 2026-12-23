@@ -46,6 +46,7 @@ _mock_data_banner()
 cfg = player_data.load_config(str(ROOT))
 seeds = [int(s) for s in cfg["runs"]["seeds"]]
 n_steps = int(cfg["time"]["n_steps"])
+st.caption(player.scenario_caption(cfg, player.profile_scenario_id(ROOT, cfg)))
 cell_size_m = float(cfg["grid"]["cell_size_m"])
 
 # Load leaderboard for the active data_profile

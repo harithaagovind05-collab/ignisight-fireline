@@ -564,21 +564,96 @@ def layer_source_notice(root: Path | str | None = None) -> str | None:
     return "Layers from public data (supplementary)."
 
 
+def scenario_labels(cfg: dict) -> dict:
+    """Scenario labels from config.yaml -> scenario_labels."""
+    labels = (cfg or {}).get("scenario_labels")
+    return labels if isinstance(labels, dict) else {}
+
+
+def run_scenario_id(run) -> str | None:
+    """Scenario id recorded in a run dict, or None if missing or empty."""
+    if not isinstance(run, dict):
+        return None
+    value = run.get("scenario_id")
+    if isinstance(value, np.ndarray):
+        value = value.item() if value.shape == () else (
+            value.tolist() if value.size != 1 else value.reshape(-1)[0])
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def scenario_label(cfg: dict, scenario_id) -> str:
+    """Label for a run scenario_id. Known ids use scenario_labels; others show the raw id."""
+    text = None if scenario_id is None else str(scenario_id).strip()
+    if not text:
+        return "unlabelled (no scenario_id in run)"
+    label = scenario_labels(cfg).get(text)
+    if isinstance(label, str) and label.strip():
+        return label.strip()
+    return f"{text} (unlabelled)"
+
+
+def scenario_caption(cfg: dict, scenario_id) -> str:
+    """Caption text for pages 2 to 6."""
+    return f"Scenario: {scenario_label(cfg, scenario_id)}"
+
+
+def scenario_id_from_file(path) -> str | None:
+    """Read scenario_id from one run .npz file. None if missing or unreadable."""
+    try:
+        with np.load(Path(path), allow_pickle=True) as data:
+            if "scenario_id" not in data.files:
+                return None
+            value = data["scenario_id"]
+            if isinstance(value, np.ndarray):
+                value = value.item() if value.shape == () else value.tolist()
+    except Exception:  # noqa: BLE001 - missing or bad run file
+        return None
+    return run_scenario_id({"scenario_id": value})
+
+
+def profile_scenario_id(root_path: Path | str | None = None, cfg: dict | None = None) -> str | None:
+    """First scenario_id found in the active profile's run files, or None."""
+    root_path = Path(root_path) if root_path is not None else project_root()
+    if cfg is None:
+        try:
+            cfg = load_config(root_path)
+        except Exception:  # noqa: BLE001
+            return None
+    seeds = [int(s) for s in ((cfg.get("runs") or {}).get("seeds") or [])]
+    for strategy in STRATEGIES:
+        for seed in seeds:
+            path = root_path / results_rel(cfg, f"{strategy}_{seed}.npz")
+            if path.exists():
+                scenario_id = scenario_id_from_file(path)
+                if scenario_id is not None:
+                    return scenario_id
+    return None
+
+
 def core_vs_supplementary_rows(root: Path | str | None = None) -> list[list[str]]:
     """Rows [item, source, detail] for the Methods core vs supplementary table."""
     root_path = Path(root) if root is not None else project_root()
     payload = data_source_payload(root)
     if not payload:
         return []
+    try:
+        cfg = load_config(root_path) if (root_path / "config.yaml").exists() else {}
+    except Exception:  # noqa: BLE001
+        cfg = {}
+    scenario_id = profile_scenario_id(root_path, cfg)
+    scenario_row = ["Scenario", scenario_id or "unknown", scenario_label(cfg, scenario_id)]
     if payload.get("source") == "mock":
-        return [["Data", "mock", "mock/make_mock.py; units from config.yaml"]]
+        return [["Data", "mock", "mock/make_mock.py; units from config.yaml"], scenario_row]
     layer_source = str(payload.get("layer_source", "unknown"))
     missing = payload.get("core_layers_missing") or []
     layer_names = payload.get("layers") or {}
     detail = ", ".join(f"{k}={v}" for k, v in layer_names.items()) if layer_names else "elevation, slope, vegetation, moisture"
     if isinstance(missing, list) and missing:
         detail += "; core layers missing: " + ", ".join(str(m) for m in missing)
-    rows = [["Layers", layer_source, detail]]
+    rows = [scenario_row, ["Layers", layer_source, detail]]
     weather = payload.get("weather") or {}
     weather_file = weather.get("file")
     weather_detail = f"{weather_file} -> wind_schedule.npy" if weather_file else "wind_schedule.npy"
