@@ -232,6 +232,7 @@ def _fitted_state(cfg):
     return state
 
 
+@pytest.mark.skipif(not HAS_CORE, reason=SKIP_REASON)
 def test_fitted_backend_deterministic_for_fixed_seed():
     cfg = _fitted_cfg()
     state = _fitted_state(cfg)
@@ -255,6 +256,7 @@ def test_fitted_backend_deterministic_for_fixed_seed():
     assert np.array_equal(r1["fire_history"], r2["fire_history"])
 
 
+@pytest.mark.skipif(not HAS_CORE, reason=SKIP_REASON)
 def test_fitted_time_varying_burn_duration_and_wind_scale():
     cfg = _fitted_cfg()
     cfg["spread"]["fitted"]["burn_steps"] = 4
@@ -298,6 +300,7 @@ def test_forecast_checkpoint_arrays_csv_and_blind_guard(tmp_path):
         forecast("BLIND01", 18, start_state=None, n_runs=1, output_dir=tmp_path)
 
 
+@pytest.mark.skipif(not HAS_CORE, reason=SKIP_REASON)
 def test_midfire_burn_probability_is_seeded():
     cfg = _fitted_cfg()
     cfg["spread"]["fitted"]["burn_steps"] = 4

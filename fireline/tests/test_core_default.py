@@ -37,6 +37,10 @@ PUBLIC = REPO / "data" / "processed" / "public"
 RESOURCES = coredata.resolve_core_reference_file("resources.csv")
 TERRAIN = coredata.resolve_core_reference_file("terrain.csv")
 
+pytestmark = pytest.mark.skipif(
+    not RESOURCES.exists(), reason=coredata.MISSING_CORE_DATA_MSG
+)
+
 
 @pytest.fixture(scope="module")
 def run_cfg():
