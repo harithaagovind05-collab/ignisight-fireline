@@ -102,12 +102,14 @@ for i, name in enumerate(("elevation", "slope", "vegetation", "moisture")):
 
 # Risk heatmap
 st.header("Risk heatmap")
+_risk_rel = player.processed_rel(cfg, "risk_map.npy")
 try:
     risk = player_data.load_layer(str(ROOT), "risk_map")
 except (player.MissingFileError, player.InvalidFileError) as exc:
     st.error(str(exc))
 else:
-    st.caption(f"risk_map: shape {risk.shape}, range [{float(risk.min()):.3f}, {float(risk.max()):.3f}]")
+    st.caption(f"{_risk_rel}: shape {risk.shape}, range [{float(risk.min()):.3f}, {float(risk.max()):.3f}]")
+    st.caption(player.risk_map_comparison_caption(ROOT, cfg))
     st.plotly_chart(
         _figure_from_array(risk, "Risk map"),
         use_container_width=True,

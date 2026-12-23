@@ -104,7 +104,7 @@ for _s in (strategy_a, strategy_b):
 if _shift_detected:
     st.caption("injected wind shift")
 else:
-    st.caption("No wind shift applied in this run")
+    st.info("This scenario has no wind shift, so adaptability is not demonstrated here")
 
 # Burned area over time curves
 fig = go.Figure()
@@ -164,7 +164,6 @@ fig.update_layout(
 st.plotly_chart(fig, use_container_width=True)
 
 # Metrics before and after wind-shift step from config
-st.header("Metrics around wind shift")
 
 def _compute_metrics(strategy_label: str) -> dict | None:
     """Compute burned cells gained and active fires before/after wind shift."""
@@ -185,25 +184,33 @@ def _compute_metrics(strategy_label: str) -> dict | None:
         return None
     return player.shift_window_metrics(fire_states, shift_step, n_steps)
 
-col1, col2 = st.columns(2)
 
-with col1:
-    st.subheader(f"Strategy A ({strategy_a})")
-    m_a = _compute_metrics(strategy_a)
-    if m_a:
-        st.metric("Burned cells gained (before shift)", f"{m_a['gained_before']:.1f}")
-        st.metric("Burned cells gained (after shift)", f"{m_a['gained_after']:.1f}")
-        st.metric("Active fires (before shift, mean)", f"{m_a['active_before']:.1f}")
-        st.metric("Active fires (after shift, mean)", f"{m_a['active_after']:.1f}")
+def _render_shift_metrics() -> None:
+    st.header("Metrics around wind shift")
+    col1, col2 = st.columns(2)
+    with col1:
+        st.subheader(f"Strategy A ({strategy_a})")
+        m_a = _compute_metrics(strategy_a)
+        if m_a:
+            st.metric("Burned cells gained (before shift)", f"{m_a['gained_before']:.1f}")
+            st.metric("Burned cells gained (after shift)", f"{m_a['gained_after']:.1f}")
+            st.metric("Active fires (before shift, mean)", f"{m_a['active_before']:.1f}")
+            st.metric("Active fires (after shift, mean)", f"{m_a['active_after']:.1f}")
+    with col2:
+        st.subheader(f"Strategy B ({strategy_b})")
+        m_b = _compute_metrics(strategy_b)
+        if m_b:
+            st.metric("Burned cells gained (before shift)", f"{m_b['gained_before']:.1f}")
+            st.metric("Burned cells gained (after shift)", f"{m_b['gained_after']:.1f}")
+            st.metric("Active fires (before shift, mean)", f"{m_b['active_before']:.1f}")
+            st.metric("Active fires (after shift, mean)", f"{m_b['active_after']:.1f}")
 
-with col2:
-    st.subheader(f"Strategy B ({strategy_b})")
-    m_b = _compute_metrics(strategy_b)
-    if m_b:
-        st.metric("Burned cells gained (before shift)", f"{m_b['gained_before']:.1f}")
-        st.metric("Burned cells gained (after shift)", f"{m_b['gained_after']:.1f}")
-        st.metric("Active fires (before shift, mean)", f"{m_b['active_before']:.1f}")
-        st.metric("Active fires (after shift, mean)", f"{m_b['active_after']:.1f}")
+
+if _shift_detected:
+    _render_shift_metrics()
+else:
+    with st.expander(f"split at step {shift_step}, not a wind change"):
+        _render_shift_metrics()
 
 # Replan events
 st.header("Replan events")

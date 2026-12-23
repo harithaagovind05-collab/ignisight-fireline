@@ -54,7 +54,7 @@ cd fireline; pytest -q; cd ..
 
 ## Data
 
-Some processed layers and model parameters are committed (for example `data/processed/` and `models/fire_sim_params.json`). Raw organiser datasets are not committed; they are provided as `real dataset.zip`. Licences for tracked data are recorded in `platform/docs/datasets.md` and `docs/data_sources.md`; core datasets have no licence recorded in the repo.
+Some processed layers and model parameters are committed (for example `data/processed/` and `models/fire_sim_params.json`). Raw organiser datasets are not committed; they are provided as `real dataset.zip`. The organizer zip is not in the repo. Put it in data/raw/ (see docs/core_cleaning_log.md). Licences for tracked data are recorded in `platform/docs/datasets.md` and `docs/data_sources.md`; core datasets have no licence recorded in the repo.
 
 ## Repository layout
 

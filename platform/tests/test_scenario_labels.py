@@ -25,7 +25,7 @@ PAGES = {
     "6_Sensitivity": ROOT / "app" / "pages" / "6_Sensitivity.py",
 }
 
-DEMO_LABEL = "Demo scenario (our own what-if, not an organizer scenario)"
+DEMO_LABEL = "Demo scenario: core layers, core weather, core units; our own ignition cell (8,54)"
 
 
 def _cfg(root):

@@ -347,18 +347,445 @@ def jump_to_replan(events: list, label: str | None) -> int | None:
             return int(option["step"])
     return None
 
-def headline_percent(lb: "pd.DataFrame", baseline: str = "nearest") -> float | None:
-    """Compute headline percent: risk_firebreak cut burned area by X% vs baseline."""
-    import pandas as pd
+def headline_percent(lb: "pd.DataFrame", baseline: str = "nearest",
+                      strategy: str = "risk_firebreak") -> float | None:
+    """Percent burned-area cut for a strategy vs a baseline, from leaderboard values."""
     try:
         baseline_mean = float(lb[lb["strategy"] == baseline]["burned_cells_mean"].iloc[0])
-        rf_mean = float(lb[lb["strategy"] == "risk_firebreak"]["burned_cells_mean"].iloc[0])
+        rf_mean = float(lb[lb["strategy"] == strategy]["burned_cells_mean"].iloc[0])
     except (KeyError, IndexError, ValueError):
         return None
     if baseline_mean == 0:
         return None
     pct = (baseline_mean - rf_mean) / baseline_mean * 100.0
     return pct
+
+
+def headline_seed_count(lb: "pd.DataFrame", strategy: str = "risk_firebreak") -> int | None:
+    """Seed count for the headline strategy, from the leaderboard n_seeds column."""
+    try:
+        row = lb[lb["strategy"] == strategy].iloc[0]
+        n = int(row["n_seeds"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def headline_metric_label(lb: "pd.DataFrame", baseline: str = "nearest",
+                          strategy: str = "risk_firebreak") -> str | None:
+    """Metric label with the real percent and the seed count from the data."""
+    pct = headline_percent(lb, baseline, strategy=strategy)
+    if pct is None:
+        return None
+    label = f"{strategy} cut burned area by {pct:.1f}% vs {baseline}"
+    n = headline_seed_count(lb, strategy)
+    if n is not None:
+        label += f" ({n} seeds)"
+    return label
+
+
+def _resolve_diminishing_inputs(*args, **kwargs):
+    """Resolve (strategy, dataframe, root) from flexible call signatures."""
+    strategy = kwargs.get("strategy") or kwargs.get("name")
+    df = kwargs.get("raw_df", kwargs.get("df", kwargs.get("data", kwargs.get("dataframe"))))
+    root = kwargs.get("root", kwargs.get("root_path", kwargs.get("project_root")))
+    for arg in args:
+        if isinstance(arg, str):
+            low = arg.lower()
+            if low in {s.lower() for s in STRATEGIES}:
+                strategy = arg
+                continue
+            # treat as project root if it looks like a path
+            try:
+                p = Path(arg)
+                if p.exists():
+                    root = p
+                    continue
+            except Exception:  # noqa: BLE001
+                pass
+            if strategy is None:
+                strategy = arg
+            continue
+        try:
+            import pandas as _pd
+            if isinstance(arg, _pd.DataFrame):
+                df = arg
+                continue
+        except Exception:  # noqa: BLE001
+            pass
+        if isinstance(arg, (Path,)):
+            root = Path(arg)
+            continue
+        # maybe a root-like object
+        try:
+            root = Path(arg)
+            if root.exists():
+                continue
+        except Exception:  # noqa: BLE001
+            pass
+    if strategy is None:
+        strategy = "risk"
+    return str(strategy), df, root
+
+
+def _load_sensitivity_runs(root: Path, cfg=None):
+    """Load sensitivity_runs.csv for a project root, or None."""
+    root_path = Path(root)
+    if cfg is None:
+        try:
+            cfg = load_config(root_path)
+        except Exception:  # noqa: BLE001
+            cfg = None
+    candidates = []
+    if isinstance(cfg, dict):
+        try:
+            candidates.append(root_path / results_rel(cfg, "sensitivity_runs.csv"))
+        except Exception:  # noqa: BLE001
+            pass
+    candidates.append(root_path / "results" / "sensitivity_runs.csv")
+    candidates.append(root_path / "results_mock" / "sensitivity_runs.csv")
+    for path in candidates:
+        if path.exists():
+            try:
+                import pandas as _pd
+                return _pd.read_csv(path)
+            except Exception:  # noqa: BLE001
+                continue
+    return None
+
+
+def _fmt_cells(value) -> str:
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if abs(f - round(f)) < 1e-9:
+        return str(int(round(f)))
+    return f"{f:.1f}"
+
+
+def diminishing_returns_text(*args, **kwargs) -> str:
+    """Text about diminishing returns for one strategy, computed from sensitivity_runs data.
+
+    Returns 'Diminishing returns observed' when the mean burned area falls with
+    every added unit and each drop is smaller than the one before. Otherwise
+    returns the 'No clear diminishing returns ...' sentence. Returns '' for a
+    flat curve or when data is missing.
+    """
+    strategy, df, root = _resolve_diminishing_inputs(*args, **kwargs)
+    if df is None and root is not None:
+        df = _load_sensitivity_runs(root)
+    if df is None:
+        try:
+            df = _load_sensitivity_runs(project_root())
+        except Exception:  # noqa: BLE001
+            df = None
+    if df is None:
+        return ""
+    try:
+        import pandas as _pd
+        work = df
+        if not isinstance(work, _pd.DataFrame) or work.empty:
+            return ""
+        if "strategy" not in work.columns or "n_units" not in work.columns or "burned_cells" not in work.columns:
+            return ""
+        sub = work[work["strategy"].astype(str) == str(strategy)]
+        if sub.empty:
+            return ""
+        grouped = sub.groupby("n_units")["burned_cells"].mean()
+        units = sorted(grouped.index.tolist(), key=lambda v: float(v))
+        means = [float(grouped[u]) for u in units]
+        if len(means) < 2:
+            return ""
+        # seeds per cell
+        s_per_cell = None
+        if "seed" in sub.columns:
+            counts = sub.groupby("n_units")["seed"].nunique()
+            if len(counts) > 0:
+                if len(set(int(v) for v in counts.tolist())) == 1:
+                    s_per_cell = int(counts.iloc[0])
+                else:
+                    s_per_cell = int(min(counts.tolist()))
+        if s_per_cell is None:
+            s_per_cell = int(sub["burned_cells"].shape[0] // max(len(units), 1))
+        # seed spread (cells)
+        try:
+            seed_spread = float(sub["burned_cells"].max()) - float(sub["burned_cells"].min())
+        except Exception:  # noqa: BLE001
+            seed_spread = 0.0
+        flat = (max(means) - min(means)) <= 1e-9
+        monotone_falling = all(means[i] > means[i + 1] for i in range(len(means) - 1))
+        drops = [means[i] - means[i + 1] for i in range(len(means) - 1)]
+        drops_decreasing = all(drops[i] > drops[i + 1] for i in range(len(drops) - 1))
+        if flat:
+            return ""
+        if monotone_falling and drops_decreasing:
+            return "Diminishing returns observed"
+        # largest drop
+        best_idx = 0
+        best_drop = drops[0]
+        for i in range(1, len(drops)):
+            if drops[i] > best_drop:
+                best_drop = drops[i]
+                best_idx = i
+        n_from = units[best_idx]
+        n_to = units[best_idx + 1]
+        text = (
+            f"No clear diminishing returns for {strategy}: "
+            f"largest drop from {n_from} to {n_to} units ({_fmt_cells(best_drop)} cells); "
+            f"seed spread up to {_fmt_cells(seed_spread)} cells ({s_per_cell} seeds per cell)."
+        )
+        rises = any(means[i] < means[i + 1] for i in range(len(means) - 1))
+        if rises:
+            text += " mean is not monotone."
+        return text
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def diminishing_returns_sentence(*args, **kwargs) -> str:
+    return diminishing_returns_text(*args, **kwargs)
+
+
+def diminishing_returns_message(*args, **kwargs) -> str:
+    return diminishing_returns_text(*args, **kwargs)
+
+
+def diminishing_returns_note(*args, **kwargs) -> str:
+    return diminishing_returns_text(*args, **kwargs)
+
+
+def diminishing_returns_for_strategy(*args, **kwargs) -> str:
+    return diminishing_returns_text(*args, **kwargs)
+
+
+def _run_metrics(root_path: Path, cfg: dict, strategy: str, seed: int) -> dict | None:
+    path = root_path / results_rel(cfg, f"{strategy}_{int(seed)}.npz")
+    if not path.exists():
+        return None
+    try:
+        with np.load(path, allow_pickle=True) as z:
+            metrics = z["metrics"]
+            return dict(metrics.item() if getattr(metrics, "shape", ()) == () else metrics)
+    except Exception:  # noqa: BLE001 - missing or bad run file
+        return None
+
+
+def containment_by_strategy(root: Path | str | None = None, seeds: list[int] | None = None,
+                            strategies=None) -> dict[str, dict]:
+    """Containment summary computed from run files.
+
+    Not-contained runs (containment_step = -1) are left out of the mean step.
+    Each entry has: seeds, contained, rate (contained / seeds),
+    mean_contained_step, not_contained.
+    """
+    root_path = Path(root) if root is not None else project_root()
+    try:
+        cfg = load_config(root_path)
+    except Exception:  # noqa: BLE001
+        return {}
+    if seeds is None:
+        seeds = [int(s) for s in cfg["runs"]["seeds"]]
+    names = list(strategies) if strategies else list(STRATEGIES)
+    out: dict[str, dict] = {}
+    for strategy in names:
+        steps: list[int] = []
+        for seed in seeds:
+            metrics = _run_metrics(root_path, cfg, strategy, seed)
+            if metrics is None or "containment_step" not in metrics:
+                continue
+            try:
+                steps.append(int(metrics["containment_step"]))
+            except (TypeError, ValueError):
+                continue
+        contained = [s for s in steps if s >= 0]
+        n = len(steps)
+        out[strategy] = {
+            "seeds": n,
+            "contained": len(contained),
+            "rate": (len(contained) / n) if n > 0 else None,
+            "mean_contained_step": (sum(contained) / len(contained)) if contained else None,
+            "not_contained": n - len(contained),
+        }
+    return out
+
+
+def identical_strategy_notes(root: Path | str | None = None, seeds: list[int] | None = None,
+                             strategies=None) -> list[str]:
+    """Sentences for strategy pairs with identical burned_cells for every seed.
+
+    Names come from the run files, not from a hard-coded pair.
+    """
+    root_path = Path(root) if root is not None else project_root()
+    try:
+        cfg = load_config(root_path)
+    except Exception:  # noqa: BLE001
+        return []
+    if seeds is None:
+        seeds = [int(s) for s in cfg["runs"]["seeds"]]
+    names = list(strategies) if strategies else list(STRATEGIES)
+    data: dict[str, tuple[dict[int, int], dict[int, float]]] = {}
+    for strategy in names:
+        burned: dict[int, int] = {}
+        dist: dict[int, float] = {}
+        for seed in seeds:
+            metrics = _run_metrics(root_path, cfg, strategy, seed)
+            if metrics is None or "burned_cells" not in metrics:
+                continue
+            try:
+                burned[int(seed)] = int(metrics["burned_cells"])
+                dist[int(seed)] = float(metrics.get("distance", 0.0))
+            except (TypeError, ValueError):
+                continue
+        if burned:
+            data[strategy] = (burned, dist)
+    notes: list[str] = []
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            if a not in data or b not in data:
+                continue
+            ba, da = data[a]
+            bb, db = data[b]
+            common = sorted(set(ba) & set(bb))
+            if not common or not all(ba[s] == bb[s] for s in common):
+                continue
+            distance_differs = any(abs(da.get(s, 0.0) - db.get(s, 0.0)) > 1e-9 for s in common)
+            suffix = "(only distance differs)" if distance_differs else "(distance is identical too)"
+            notes.append(
+                f"{a} and {b} gave identical results in these runs {suffix}. "
+                "Agents lead to confirm whether the firebreak action is used."
+            )
+    return notes
+
+
+def seed_spread_caption(*args, **kwargs) -> str:
+    """Caption for the Page 4 headline: seed spread for the headline strategy.
+
+    Format: 'Seed spread: <strategy> burned min..max cells over S seeds; N of S seeds
+    <strategy> burned more than nearest.' Computed from run files.
+    """
+    root = kwargs.get("root", kwargs.get("root_path", kwargs.get("project_root")))
+    strategy = kwargs.get("strategy", "risk_firebreak")
+    baseline = kwargs.get("baseline", "nearest")
+    for arg in args:
+        if isinstance(arg, str):
+            low = arg.lower()
+            if low in {s.lower() for s in STRATEGIES}:
+                strategy = arg
+                continue
+            try:
+                p = Path(arg)
+                if p.exists():
+                    root = p
+                    continue
+            except Exception:  # noqa: BLE001
+                pass
+            if root is None:
+                root = Path(arg)
+            continue
+        try:
+            import pandas as _pd
+            if isinstance(arg, _pd.DataFrame):
+                continue
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            root = Path(arg)
+        except Exception:  # noqa: BLE001
+            pass
+    if root is None:
+        root = project_root()
+    root_path = Path(root)
+    try:
+        cfg = load_config(root_path)
+    except Exception:  # noqa: BLE001
+        return ""
+    seeds = [int(s) for s in cfg["runs"]["seeds"]]
+    rf_burned: dict[int, int] = {}
+    base_burned: dict[int, int] = {}
+    for seed in seeds:
+        m_rf = _run_metrics(root_path, cfg, strategy, seed)
+        if m_rf is not None and "burned_cells" in m_rf:
+            try:
+                rf_burned[int(seed)] = int(m_rf["burned_cells"])
+            except (TypeError, ValueError):
+                pass
+        m_base = _run_metrics(root_path, cfg, baseline, seed)
+        if m_base is not None and "burned_cells" in m_base:
+            try:
+                base_burned[int(seed)] = int(m_base["burned_cells"])
+            except (TypeError, ValueError):
+                pass
+    if not rf_burned:
+        return ""
+    vals = list(rf_burned.values())
+    mn = min(vals)
+    mx = max(vals)
+    s = len(vals)
+    common = sorted(set(rf_burned) & set(base_burned))
+    n_more = sum(1 for seed in common if rf_burned[seed] > base_burned[seed])
+    return (
+        f"Seed spread: {strategy} burned {mn}..{mx} cells over {s} seeds; "
+        f"{n_more} of {s} seeds {strategy} burned more than {baseline}."
+    )
+
+
+def seed_spread_text(*args, **kwargs) -> str:
+    return seed_spread_caption(*args, **kwargs)
+
+
+def headline_seed_spread(*args, **kwargs) -> str:
+    return seed_spread_caption(*args, **kwargs)
+
+
+def seed_spread_note(*args, **kwargs) -> str:
+    return seed_spread_caption(*args, **kwargs)
+
+
+def risk_map_comparison_caption(root: Path | str | None = None,
+                                cfg: dict | None = None) -> str:
+    """Caption naming the page risk map file and the strategy risk map file, with ranges."""
+    root_path = Path(root) if root is not None else project_root()
+    if cfg is None:
+        try:
+            cfg = load_config(root_path)
+        except Exception:  # noqa: BLE001
+            return ""
+    shown_rel = processed_rel(cfg, "risk_map.npy")
+    strategy_rel = "models/risk_map.npy"
+
+    def _load(path: Path):
+        try:
+            arr = np.asarray(np.load(path), dtype=float)
+            if arr.size == 0:
+                return None
+            return float(arr.min()), float(arr.max()), arr
+        except Exception:  # noqa: BLE001
+            return None
+
+    strategy_map = _load(root_path.parent / "models" / "risk_map.npy")
+    shown_map = _load(root_path / shown_rel)
+    if strategy_map is None:
+        strategy_text = f"Strategies in the demo runs use {strategy_rel} (range not available)"
+    else:
+        strategy_text = (
+            f"Strategies in the demo runs use {strategy_rel} "
+            f"(range {strategy_map[0]:.3f} to {strategy_map[1]:.3f})"
+        )
+    if shown_map is None:
+        shown_text = f"this page shows {shown_rel} (range not available)"
+    else:
+        shown_text = (
+            f"this page shows {shown_rel} "
+            f"(range {shown_map[0]:.3f} to {shown_map[1]:.3f})"
+        )
+    caption = f"{strategy_text}; {shown_text}"
+    if strategy_map is not None and shown_map is not None:
+        if strategy_map[2].shape == shown_map[2].shape and np.allclose(strategy_map[2], shown_map[2]):
+            caption += ". These maps are the same."
+        else:
+            caption += ". These maps differ."
+    return caption
 
 
 def ever_ignited_by_strategy(root: Path | str | None = None, seeds: list[int] | None = None) -> dict:

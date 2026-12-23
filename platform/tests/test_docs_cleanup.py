@@ -106,12 +106,13 @@ def test_closed_todos_gone_and_remaining_todos_have_owners():
     assert "TODO owner" not in docs["assumptions.md"]
     assert "TODO owner" not in docs["datasets.md"]
     assert "TODO owner" not in docs["README.md"]
-    todos = [line for line in docs["limitations.md"].splitlines() if "TODO owner" in line]
-    assert len(todos) == 1, todos
-    assert "Weather source of the demo scenario" in todos[0]
-    assert "owner: Agents lead" in todos[0]
+    todos = [line for line in docs["limitations.md"].splitlines() if "TODO" in line]
+    assert todos == [], todos
+    assert "Weather source of the demo scenario" in docs["limitations.md"]
+    assert "layers core, weather core, units core" in docs["limitations.md"]
+    assert "our own ignition cell (8, 54)" in docs["limitations.md"]
     for name, text in docs.items():
-        assert "TODO" not in text or name == "limitations.md", name
+        assert "TODO" not in text, name
 
 
 def test_ml_lead_answers_and_sources_are_in_docs():
