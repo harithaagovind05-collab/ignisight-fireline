@@ -27,6 +27,12 @@ GRID_SIZE = 64
 CELL_SIZE_M = 100.0
 ROOT = Path(__file__).resolve().parents[1]  # fireline/ folder
 DEFAULT_CORE_DIR = ROOT.parent / "data" / "core"
+RAW_CORE_DIR = ROOT.parent / "data" / "raw"
+MISSING_CORE_DATA_MSG = (
+    "Organisers' CORE dataset not found (expected data/core/core_reference "
+    "or data/raw/core_reference, or set FIRELINE_CORE_DIR). "
+    "See README section 'Getting the data'."
+)
 
 #: Land-cover name -> engine fuel class (see config.yaml fuel_table).
 LAND_COVER_FUEL_CLASS = {"rock": 0, "grass": 1, "forest": 2, "shrub": 4}
@@ -35,10 +41,58 @@ _WEATHER_CACHE: dict[tuple, tuple[np.ndarray, np.ndarray, dict]] = {}
 
 
 def resolve_core_dir(core_dir: str | Path | None = None) -> Path:
-    """Resolve the core data folder (default ``<repo>/data/core``)."""
-    if core_dir is None:
-        core_dir = os.environ.get("FIRELINE_CORE_DIR") or DEFAULT_CORE_DIR
-    return Path(core_dir)
+    """Resolve the core data folder.
+
+    Precedence:
+    1. Explicit ``core_dir`` argument
+    2. ``FIRELINE_CORE_DIR`` environment variable
+    3. ``<repo>/data/core`` (when ``core_reference/`` exists there)
+    4. ``<repo>/data/raw`` (when ``core_reference/`` exists there)
+    5. Fallback ``<repo>/data/core``
+    """
+    if core_dir is not None:
+        return Path(core_dir)
+    env_dir = os.environ.get("FIRELINE_CORE_DIR")
+    if env_dir:
+        return Path(env_dir)
+    for candidate in (DEFAULT_CORE_DIR, RAW_CORE_DIR):
+        if (candidate / "core_reference").is_dir():
+            return candidate
+    return DEFAULT_CORE_DIR
+
+
+def resolve_core_reference_file(
+    filename: str, configured_path: str | Path | None = None
+) -> Path:
+    """Resolve a file under ``core_reference/``.
+
+    Precedence:
+    1. ``FIRELINE_CORE_DIR`` env var (``<env>/core_reference/<file>`` or ``<env>/<file>``)
+    2. Explicit ``configured_path`` if it exists on disk
+    3. ``<repo>/data/core/core_reference/<file>``
+    4. ``<repo>/data/raw/core_reference/<file>``
+    5. Fallback to ``configured_path`` or ``<repo>/data/core/core_reference/<file>``
+    """
+    env_dir = os.environ.get("FIRELINE_CORE_DIR")
+    if env_dir:
+        env_path = Path(env_dir)
+        for cand in (env_path / "core_reference" / filename, env_path / filename):
+            if cand.exists():
+                return cand
+        return env_path / "core_reference" / filename
+
+    cfg_path = Path(configured_path) if configured_path is not None else None
+    if cfg_path is not None and cfg_path.exists():
+        return cfg_path
+
+    for base in (DEFAULT_CORE_DIR, RAW_CORE_DIR):
+        cand = base / "core_reference" / filename
+        if cand.exists():
+            return cand
+
+    if cfg_path is not None:
+        return cfg_path
+    return DEFAULT_CORE_DIR / "core_reference" / filename
 
 
 def _read_csv(path: Path) -> list[dict]:

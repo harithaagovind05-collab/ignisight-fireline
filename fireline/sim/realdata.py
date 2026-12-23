@@ -436,12 +436,15 @@ def data_source_report(cfg: dict) -> str:
     opts = cfg.get("units_options") or {}
     unit_source = str(opts.get("source", "list"))
     if unit_source == "resources_csv":
+        from .coredata import resolve_core_reference_file
+
         rel = str(opts.get(
             "resources_file", "../data/core/core_reference/resources.csv"
         ))
         upath = Path(rel)
         if not upath.is_absolute():
             upath = config_root(cfg) / upath
+        upath = resolve_core_reference_file(upath.name, upath)
         units_line = f"{upath.resolve()} ({len(cfg.get('units', []) or [])} units)"
     else:
         units_line = f"config units list ({len(cfg.get('units', []) or [])} units)"

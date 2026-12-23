@@ -29,8 +29,28 @@ Detailed root ML notes: [docs/ml_pipeline.md](docs/ml_pipeline.md).
 - **Platform leaderboard (`platform/results/leaderboard.csv`, `windy_shift`, 144 steps, 5 seeds):** `none` **`3507.2`** -> `nearest` **`2620.4`** -> `risk` **`1474.0`** / `risk_firebreak` **`1474.0`** burned cells.
 - **Platform real-profile contract check:** **35 passed, 1 warning, 0 failed** (`platform/docs/known_issues.md`).
 - **Blackout blind forecasts (`docs/blackout_forecast_report.md`):** `p_burning_now`/`p_affected_now` use warm-started logistic sensor fusion; `p_new_30`/`p_new_60` use `CAL01`-calibrated `sim_only` with each scenario's own weather/wind shifts. Both `BLIND01` and `BLIND02` pass future-packet leakage tests (`max_diff = 0.000e+00`).
-- **Bonus blackout containment plan (`docs/blackout_containment_plan.md`):** deterministic 6-unit dispatch for `BLIND01`/`BLIND02` (`outputs/blackout/containment_plan.csv`, 60 rows); intercepts **2.11x–2.20x** more predicted 60-min new spread probability than nearest-threat baseline (`6.822 vs 3.227` and `7.050 vs 3.210`).
+- **Bonus blackout containment plan (`docs/blackout_containment_plan.md`):** deterministic 6-unit dispatch for `BLIND01`/`BLIND02` (`outputs/blackout/containment_plan.csv`, 60 rows); the plan targets about 2.1-2.2x more expected new spread than the nearest-threat plan (a plan-quality measure, not simulated containment; plans were not simulated) (`6.822 vs 3.227` and `7.050 vs 3.210`).
 - **Root test suite (`tests/`):** **171 passed** (0 failed).
+
+## Getting the data
+
+Extract the organisers' dataset zip into `data/raw/` (so `data/raw/core_reference/*.csv`, `weather_packets.csv`, `thermal_packets.csv`, and `calibration_truth.csv` exist). `fireline` checks `FIRELINE_CORE_DIR`, then `data/core/core_reference/`, then `data/raw/core_reference/`.
+
+## Running the tests
+
+- **Without the organisers' data** (fresh clone): tests that depend on `data/raw/` or `data/core/` are skipped with a clear message referencing this section; unit, contract, and saved-output tests run and pass.
+- **With the organisers' data** (after extracting into `data/raw/` or setting `FIRELINE_CORE_DIR`): all root, `platform/`, and `fireline/` tests run against the real datasets.
+
+```powershell
+# Root suite (tests/)
+pytest -q
+
+# Platform suite (platform/tests/)
+cd platform; pytest -q; cd ..
+
+# Fireline simulator suite (fireline/tests/)
+cd fireline; pytest -q; cd ..
+```
 
 ## Data
 

@@ -23,8 +23,9 @@ from sim.spread import step_fire  # noqa: E402
 from sim.state import BURNING, BURNT, make_controlled_state  # noqa: E402
 from sim.strategy import NoOpStrategy  # noqa: E402
 
-CORE = ROOT.parent / "data" / "core"
+CORE = coredata.resolve_core_dir()
 HAS_CORE = (CORE / "core_reference" / "terrain.csv").exists()
+SKIP_REASON = coredata.MISSING_CORE_DATA_MSG
 
 
 def _raw_terrain_rows():
@@ -32,7 +33,7 @@ def _raw_terrain_rows():
         return list(csv.DictReader(f))
 
 
-@pytest.mark.skipif(not HAS_CORE, reason="core data not present at data/core")
+@pytest.mark.skipif(not HAS_CORE, reason=SKIP_REASON)
 def test_terrain_duplicates_dropped_4096_cells():
     rows = _raw_terrain_rows()
     assert len(rows) == 4186
@@ -45,7 +46,7 @@ def test_terrain_duplicates_dropped_4096_cells():
     assert report["burnable_mismatch_vs_truth"] == 0
 
 
-@pytest.mark.skipif(not HAS_CORE, reason="core data not present at data/core")
+@pytest.mark.skipif(not HAS_CORE, reason=SKIP_REASON)
 def test_terrain_feet_converted_to_metres():
     rows = _raw_terrain_rows()
     ft_row = next(r for r in rows if r["elevation_unit"].strip().lower() == "ft")
@@ -57,7 +58,7 @@ def test_terrain_feet_converted_to_metres():
     assert layers["elevation"][r, c] == pytest.approx(expected, abs=1e-3)
 
 
-@pytest.mark.skipif(not HAS_CORE, reason="core data not present at data/core")
+@pytest.mark.skipif(not HAS_CORE, reason=SKIP_REASON)
 def test_minus999_fuel_is_missing_and_imputed_by_land_cover_median():
     rows = _raw_terrain_rows()
     # Drop exact duplicates in the same way as the loader, keep order.
@@ -160,7 +161,7 @@ def test_wrap_invalid_direction_behaviour_synthetic(tmp_path):
     assert rep["wrap_steps_direction_changed_gt_1deg"] >= 1
 
 
-@pytest.mark.skipif(not HAS_CORE, reason="core data not present at data/core")
+@pytest.mark.skipif(not HAS_CORE, reason=SKIP_REASON)
 def test_resources_csv_converted(tmp_path):
     units = coredata.units_from_resources(
         CORE / "core_reference" / "resources.csv", orientation="engine"
@@ -194,7 +195,7 @@ def test_resources_csv_converted(tmp_path):
     assert len(cfg["units"]) == 6
 
 
-@pytest.mark.skipif(not HAS_CORE, reason="core data not present at data/core")
+@pytest.mark.skipif(not HAS_CORE, reason=SKIP_REASON)
 def test_fitted_logistic_coefficient_signs():
     fit = fit_on_transitions()
     coefs = fit["coefficients"]
@@ -269,7 +270,7 @@ def test_fitted_time_varying_burn_duration_and_wind_scale():
     assert np.array_equal(out1, out2)
 
 
-@pytest.mark.skipif(not HAS_CORE, reason="core data not present at data/core")
+@pytest.mark.skipif(not HAS_CORE, reason=SKIP_REASON)
 def test_forecast_checkpoint_arrays_csv_and_blind_guard(tmp_path):
     from forecast_checkpoint import forecast  # noqa: E402
 

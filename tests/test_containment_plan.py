@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from src.blackout.containment_plan import (
     CHECKPOINTS,
@@ -14,6 +15,12 @@ from src.blackout.containment_plan import (
     TERRAIN_PATH,
     generate_plan,
     load_terrain_features,
+)
+
+_HAS_CORE = RESOURCES_PATH.exists() and TERRAIN_PATH.exists()
+pytestmark = pytest.mark.skipif(
+    not _HAS_CORE,
+    reason="Organisers' data not found in data/raw/core_reference/ (resources.csv, terrain.csv). See README section 'Getting the data'.",
 )
 
 

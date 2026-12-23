@@ -29,14 +29,19 @@ from sim.state import make_controlled_state, make_state  # noqa: E402
 from sim.strategy import NearestBurningStrategy, NoOpStrategy  # noqa: E402
 from sim.weather import weather_at  # noqa: E402
 
+from sim import coredata  # noqa: E402
+
 CORE = REPO / "data" / "processed" / "core"
 DASH_PROC = REPO / "platform" / "data" / "processed"
 PUBLIC = REPO / "data" / "processed" / "public"
-RESOURCES = REPO / "data" / "core" / "core_reference" / "resources.csv"
+RESOURCES = coredata.resolve_core_reference_file("resources.csv")
+TERRAIN = coredata.resolve_core_reference_file("terrain.csv")
 
 
 @pytest.fixture(scope="module")
 def run_cfg():
+    if not RESOURCES.exists():
+        pytest.skip(coredata.MISSING_CORE_DATA_MSG)
     base = load_config(ROOT / "config.yaml")
     assert base["repo_data"]["source"] == "core"
     return apply_scenario(base, "wind_shift")
@@ -148,7 +153,9 @@ def test_core_units_match_resources_csv(run_cfg):
 
 def test_orientation_c2015_maps_to_engine_32_31():
     """Audit chain: terrain.csv C2015 -> core (31,31) -> engine (32,31)."""
-    with open(REPO / "data" / "core" / "core_reference" / "terrain.csv",
+    if not TERRAIN.exists() or not RESOURCES.exists():
+        pytest.skip(coredata.MISSING_CORE_DATA_MSG)
+    with open(TERRAIN,
               newline="", encoding="utf-8") as f:
         rows = {r["cell_id"]: r for r in csv.DictReader(f)}
     row = rows["C2015"]

@@ -53,8 +53,16 @@ class FixedOrdersStrategy:
         ]}
 
 
+def _load_default_cfg():
+    from sim import coredata
+
+    if not coredata.resolve_core_reference_file("resources.csv").exists():
+        pytest.skip(coredata.MISSING_CORE_DATA_MSG)
+    return load_config(ROOT / "config.yaml")
+
+
 def _cfg(steps=20, units=None, ignition=None):
-    cfg = load_config(ROOT / "config.yaml")
+    cfg = _load_default_cfg()
     cfg = copy.deepcopy(cfg)
     cfg["max_steps"] = int(steps)
     cfg["repo_data"]["enabled"] = False  # synthetic, fast, no repo files
@@ -294,7 +302,7 @@ def test_leaderboard_columns_means_and_std(tmp_path):
 
 def test_export_145_frames_default_config(tmp_path):
     """Default config run exports 145 frames and int unit ids over a full run."""
-    cfg = load_config(ROOT / "config.yaml")
+    cfg = _load_default_cfg()
     state = make_state(cfg, seed=0)
     result = simulate(state, NearestBurningStrategy(), seed=0, cfg=cfg)
     path = export_run(result, cfg, "NearestBurning", 0, tmp_path)
@@ -312,7 +320,7 @@ def test_export_145_frames_default_config(tmp_path):
 
 def test_export_run_metadata_for_cal01(tmp_path):
     """Official scenario run records scenario id, n_steps, ignition id C2015."""
-    base = load_config(ROOT / "config.yaml")
+    base = _load_default_cfg()
     cfg = apply_scenario(base, "CAL01")
     state = make_state(cfg, seed=7)
     result = simulate(state, NoOpStrategy(), seed=7, cfg=cfg, max_steps=2)
@@ -333,7 +341,7 @@ def test_sensitivity_uses_engine_matches_runs_and_varies(tmp_path):
     """Sensitivity metric is contract burned_cells from the FIRELINE engine."""
     import csv as _csv
 
-    base = load_config(ROOT / "config.yaml")
+    base = _load_default_cfg()
     plat = {
         "runs": {"seeds": [7, 13]},
         "sensitivity": {"n_units": [1, 6], "seeds": 2, "confidence": 0.95},
@@ -380,7 +388,7 @@ def test_sensitivity_uses_engine_matches_runs_and_varies(tmp_path):
 
 
 def test_scenario_npz_source_and_aliases():
-    cfg = load_config(ROOT / "config.yaml")
+    cfg = _load_default_cfg()
     cfg["weather"]["source"] = "scenario_npz"
     for platform_name, fireline_name in (
         ("calm_baseline", "calm"),
