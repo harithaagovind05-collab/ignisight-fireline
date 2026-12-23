@@ -149,13 +149,15 @@ class BaselineFirelineStrategy(BaseStrategy):
         for unit in units:
             uid = unit["id"]
             if int(unit.get("cooldown_remaining", 0)) > 0:
-                orders.append({"unit_id": uid, "target": None, "action": "hold"})
+                # No order for cooldown units. The engine's actual idle path
+                # works when no order is submitted for a unit (order is None),
+                # not when a hold order with target=None is submitted.
                 continue
 
             pos = (int(unit["pos"][0]), int(unit["pos"][1]))
             cell = self._nearest_burning(fire_state, pos)
             if cell is None:
-                orders.append({"unit_id": uid, "target": None, "action": "hold"})
+                # No order for units with no target this step.
                 continue
 
             orders.append({"unit_id": uid, "target": cell, "action": "suppress"})
@@ -688,11 +690,14 @@ class PriorityFirelineStrategy(BaseStrategy):
         for unit in units:
             uid = unit["id"]
             if int(unit.get("cooldown_remaining", 0)) > 0:
-                orders.append({"unit_id": uid, "target": None, "action": "hold"})
+                # No order is submitted for cooldown units. The engine's actual
+                # idle path only works when no order is submitted for a unit
+                # (order is None), not when a hold order with target=None is
+                # submitted.
                 continue
             target = new_targets.get(uid)
             if target is None:
-                orders.append({"unit_id": uid, "target": None, "action": "hold"})
+                # No order is submitted for units with no target this step.
                 continue
             kind, cell = target
             action = "firebreak" if kind == "firebreak" else "suppress"
