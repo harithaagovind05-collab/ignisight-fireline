@@ -16,7 +16,7 @@ REPO = ROOT.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from export_contract import export_wind_schedule  # noqa: E402
+from export_contract import export_run, export_wind_schedule  # noqa: E402
 from sim.config import apply_scenario, load_config  # noqa: E402
 from sim.engine import simulate  # noqa: E402
 from sim.realdata import (  # noqa: E402
@@ -113,6 +113,42 @@ def test_core_wind_matches_dashboard_contract(run_cfg, tmp_path):
     arr = np.load(path)
     assert np.allclose(arr[:, 0], speed * 3.6, atol=1e-5)
     assert np.allclose(arr[:, 1], (direction_from + 180.0) % 360.0, atol=1e-5)
+
+
+def test_dashboard_scenarios_use_core_hourly_wind_and_run_schedule(tmp_path):
+    """Each dashboard scenario uses the dashboard wind and run wind_schedule."""
+    base = load_config(ROOT / "config.yaml")
+    with np.load(CORE / "wind_hourly.npz", allow_pickle=False) as z:
+        hours = z["hours"].astype(np.float64)
+        u_h = z["wind_u"].astype(np.float64).mean(axis=(1, 2))
+        v_h = z["wind_v"].astype(np.float64).mean(axis=(1, 2))
+
+    for name in ("windy_shift", "wind_shift", "wind_shift_72", "calm",
+                 "dry_multi_ignition", "hard_windy_dry"):
+        cfg = apply_scenario(base, name)
+        assert cfg["weather"]["source"] == "core_hourly", name
+        n_steps = int(cfg["max_steps"])
+        step_min = float(cfg["time_step_minutes"])
+        t_hours = np.arange(n_steps, dtype=np.float64) * step_min / 60.0
+        u = np.interp(t_hours, hours, u_h, left=float(u_h[0]), right=float(u_h[-1]))
+        v = np.interp(t_hours, hours, v_h, left=float(v_h[0]), right=float(v_h[-1]))
+        speed = np.hypot(u, v)
+        direction_from = np.degrees(np.arctan2(-u, -v)) % 360.0
+        direction_from = np.where(speed > 1e-12, direction_from, 0.0)
+        for t in range(n_steps):
+            ws, wd, ms = weather_at(t, cfg)
+            assert ws == pytest.approx(float(speed[t]), abs=1e-9), (name, t)
+            assert wd == pytest.approx(float(direction_from[t]), abs=1e-9), (name, t)
+            assert ms == pytest.approx(1.0), (name, t)
+        # Run-file wind_schedule is built from that series: km/h, TOWARD.
+        state = make_state(cfg, seed=7)
+        result = simulate(state, NoOpStrategy(), seed=7, cfg=cfg, max_steps=1)
+        path = export_run(result, cfg, "none", 7, tmp_path / name)
+        sched = np.load(path, allow_pickle=True)["wind_schedule"]
+        assert sched.shape == (n_steps, 2)
+        assert np.allclose(sched[:, 0], speed * 3.6, atol=1e-4), name
+        assert np.allclose(sched[:, 1], (direction_from + 180.0) % 360.0,
+                           atol=1e-4), name
 
 
 def test_core_units_match_resources_csv(run_cfg):

@@ -152,7 +152,7 @@ def load_config(path: str | Path = "config.yaml") -> dict:
     refresh.setdefault("wind_change_threshold_deg", 20)
 
     cfg["weather"].setdefault("wind_shifts_enabled", True)
-    cfg["weather"].setdefault("source", "weather_10min")
+    cfg["weather"].setdefault("source", "core_hourly")
     # Snapshot of the default wind settings. weather_at uses the real repo
     # weather series only while these settings are unchanged (a scenario or
     # test that overrides the wind gets the config-driven weather instead).

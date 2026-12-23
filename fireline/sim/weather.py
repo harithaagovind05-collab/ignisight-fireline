@@ -46,16 +46,22 @@ def weather_at(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
         ws, wd = weather_for_config(cfg, t)
         return float(ws), float(wd), 1.0
 
-    # Real 10-minute weather series from the repo (off when the wind settings
-    # differ from the defaults, e.g. a scenario or test override).
+    # Repo weather (off when the wind settings differ from the defaults,
+    # e.g. a scenario or test override).
+    # With repo_data.source: core, the dashboard-facing scenarios use the
+    # SAME wind as the dashboard: core wind_hourly.npz (weather.source
+    # 'core_hourly'; 'weather_10min' is also routed to core here because the
+    # 10-minute windows are only for repo_data.source: legacy_public).
+    # Under legacy_public the weather_10min.npz series/window is used.
     snap = cfg.get("_weather_snapshot")
     if snap is not None and not cfg.get("_wind_override", False):
         unchanged = all(w.get(k) == v for k, v in snap.items())
         if unchanged:
             rd = cfg.get("repo_data") or {}
             source = str(rd.get("source", "core")).strip().lower()
+            wsource = str(w.get("source", "core_hourly")).strip().lower()
             if (rd.get("enabled", False) and source == "core"
-                    and str(w.get("source", "weather_10min")) == "weather_10min"):
+                    and wsource in ("weather_10min", "core_hourly")):
                 from .realdata import core_weather_at
 
                 ws, wd = core_weather_at(t, cfg)

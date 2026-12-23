@@ -389,6 +389,10 @@ def test_scenario_npz_source_and_aliases():
     ):
         run_a = apply_scenario(cfg, platform_name)
         run_b = apply_scenario(cfg, fireline_name)
+        # Scenario overrides set their own weather source; select scenario_npz
+        # after apply_scenario to exercise the opt-in platform weather path.
+        run_a["weather"]["source"] = "scenario_npz"
+        run_b["weather"]["source"] = "scenario_npz"
         assert run_a["ignition"] == run_b["ignition"]
         st = make_state(run_a, seed=0)
         r1 = simulate(st, NoOpStrategy(), seed=0, cfg=run_a, max_steps=4)

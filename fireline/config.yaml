@@ -172,9 +172,16 @@ weather:
     windy: {start_step: 10507, length: 144}
     dry: {start_step: 9453, length: 144}
   window: null                # default: full real series from step 0
-  source: "weather_10min"     # default: weather_10min windows; "scenario_npz" loads
-                              # data/processed/public/scenarios/<name>.npz and the
-                              # matching outputs/<name>/ risk, vulnerability, prior
+  # Wind source. With repo_data.source: core the dashboard-facing scenarios
+  # use the SAME wind as the dashboard: data/processed/core/wind_hourly.npz
+  # (domain-mean hourly u/v in m/s -> 10-minute steps -> m/s + FROM degrees).
+  # "weather_10min" windows (scenarios_real/window) are kept only under
+  # repo_data.source: legacy_public (or when repo_data is disabled).
+  # "core_packets" uses data/core/weather_packets.csv (official CAL01/
+  # BLIND01/BLIND02). "scenario_npz" loads
+  # data/processed/public/scenarios/<name>.npz and the matching
+  # outputs/<name>/ risk, vulnerability, prior.
+  source: "core_hourly"
   scenario_aliases:           # fireline scenario -> platform scenario file name
     calm: calm_baseline
     # demo_wind_shift: our own what-if scenario, NOT an organiser scenario.
@@ -205,23 +212,30 @@ moisture_base: 0.35
 #   n_steps:             optional scenario length in steps (72 or 144);
 #                        overrides max_steps for this scenario only
 scenarios:
+  # Dashboard-facing scenarios use weather_source: core_hourly, i.e. the
+  # SAME wind as the dashboard (core wind_hourly.npz). weather_window stays
+  # only as the fallback for repo_data.source: legacy_public.
   calm:
     weather_window: calm
+    weather_source: core_hourly
     ignition: [[32, 31]]      # C2015 in engine orientation (row 0 = north)
     num_units: 2
   windy_shift:
     weather_window: windy
+    weather_source: core_hourly
     ignition: [[8, 54]]      # platform dashboard wind_shift scenario (mock.ignition)
     num_units: 6             # official 6 units from core_reference/resources.csv
     # Contract runs use the full max_steps (144 = 145 frames). For the
     # 72-step sweep-style runs use the separate scenario wind_shift_72.
   wind_shift_72:
     weather_window: windy
+    weather_source: core_hourly
     ignition: [[8, 54]]      # same fire as wind_shift, 72-step length
     num_units: 6
     n_steps: 72              # recommended length for official-style 72-step runs
   dry_multi_ignition:
     weather_window: dry
+    weather_source: core_hourly
     ignition: [[28, 28], [36, 34], [44, 30]]
     num_units: 4
   # Official organiser scenarios (data/core/scenario_catalog.csv): C2015 ->
@@ -245,6 +259,7 @@ scenarios:
   # Harder our-own stress scenario: dry (windy_dry) weather, two ignitions.
   hard_windy_dry:
     weather_window: dry
+    weather_source: core_hourly
     ignition: [[28, 28], [36, 34]]
     num_units: 6
 

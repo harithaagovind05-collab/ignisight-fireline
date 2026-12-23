@@ -142,28 +142,38 @@ with `dist` 1 orthogonal, sqrt(2) diagonal;
 max_slope_factor)`. Uphill > 1, downhill < 1; one (64, 64) array per offset.
 
 **Weather.** `weather_at(t, cfg, rng=None) -> (wind_speed, wind_dir_deg,
-moisture_scale)`. With the real repo weather series it reads the series at
-step `t`. `weather.source` selects the source: `weather_10min` (default,
-existing windows in `weather_10min.npz`), `core_packets` (the cleaned
-`data/core/weather_packets.csv` for `weather.scenario_id`, median across
-stations, packets filtered by `available_step <= t`; used by the official
-CAL01/BLIND01/BLIND02 scenarios) or `scenario_npz`, which reads
-`data/processed/public/scenarios/<name>.npz` (wind_speed m/s,
-wind_direction FROM degrees, moisture 0..1) and loads the matching
-`outputs/<name>/risk_map.npy`, `vulnerability_map.npy` and mean
-`spread_prior_example_step.npy`; the moisture layer is set to 1.0 because
-the scenario moisture is absolute. `weather.scenario_aliases` maps fireline
-scenario names to platform names (`calm` -> `calm_baseline`, `windy_shift` ->
-`wind_shift`, `dry_multi_ignition` -> `windy_dry`); `apply_scenario` accepts
-either name. `weather.scenarios_real` holds named windows
+moisture_scale)`. `weather.source` selects the source:
+
+- `core_hourly` (default with `repo_data.source: core`): the SAME wind as the
+dashboard: `data/processed/core/wind_hourly.npz` (hourly domain-mean
+`wind_u`/`wind_v` in m/s, interpolated to 10-minute steps, returned as m/s
+and meteorological FROM degrees). The dashboard-facing scenarios
+`windy_shift`/`wind_shift`, `wind_shift_72`, `calm`, `dry_multi_ignition`
+and `hard_windy_dry` set `weather_source: core_hourly`. Moisture comes from
+the core `fuel_moisture` layer (`moisture_scale` = 1.0).
+- `weather_10min` windows: only used when `repo_data.source: legacy_public`
+(or `repo_data` is disabled). `weather.scenarios_real` holds named windows
 `{start_step, length}` (calm, windy, dry); `weather.window` selects one and
 the series index is `start_step + (t % length)` inside that window. A window
 with `start_step < 0`, `length <= 0` or `start_step + length > series
 length` raises `ValueError` (no silent clamping). Without a window the whole
-series wraps. Supports `wind_shifts`
-(`{t_step, new_dir_deg, optional new_speed}`), a daily moisture cycle
-(driest in the afternoon ~15:00, `moisture_daily_amplitude`), and optional
-seeded gusts (`weather.gust_std`, default 0).
+series wraps.
+- `core_packets`: the cleaned `data/core/weather_packets.csv` for
+`weather.scenario_id`, median across stations, packets filtered by
+`available_step <= t`; used by the official CAL01/BLIND01/BLIND02 scenarios.
+- `scenario_npz`: reads `data/processed/public/scenarios/<name>.npz`
+(wind_speed m/s, wind_direction FROM degrees, moisture 0..1) and loads the
+matching `outputs/<name>/risk_map.npy`, `vulnerability_map.npy` and mean
+`spread_prior_example_step.npy`; the moisture layer is set to 1.0 because
+the scenario moisture is absolute.
+
+`weather.scenario_aliases` maps fireline scenario names to platform names
+(`calm` -> `calm_baseline`, `windy_shift` -> `wind_shift`,
+`dry_multi_ignition` -> `windy_dry`); `apply_scenario` accepts either name.
+Supports `wind_shifts` (`{t_step, new_dir_deg, optional new_speed}`), a
+daily moisture cycle (driest in the afternoon ~15:00,
+`moisture_daily_amplitude`), and optional seeded gusts (`weather.gust_std`,
+default 0).
 
 ## Data sources
 
@@ -178,7 +188,11 @@ dashboard:
 - wind: `data/processed/core/wind_hourly.npz` (hourly `wind_u`/`wind_v` in m/s,
   converted to domain-mean u/v, interpolated to 10-minute steps with the last
   value held when the series ends, and returned as m/s + meteorological FROM
-  direction, 0 = N, 90 = E);
+  direction, 0 = N, 90 = E). This is the same wind series the platform
+  dashboard builds in `platform/src/data/real_adapters.py` from the same file.
+  All dashboard-facing scenarios use it (`weather_source: core_hourly`); the
+  `weather_10min.npz` windows are only used under `repo_data.source:
+  legacy_public`.
 - units: `data/core/core_reference/resources.csv` (6 official units; speed
   m/min -> cells per 10-minute step at 100 m cells, cooldown minutes -> steps
   rounded up, `start_cell` -> engine row/col).
@@ -209,9 +223,12 @@ layer, wind and unit files it uses.
   `firebreak_cooldown_extra`.
 - `layers_refresh`: `enabled`, `moisture_change_threshold`,
   `wind_change_threshold_deg`.
-- `weather`: `scenarios_real` (named `{start_step, length}` windows in the
-  repo weather series), `window` (window name to use, null = full series),
-  `wind_speed_base`, `wind_dir_base_deg` (FROM direction),
+- `weather`: `source` (`core_hourly` default = dashboard wind from
+  `wind_hourly.npz`; `weather_10min` windows only under
+  `repo_data.source: legacy_public`; `core_packets`; `scenario_npz`),
+  `scenarios_real` (named `{start_step, length}` windows in the legacy
+  10-minute weather series), `window` (window name to use, null = full
+  series; legacy_public only), `wind_speed_base`, `wind_dir_base_deg` (FROM direction),
   `wind_shifts_enabled` (false disables all shifts), `wind_shifts`,
   `moisture_daily_amplitude`, `gust_std`. The default shift at step 20
   rotates the wind by 90 degrees.
