@@ -8,11 +8,11 @@
 - **Other layers are simplified:** `moisture.npy` is a uniform time-mean moisture proxy placeholder (no spatial variation; value 0.591913). `spread_prior` coefficients are placeholders. Weather is one value per step for the whole grid. The fireline `aspect` layer is computed but the current fireline spread rule does not use it.
 - **Feature importance:** `feature_importance` and `feature_importance_standardised` in `platform/data/processed/model_metrics.json` are the single-scaled standardised importance (`|raw coef| x training std`) of the chosen spread-probability logistic regression on the five CORE transition features. `feature_importance_permutation` is the grouped-CV PR-AUC drop (5-fold GroupKFold by scenario_id, 20 repeats). They describe that model only.
 
-## Fire simulator (CAL01) limitations
+## Fire simulator calibration (single labelled scenario, CAL01) limitations
 
-- Calibrated on one labelled scenario (CAL01) only.
-- **`fire_sim` (Blackout simulator):** three parameters (`K`, wind scale, logit offset) calibrated on `CAL01` cutoffs `18/30/42`; cutoffs `54/66` held out.
-- **`fireline_fitted` (dashboard engine):** logistic coefficients fitted on `historical_transitions.csv` only (independent of `CAL01`); two extra parameters (wind scale `0.9`, burn-duration slope `0.015`) fitted on `CAL01` cutoffs `18/30/42` only; cutoffs `54/66` held out for those parameters.
+- Calibration (single labelled scenario, CAL01) only.
+- **`fire_sim` (Blackout simulator):** three parameters calibrated on cutoffs 18/30/42 and checked on 54/66; single scenario, so calibration, not independent validation.
+- **`fireline_fitted` (dashboard engine):** two parameters tuned on CAL01 cutoffs 18/30/42 and checked on 54/66; the base burn duration was set earlier using all checkpoints; single scenario, so calibration, not validation. (Logistic coefficients were fitted on `historical_transitions.csv` only, independent of `CAL01`.)
 - Both simulators use the same fit/hold-out split (`18/30/42` fit, `54/66` held out), with held-out errors: `fireline` `+0.9% / -3.0%`, `fire_sim` `+1.5% / +5.0%`.
 - The two simulators use different wind scales (`0.9` vs `0.5`) and burn durations (`burn_steps=4` with slope `0.015`/step vs `K=5`), and were fitted separately.
 - Grid orientation inferred from data (+row north, +col east), not documented by organisers.

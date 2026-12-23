@@ -22,7 +22,7 @@
   ],
   "fire_sim": {
     "model": "fire_sim",
-    "description": "Blackout simulator (src/core/fire_sim.py): three parameters (K, wind scale, logit offset) calibrated on CAL01 cutoffs 18/30/42; cutoffs 54/66 held out.",
+    "description": "Blackout simulator (src/core/fire_sim.py): three parameters calibrated on cutoffs 18/30/42 and checked on 54/66; single scenario, so calibration, not independent validation.",
     "fitted_parameters": {
       "K": 5,
       "logit_offset": 0.0,
@@ -225,7 +225,7 @@
   },
   "fireline_fitted": {
     "model": "fireline_fitted",
-    "description": "Dashboard engine (fireline/): logistic coefficients fitted on historical_transitions.csv only (independent of CAL01); two extra parameters (wind scale 0.9, burn-duration slope 0.015) fitted on CAL01 cutoffs 18/30/42 only; cutoffs 54/66 held out for those parameters.",
+    "description": "Dashboard engine (fireline/): two parameters tuned on CAL01 cutoffs 18/30/42 and checked on 54/66; the base burn duration was set earlier using all checkpoints; single scenario, so calibration, not validation.",
     "fitted_parameters": {
       "features": [
         "fuel_density",

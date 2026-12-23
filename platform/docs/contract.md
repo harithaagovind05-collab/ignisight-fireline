@@ -62,24 +62,26 @@ A JSON object with these keys:
 `precision` and `recall` must match the confusion matrix:
 `precision = TP / (TP + FP)`, `recall = TP / (TP + FN)` (within `checks.metric_tolerance`).
 
-### 4.1 CAL01 validation summary (`data/processed/validation_cal01.json`)
+### 4.1 CAL01 calibration (single labelled scenario, CAL01) summary (`data/processed/validation_cal01.json`)
 
 Read-only snapshot compiled directly from existing `CAL01` reports (no model
 re-runs). Records both separately fitted simulators so dashboard pages never
 mix them up:
 
 - `fire_sim` (`model: "fire_sim"`): Blackout simulator (`src/core/fire_sim.py`
-  + `models/spread_model.joblib`): three parameters (`K`, wind scale, logit
-  offset) calibrated on `CAL01` cutoffs `18/30/42`; cutoffs `54/66` held out.
+  + `models/spread_model.joblib`): three parameters calibrated on cutoffs
+  18/30/42 and checked on 54/66; single scenario, so calibration, not
+  independent validation.
   Records per-cutoff affected counts, percent error, ROC-AUC, Brier, and
   centroid error.
 - `fireline_fitted` (`model: "fireline_fitted"`): dashboard engine numpy
-  logistic spread model — logistic coefficients fitted on
-  `historical_transitions.csv` only (independent of `CAL01`); two extra
-  parameters (wind scale `0.9`, burn-duration slope `0.015`) fitted on `CAL01`
-  cutoffs `18/30/42` only; cutoffs `54/66` held out for those parameters.
-  Records per-cutoff counts before and after tuning, and held-out `54/66`
-  error comparison.
+  logistic spread model — two parameters tuned on CAL01 cutoffs 18/30/42 and
+  checked on 54/66; the base burn duration was set earlier using all
+  checkpoints; single scenario, so calibration, not validation. (Logistic
+  coefficients were fitted on `historical_transitions.csv` only, independent
+  of `CAL01`.)
+  Records per-cutoff counts before and after tuning, and `54/66` error
+  comparison.
 - Both simulators use the same fit/hold-out split (`18/30/42` fit, `54/66`
   held out), with held-out errors: `fireline` `+0.9% / -3.0%`, `fire_sim`
   `+1.5% / +5.0%`.
