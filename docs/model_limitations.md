@@ -10,9 +10,12 @@
 
 ## Fire simulator (CAL01) limitations
 
-- Calibrated on one labelled scenario (CAL01) only; hold-out on 2 cutoffs.
+- Calibrated on one labelled scenario (CAL01) only.
+- **`fire_sim` (Blackout simulator):** three parameters (`K`, wind scale, logit offset) calibrated on `CAL01` cutoffs `18/30/42`; cutoffs `54/66` held out.
+- **`fireline_fitted` (dashboard engine):** logistic coefficients fitted on `historical_transitions.csv` only (independent of `CAL01`); two extra parameters (wind scale `0.9`, burn-duration slope `0.015`) fitted on `CAL01` cutoffs `18/30/42` only; cutoffs `54/66` held out for those parameters.
+- Both simulators use the same fit/hold-out split (`18/30/42` fit, `54/66` held out), with held-out errors: `fireline` `+0.9% / -3.0%`, `fire_sim` `+1.5% / +5.0%`.
+- The two simulators use different wind scales (`0.9` vs `0.5`) and burn durations (`burn_steps=4` with slope `0.015`/step vs `K=5`), and were fitted separately.
 - Grid orientation inferred from data (+row north, +col east), not documented by organisers.
 - ROC-AUC of P(affected_now) drops below 0.85 at cutoffs 54 (0.848) and 66 (0.797).
 - Truth vs sim centroid shift exceeds 3 cells at cutoffs 30-54.
-- Only 3 free parameters (K, logit offset, wind scale).
 - Statistical spread model, not a physical fire model.

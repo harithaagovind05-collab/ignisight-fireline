@@ -22,7 +22,7 @@
   ],
   "fire_sim": {
     "model": "fire_sim",
-    "description": "Blackout simulator (src/core/fire_sim.py) using sklearn spread_model.joblib calibrated on CAL01.",
+    "description": "Blackout simulator (src/core/fire_sim.py): three parameters (K, wind scale, logit offset) calibrated on CAL01 cutoffs 18/30/42; cutoffs 54/66 held out.",
     "fitted_parameters": {
       "K": 5,
       "logit_offset": 0.0,
@@ -225,7 +225,7 @@
   },
   "fireline_fitted": {
     "model": "fireline_fitted",
-    "description": "Dashboard engine (fireline/) numpy logistic spread model with late-undershoot tuning from core_calibration.json.",
+    "description": "Dashboard engine (fireline/): logistic coefficients fitted on historical_transitions.csv only (independent of CAL01); two extra parameters (wind scale 0.9, burn-duration slope 0.015) fitted on CAL01 cutoffs 18/30/42 only; cutoffs 54/66 held out for those parameters.",
     "fitted_parameters": {
       "features": [
         "fuel_density",
@@ -1648,6 +1648,7 @@
     "Cutoff-54 over-prediction: warm-started p_affected_now expects ~3442 cells vs 2060 true at CAL01 cutoff 54, so the 1 - p_affected_now cap lowers new-spread PR-AUC there.",
     "Orientation inferred: CORE data uses row 0 = south (+row north) while the engine uses row 0 = north; orientation was confirmed empirically via orientation_check.json.",
     "Forecasts only modestly above chance at mid/late checkpoints: CAL01 LOCO sim_only_calibrated PR-AUC/chance is 1.12x-1.92x at cutoffs 54-66 (vs 3.16x-7.86x at cutoffs 18-30).",
-    "Two separately fitted simulators: Blackout uses fire_sim (src/core/fire_sim.py + spread_model.joblib) while the dashboard engine uses fireline_fitted (numpy logistic coefficients + late-undershoot tuning)."
+    "Two separately fitted simulators: Blackout uses fire_sim (src/core/fire_sim.py, wind scale 0.5, K=5) while the dashboard engine uses fireline_fitted (wind scale 0.9, burn_steps=4 with slope 0.015/step); both were fitted separately.",
+    "Both simulators use the same fit/hold-out split (CAL01 cutoffs 18/30/42 fit, 54/66 held out), with held-out errors: fireline +0.9% / -3.0%, fire_sim +1.5% / +5.0%."
   ]
 }

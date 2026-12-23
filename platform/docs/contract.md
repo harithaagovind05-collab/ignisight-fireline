@@ -69,11 +69,20 @@ re-runs). Records both separately fitted simulators so dashboard pages never
 mix them up:
 
 - `fire_sim` (`model: "fire_sim"`): Blackout simulator (`src/core/fire_sim.py`
-  + `models/spread_model.joblib`) fitted parameters and per-cutoff `18/30/42/54/66`
-  affected counts, percent error, ROC-AUC, Brier, and centroid error.
+  + `models/spread_model.joblib`): three parameters (`K`, wind scale, logit
+  offset) calibrated on `CAL01` cutoffs `18/30/42`; cutoffs `54/66` held out.
+  Records per-cutoff affected counts, percent error, ROC-AUC, Brier, and
+  centroid error.
 - `fireline_fitted` (`model: "fireline_fitted"`): dashboard engine numpy
-  logistic spread model parameters, per-cutoff counts before and after
-  late-undershoot tuning, and held-out `54/66` error comparison.
+  logistic spread model — logistic coefficients fitted on
+  `historical_transitions.csv` only (independent of `CAL01`); two extra
+  parameters (wind scale `0.9`, burn-duration slope `0.015`) fitted on `CAL01`
+  cutoffs `18/30/42` only; cutoffs `54/66` held out for those parameters.
+  Records per-cutoff counts before and after tuning, and held-out `54/66`
+  error comparison.
+- Both simulators use the same fit/hold-out split (`18/30/42` fit, `54/66`
+  held out), with held-out errors: `fireline` `+0.9% / -3.0%`, `fire_sim`
+  `+1.5% / +5.0%`.
 - `blackout_state_estimation` (`model: "fire_sim"`): per-cutoff LOCO PR-AUC,
   ROC-AUC, Brier, and chance level for `A_sim`, `B_sensors`, and `C_fused`.
 - `blackout_robustness` (`model: "fire_sim"`): source-removal and 20%
