@@ -176,15 +176,18 @@ st.header("Data sources and licences")
 _render_doc("docs/data_sources.md")
 
 
-# 10. Known issues (from checker FAIL/WARN lines written by run_all.py)
+# 10. Known issues (manual notes plus generated checker FAIL/WARN lines)
 st.header("Known issues")
-_known_rel = "docs/known_issues.md"
+st.subheader("Manual notes")
+_render_doc("docs/known_issues_manual.md")
+st.subheader("Current checker findings")
+_generated_rel = "results_generated/known_issues_generated.md"
 try:
-    _known_text = player_data.load_text(str(ROOT), _known_rel)
+    _generated_text = player_data.load_text(str(ROOT), _generated_rel)
 except player.InvalidFileError as exc:
     st.error(str(exc))
-    _known_text = None
-if not _known_text or not _known_text.strip():
-    st.caption("Known issues file not found. Run `python run_all.py` to generate it.")
+    _generated_text = None
+if not _generated_text or not _generated_text.strip():
+    st.caption("Missing generated file. run python run_all.py --real")
 else:
-    st.markdown(_known_text)
+    st.markdown(_generated_text)

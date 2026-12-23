@@ -92,7 +92,7 @@ Full-size test mode sets `FIRELINE_FULL_SIZE=1`.
 
 - [docs/assumptions.md](docs/assumptions.md)
 - [docs/limitations.md](docs/limitations.md)
-- [docs/known_issues.md](docs/known_issues.md)
+- [docs/known_issues_manual.md](docs/known_issues_manual.md) (manual notes; `python run_all.py --real` writes current checker findings to the gitignored `results_generated/known_issues_generated.md`)
 
 ## Owners (from config.yaml)
 

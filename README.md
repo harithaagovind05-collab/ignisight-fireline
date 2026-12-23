@@ -27,7 +27,7 @@ Detailed root ML notes: [docs/ml_pipeline.md](docs/ml_pipeline.md).
 
 - **CORE spread model (`fireline/outputs/core_calibration.md`):** hold-out ROC-AUC **`0.827`**, log-loss **`0.363`**, Brier **`0.115`** (`historical_transitions.csv`, 12,000 deduplicated rows).
 - **Platform leaderboard (`platform/results/leaderboard.csv`, `windy_shift`, 144 steps, 5 seeds):** `none` **`3507.2`** -> `nearest` **`2620.4`** -> `risk` **`1474.0`** / `risk_firebreak` **`1474.0`** burned cells.
-- **Platform real-profile contract check:** **35 passed, 1 warning, 0 failed** (`platform/docs/known_issues.md`).
+- **Platform real-profile contract check:** **35 passed, 1 warning, 0 failed** (`platform/docs/known_issues_manual.md`; generated findings go to gitignored `platform/results_generated/known_issues_generated.md`).
 - **Blackout blind forecasts (`docs/blackout_forecast_report.md`):** `p_burning_now`/`p_affected_now` use warm-started logistic sensor fusion; `p_new_30`/`p_new_60` use `CAL01`-calibrated `sim_only` with each scenario's own weather/wind shifts. Both `BLIND01` and `BLIND02` pass future-packet leakage tests (`max_diff = 0.000e+00`).
 - **Bonus blackout containment plan (`docs/blackout_containment_plan.md`):** deterministic 6-unit dispatch for `BLIND01`/`BLIND02` (`outputs/blackout/containment_plan.csv`, 60 rows); the plan targets about 2.1-2.2x more expected new spread than the nearest-threat plan (a plan-quality measure, not simulated containment; plans were not simulated) (`6.822 vs 3.227` and `7.050 vs 3.210`).
 - **Root test suite (`tests/`):** **171 passed** (0 failed).

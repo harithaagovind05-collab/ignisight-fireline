@@ -141,8 +141,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.skip_check:
             return 2 if missing else 0
         from check_contract import main as real_check_main
+        generated_known_issues = ROOT / "results_generated" / "known_issues_generated.md"
         check_code = int(real_check_main(["--root", str(ROOT), "--partial", "--profile", "real",
-                                     "--write-known-issues", str(ROOT / "docs" / "known_issues.md")]))
+                                     "--write-known-issues", str(generated_known_issues)]))
         if missing:
             print(f"[run_all] real data incomplete: {len(missing)} missing item(s); "
                   "see the coverage table and owner roles above")
@@ -186,9 +187,6 @@ def main(argv: list[str] | None = None) -> int:
     check_args = ["--root", str(ROOT)]
     if args.mock:
         check_args.append("--mock")
-    # Only the real profile regenerates the Known issues file.
-    if args.real:
-        check_args += ["--write-known-issues", str(ROOT / "docs" / "known_issues.md")]
     check_code = int(check_main(check_args))
     # Restore tracked teammate layers before pytest: tests/test_risk_map.py
     # checks the exported real risk map in data/processed, not the mock one.

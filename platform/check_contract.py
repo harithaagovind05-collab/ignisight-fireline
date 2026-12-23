@@ -22,6 +22,7 @@ import hashlib
 import json
 import math
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -1010,7 +1011,9 @@ def main(argv: list[str] | None = None) -> int:
         out = Path(args.write_known_issues)
         out.parent.mkdir(parents=True, exist_ok=True)
         issue_rows = [row for row in rep.rows if row[1] in ("FAIL", "WARN")]
-        lines = ["# Known issues", ""]
+        generated_at = datetime.now().astimezone().isoformat(timespec="seconds")
+        lines = ["# Known issues (generated)", "",
+                 f"Generated at: {generated_at}", ""]
         if issue_rows:
             for name, status, detail in issue_rows:
                 lines.append(f"- {status}: {name}: {detail}")
