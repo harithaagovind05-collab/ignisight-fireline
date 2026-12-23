@@ -3,9 +3,9 @@
 ## Scenario and data scope
 
 - The demo scenario is our own what-if scenario (`scenario_id` = `windy_shift`). It is not an organiser scenario.
-- The demo scenario runs in `results/` ignite at cell (8, 54). They do not use the organiser ignition cell C2015.
+- The demo scenario runs in `results/` use our own ignition cell (8, 54). They do not use the organiser ignition cell C2015.
 - The organiser scenarios CAL01, BLIND01 and BLIND02 do not have agent-simulated run files in `results/`; their offline Blackout forecasts, open-loop containment dispatch plan (`outputs/blackout/containment_plan.csv`, not simulated back through the fire engine; straight-line Euclidean distance; `30/30` firebreaks), and `CAL01` calibration summary are shown on the **Blackout** page (`pages/9_Blackout.py`).
-- Weather source of the demo scenario: TODO owner: Agents lead.
+- Weather source of the demo scenario: the run files record `data_sources`: layers core, weather core, units core.
 - The demo run files in `results/` are 4 strategies x 5 seeds on the 64 x 64 grid at 100 m. Each run has 144 steps (145 frames) and uses 6 units.
 - The Sandbox page is a placeholder only.
 
@@ -25,8 +25,12 @@
   Source: ML lead, 2026-12-23
 - Yes. fuel_density is the organisers' per-cell column in terrain.csv: a relative fuel or vegetation density from 0 to 1 (about 0.1 to 1.0 after cleaning; 70 cells with the placeholder value -999 were imputed). The organisers did not supply a data dictionary, so we treat it as relative fuel density. It is the same as the contract's vegetation layer: vegetation.npy is fuel_density copied directly (mean 0.545). The 206 rock cells (land cover rock) are marked non-burnable separately.
   Source: ML lead, 2026-12-23
-- The wind-shift caption on the Adaptability page appears only when the run wind turns by at least half the shift angle within 6 steps of the shift step.
+- The wind-shift caption on the Adaptability page appears only when the run wind turns by at least half the shift angle within 6 steps of the shift step. When the run has no wind shift, the page shows that adaptability is not demonstrated here and hides the before/after metrics behind an expander.
 - "Ever ignited" is computed by the dashboard from the run arrays. It is not stored in the run files.
+- The demo results are means over 5 seeds, and the seed spread is large. For example, `risk` and `risk_firebreak` burned cells are 1474.0 ± 1186.0 (mean ± std, 5 seeds) and they lose to `nearest` on seed 21. Owner: Agents lead.
+- The demo runs have no wind shift: the run wind schedule does not turn at the shift step, so adaptability is not demonstrated in these runs. Owner: Simulation engineer.
+- `risk` and `risk_firebreak` gave identical results in these runs (only distance differs). Owner: Agents lead (confirm whether the firebreak action is used).
+- Three different risk maps exist: strategies use `models/risk_map.npy` (owner: ML lead); page 1 shows `data/processed/risk_map.npy` (owner: ML lead); and the public heuristic map is `data_real/processed/risk_map.npy` (owner: ML lead).
 
 ## Adapters and errors
 

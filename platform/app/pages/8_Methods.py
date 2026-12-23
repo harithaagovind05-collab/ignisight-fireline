@@ -201,3 +201,10 @@ if not _generated_text or not _generated_text.strip():
     st.caption("Missing generated file. run python run_all.py --real")
 else:
     st.markdown(_generated_text)
+
+# Computed from run files: strategy pairs with identical burned values for every seed.
+_identical_notes = player.identical_strategy_notes(str(ROOT))
+if _identical_notes:
+    st.subheader("Identical strategies (computed by dashboard)")
+    for _note in _identical_notes:
+        st.info(_note)

@@ -3,7 +3,9 @@
 Four strategies: burned area, containment time, resources used, distance.
 Bars with error bars from leaderboard.csv.
 Ranked table. Burned-area-over-time curves with mean and band, computed from run files.
-Headline card computed from leaderboard.csv: "risk_firebreak cut burned area by X% vs nearest".
+Headline card computed from leaderboard.csv: "risk_firebreak cut burned area by 58.0% vs nearest (5 seeds)".
+Containment summary computed from run files: not-contained runs (-1) are left out of the mean step.
+Identical-strategy note computed from run files.
 Never hard-coded. If a number is missing, show nothing, not zero.
 """
 
@@ -70,21 +72,24 @@ for baseline in ("none", "nearest"):
     except (KeyError, IndexError, ValueError):
         baseline_mean = None
     pct = player.headline_percent(lb, baseline)
+    label = player.headline_metric_label(lb, baseline)
     if baseline_mean == 0:
         st.info("baseline burned 0 cells: no percent")
     elif pct is not None:
         st.metric(
-            f"risk_firebreak cut burned area by X% vs {baseline}",
+            label or f"risk_firebreak cut burned area by {pct:.1f}% vs {baseline}",
             f"{pct:.1f}%",
         )
     else:
         st.info("baseline burned 0 cells: no percent")
 
+for _note in player.identical_strategy_notes(str(ROOT), seeds):
+    st.info(_note)
+
 # Bars with error bars
 st.header("Strategy comparison")
 metrics_to_show = [
     ("burned_cells_mean", "burned_cells_std", "Burned cells"),
-    ("containment_step_mean", "containment_step_std", "Containment step"),
     ("units_used_mean", "units_used_std", "Units used"),
     ("distance_mean", "distance_std", "Distance (m)"),
 ]
@@ -114,12 +119,40 @@ for mean_col, std_col, label in metrics_to_show:
 # Ranked table (ever ignited computed by the dashboard from run files)
 st.header("Ranked table")
 ever_ignited = player.ever_ignited_by_strategy(str(ROOT), seeds)
-ranked = lb.copy()
+ranked = lb.drop(
+    columns=[c for c in ("containment_step_mean", "containment_step_std") if c in lb.columns]
+).copy()
 ranked["ever_ignited (computed by dashboard)"] = ranked["strategy"].map(
     lambda s: ever_ignited.get(str(s))
 )
 st.caption("Ever ignited column computed by dashboard from run files.")
 st.text(str(ranked.to_string()))
+
+# Containment summary computed from run files (no -1 in the mean step)
+st.header("Containment (computed by dashboard)")
+st.caption(
+    "Computed by dashboard from run files. Not contained runs (containment step -1) "
+    "are left out of the mean containment step."
+)
+containment = player.containment_by_strategy(str(ROOT), seeds)
+_cont_lines = [
+    "strategy  contained/seeds  containment rate  mean containment step (contained only)  not contained"
+]
+for _strategy in player.STRATEGIES:
+    _c = containment.get(_strategy)
+    if not _c or not _c["seeds"]:
+        _cont_lines.append(f"{_strategy}  -  -  -  not contained: -")
+        continue
+    _rate = f"{_c['rate']:.2f}" if _c["rate"] is not None else "-"
+    _mean = (
+        f"{_c['mean_contained_step']:.2f}"
+        if _c["mean_contained_step"] is not None else "none"
+    )
+    _cont_lines.append(
+        f"{_strategy}  {_c['contained']}/{_c['seeds']}  {_rate}  {_mean}  "
+        f"not contained: {_c['not_contained']}"
+    )
+st.text("\n".join(_cont_lines))
 
 # Burned-area-over-time curves with mean and band, computed from run files
 st.header("Burned area over time")

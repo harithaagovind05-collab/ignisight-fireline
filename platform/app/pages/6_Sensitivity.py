@@ -102,7 +102,15 @@ if raw_df is not None and not raw_df.empty:
 
 with st.sidebar:
     st.header("Sensitivity")
-    strategy = st.selectbox("Strategy", player.STRATEGIES)
+    _default_strategy = (
+        "risk" if "risk" in player.STRATEGIES
+        else next((s for s in player.STRATEGIES if s != "none"), player.STRATEGIES[0])
+    )
+    strategy = st.selectbox(
+        "Strategy",
+        player.STRATEGIES,
+        index=list(player.STRATEGIES).index(_default_strategy),
+    )
 
 if sens.empty:
     st.info("No sensitivity data found. Run `python run_all.py --mock` to build it.")
@@ -135,16 +143,18 @@ if not strategy_sens.empty:
         fill="tonexty", showlegend=False, hoverinfo="skip", name="CI lower",
     ))
 
-    # Check for diminishing returns: if slope is negative (mean_burned decreases as n_units rises)
+    # Check for diminishing returns: only show text for a non-flat curve.
     from numpy import polyfit
+    diminishing = ""
     if len(n_units_vals) >= 2:
-        slope, intercept = polyfit(n_units_vals, mean_vals, 1)
-        if slope < 0:
-            diminishing = "Diminishing returns observed: burned area decreases as unit count increases."
-        else:
-            diminishing = "No diminishing returns trend detected."
-    else:
-        diminishing = ""
+        mean_arr = np.asarray(mean_vals, dtype=float)
+        flat = bool(float(mean_arr.max() - mean_arr.min()) <= 1e-9)
+        if not flat:
+            slope, intercept = polyfit(n_units_vals, mean_arr, 1)
+            if slope < 0:
+                diminishing = "Diminishing returns observed: burned area decreases as unit count increases."
+            else:
+                diminishing = "No diminishing returns trend detected."
 
 fig.update_layout(
     height=400,
@@ -156,8 +166,6 @@ fig.update_layout(
 )
 st.plotly_chart(fig, use_container_width=True)
 
-# Diminishing returns sentence
+# Diminishing returns sentence (only for a non-flat curve)
 if diminishing:
     st.info(diminishing)
-else:
-    st.info("No diminishing returns trend detected (slope >= 0).")

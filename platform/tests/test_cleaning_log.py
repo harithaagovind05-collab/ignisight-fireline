@@ -47,9 +47,13 @@ def test_core_log_quotes_counts_with_source_paths():
     for row in rows:
         assert "docs/core_cleaning_log.md:" in row, row
     for count in ("4186", "4096", "90", "186", "180", "71", "70", "134", "130",
-                  "206", "1870", "1015", "1005", "1571", "1536", "35", "815",
-                  "794", "75", "47", "12120", "12000", "303", "300", "0.277"):
+                  "206", "3,890", "1870", "1015", "1005", "1571", "1536", "35", "815",
+                  "794", "75", "47", "12120", "12000", "303", "300", "0.277",
+                  "32,017"):
         assert count in text, count
+    assert "docs/core_cleaning_log.md:16" in text
+    assert "docs/core_cleaning_log.md:28" in text
+    assert "C0000" not in text
     assert "TODO" not in text
 
 

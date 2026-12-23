@@ -49,7 +49,7 @@ scenario:
 
 # Labels for a run's scenario_id. Pages 2 to 6 show the label as a caption.
 scenario_labels:
-  windy_shift: "Demo scenario (our own what-if, not an organizer scenario)"
+  windy_shift: "Demo scenario: core layers, core weather, core units; our own ignition cell (8,54)"
   CAL01: "Organizer scenario CAL01"
   BLIND01: "Organizer scenario BLIND01"
   BLIND02: "Organizer scenario BLIND02"
