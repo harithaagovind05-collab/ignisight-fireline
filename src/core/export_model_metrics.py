@@ -93,6 +93,7 @@ def build_record(n_repeats: int = 20, random_state: int = 42) -> dict:
         "roc_auc": float(lr_cv["roc_auc_mean"]),
         "pr_auc": float(lr_cv["pr_auc_mean"]),
         "brier": float(lr_cv["brier_mean"]),
+        "base_rate": float(cv["base_rate"]),
         "precision": float(precision),
         "recall": float(recall),
         "f1": float(f1),

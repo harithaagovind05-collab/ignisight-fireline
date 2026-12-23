@@ -2,8 +2,9 @@
 
 ## Data source
 
-- Active data.source: `synthetic`
+- Active data.source: `synthetic` — **Standalone demo on synthetic data (`src/ml/run_pipeline.py`), not the pipeline behind the dashboard.**
 - Data folder: `data/processed/synthetic`
+- Real-data pipeline documents: `docs/spread_model_report.md`, `docs/fire_sim_report.md`, `docs/risk_map.md`, `docs/core_cleaning_log.md`.
 
 ## Model selection (spatial cross-validation)
 
@@ -49,7 +50,7 @@ See `docs/ablation_burning_neighbors.md` for the with/without comparison. `burni
 
 ## How the optimiser should use the risk map
 
-The risk map is a calibrated probability *on the training distribution*. The prediction grid is synthetic (fixed July weather, no fire history), so the map mean can differ from the training fire rate.
+Standalone demo on synthetic data (`src/ml/run_pipeline.py`), not the pipeline behind the dashboard. For the real-data dashboard pipeline, see `docs/spread_model_report.md`, `docs/fire_sim_report.md`, `docs/risk_map.md`, and `docs/core_cleaning_log.md`. The demo risk map is a calibrated probability *on the synthetic training distribution* (fixed July weather, no fire history), so its mean can differ from the training fire rate.
 
 - If the base-rate check **passes** (ratio between 0.5 and 2), the raw value can be read as a risk probability for the training-like conditions, and also used as a ranking score.
 - If the base-rate check **warns** (ratio above 2 or below 0.5), do **not** use the raw probability as an expected fire frequency or expected burned area. Use the map as a **rank** instead: pick the top-k share of cells, or normalise to quantiles, so the optimiser only relies on the relative ordering of cells.
@@ -58,11 +59,10 @@ The risk map is a calibrated probability *on the training distribution*. The pre
 <!-- public_outputs:start -->
 ## Public outputs (Nilgiris test area)
 
-- Risk source used: `heuristic` (config `risk.source: heuristic`)
-- Label: **not trained, no fire labels for this area**
-- Heuristic formula: `normalised(vegetation x (1 - moisture) x (1 + slope_factor))` with `slope_factor = slope_weight * slope_deg / slope_reference_deg` (config `risk.heuristic`: slope_weight=1.0, slope_reference_deg=30.0). It is a documented physics-style prior, **not trained, no fire labels for this area**.
+- Current dashboard risk map (`platform/data/processed/risk_map.npy`): **Monte Carlo burn probability from the calibrated simulator using the trained spread model** (see `docs/risk_map.md`, `docs/spread_model_report.md`, `docs/fire_sim_report.md`, and `docs/core_cleaning_log.md`). It is **not** a heuristic index.
+- Public Nilgiris test-area files (`data/processed/public/outputs/<scenario>/`) come from the optional `src/ml/public_outputs.py` script (**not trained, no fire labels for this area**).
 - Cells with `vegetation == 0` are non-burnable: risk = 0 and no spread prior points into them.
-- `model` option: the calibrated `random_forest` model (trained on synthetic data) expects 21 features. All 21 can be built from the public layers, scenario weather and scenario timestamps (temperature, humidity, wind speed and wind direction are one value per step for the whole grid; `dryness_index` is normalised over the full weather series; `elev_band` uses bins relative to the public elevation range). No fire labels exist for this area, so the model output is a synthetic-trained reference only (trained on synthetic data; no fire labels for this area).
+- `model` option (`src/ml/public_outputs.py`): **Standalone demo on synthetic data (`src/ml/run_pipeline.py`), not the pipeline behind the dashboard.** The calibrated `random_forest` model (trained on synthetic data) expects 21 features; see the four real-data docs listed above for the dashboard pipeline.
 - Output files per scenario: `data/processed/public/outputs/<scenario>/risk_map_<source>.npy`, `vulnerability_map_<source>.npy`, `spread_prior_example_step.npy`, plus `outputs_meta.json`. The source-stamped file names record which source was used.
 <!-- public_outputs:end -->
 

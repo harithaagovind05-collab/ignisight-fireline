@@ -54,6 +54,9 @@ A JSON object with these keys:
 | Key | Type | Rule |
 |---|---|---|
 | `roc_auc` | float | 0 to 1 |
+| `pr_auc` | float | 0 to 1 (spread model CV mean from `docs/spread_cv_results.json`) |
+| `brier` | float | 0 to 1 (spread model CV mean from `docs/spread_cv_results.json`) |
+| `base_rate` | float | 0 to 1 (positive share in `docs/spread_cv_results.json`) |
 | `precision` | float | 0 to 1 |
 | `recall` | float | 0 to 1 |
 | `confusion_matrix` | 2 x 2 list of ints | `[[TN, FP], [FN, TP]]`, all >= 0 |
