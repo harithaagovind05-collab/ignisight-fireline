@@ -145,6 +145,8 @@ Data sources and licences are documented in `docs/datasets.md`. The repo records
 
 ## Real profile from a fresh clone
 
+The organizer zip is not in the repo. Put it in data/raw/ (see docs/core_cleaning_log.md).
+
 ### Windows
 
 ```powershell

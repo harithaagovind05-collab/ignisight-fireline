@@ -216,7 +216,7 @@ def test_mock_units_match_core_resources_table(tmp_path):
     cfg = _config()
     res = ROOT.parent / "real dataset" / "core_reference" / "resources.csv"
     if not res.exists():
-        pytest.skip("core resources.csv not unpacked in this checkout")
+        pytest.skip("organizer zip not in repo; put it in data/raw/ (core resources.csv not found)")
     cfg["paths"]["core_resources"] = "../real dataset/core_reference/resources.csv"
     units = core_units.read_resources(cfg, ROOT)
     rules = core_units.unit_rules(cfg, int(cfg["units"]["n_units"]))

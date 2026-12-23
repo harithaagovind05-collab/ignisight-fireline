@@ -100,5 +100,8 @@ Desktop.ini
 # Raw data drop — never commit anything under data/raw/
 data/raw/
 
+# Organizer zip is not in the repo (kept in history, see docs/core_cleaning_log.md)
+real dataset.zip
+
 # Local copy of the blackout core dataset (never commit)
 data/core/

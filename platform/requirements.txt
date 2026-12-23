@@ -8,4 +8,5 @@ matplotlib==3.8.0
 PyYAML==6.0.2
 plotly==5.24.1
 streamlit==1.40.2
+pyarrow==19.0.1
 pytest==9.2.0
