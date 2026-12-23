@@ -26,10 +26,10 @@ Deterministic checkpoint-by-checkpoint unit dispatch plan generated for `BLIND01
 
 | scenario_id | strategy | assignments | firebreaks | suppress | sum_p_new_60_targeted | sum_p_new_30_targeted | mean_p_new_60_targeted | total_distance_km | mean_eta_min |
 |---|---|---|---|---|---|---|---|---|---|
-| BLIND01 | nearest_threat | 30 | 25 | 5 | 3.227 | 1.660 | 0.108 | 16.356 | 6.752 |
-| BLIND01 | risk_priority | 30 | 30 | 0 | 6.822 | 3.654 | 0.227 | 39.198 | 16.448 |
-| BLIND02 | nearest_threat | 30 | 29 | 1 | 3.210 | 1.706 | 0.107 | 16.518 | 6.873 |
-| BLIND02 | risk_priority | 30 | 30 | 0 | 7.050 | 3.686 | 0.235 | 41.310 | 17.334 |
+| BLIND01 | nearest_threat | 30 | 26 | 4 | 3.287 | 1.725 | 0.110 | 15.261 | 6.326 |
+| BLIND01 | risk_priority | 30 | 30 | 0 | 7.270 | 3.946 | 0.242 | 39.055 | 16.375 |
+| BLIND02 | nearest_threat | 30 | 28 | 2 | 3.443 | 1.826 | 0.115 | 15.431 | 6.451 |
+| BLIND02 | risk_priority | 30 | 30 | 0 | 7.615 | 4.007 | 0.254 | 43.029 | 18.024 |
 
 
 ## Sample plan (checkpoint 18)

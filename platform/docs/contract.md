@@ -96,14 +96,14 @@ mix them up:
   results on `BLIND01` and `BLIND02` plus unit-test references.
 - `packet_decay_curve` (`model: "fire_sim"`): sensor packet ROC-AUC by age `k`.
 - `blackout_final_forecast` (`model: "fire_sim"`): final column methods
-  (warm-started fusion for `now` columns; `CAL01` Platt-calibrated `sim_only`
+  (open-loop fusion for `now` columns; `CAL01` Platt-calibrated `sim_only`
   for `p_new_30`/`p_new_60`), `CAL01` LOCO PR-AUC and chance level, and blind
   summaries.
 - `orientation_check` (`model: "fire_sim"`): empirical grid-orientation check.
 - `caveats`: list of methodological limitations (single labelled scenario,
-  cutoff-54 `p_affected_now` over-prediction, inferred orientation, forecasts
-  only modestly above chance at mid/late cutoffs, two separately fitted
-  simulators).
+  archived warm-start cutoff-54 over-prediction resolved by switching to
+  open-loop fusion, inferred orientation, forecasts only modestly above chance
+  at mid/late cutoffs, two separately fitted simulators).
 
 Every table section carries both `"model"` (`"fire_sim"` or
 `"fireline_fitted"`) and a one-line `"description"`.

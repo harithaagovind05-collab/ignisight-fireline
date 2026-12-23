@@ -36,27 +36,28 @@ def test_fresh_rows_include_expected_totals_after_18():
     assert r["true_burning"] == 94
 
 
-def test_warm_rows_18_matches_open_loop():
+def test_open_loop_state_mode_and_rows():
     payload = json.loads(RESULTS.read_text(encoding="utf-8"))
+    assert payload.get("state_mode") == "open_loop"
     rows = payload["warm_rows"]
-    open_loop_18 = [r for r in rows if r["cutoff"] == 18 and r["system"] == "open_loop"]
-    warm_18 = [r for r in rows if r["cutoff"] == 18 and r["system"] == "warm_started"]
-    assert len(open_loop_18) == 2 and len(warm_18) == 2
-    open_b = open_loop_18[0]
-    warm_b = warm_18[0]
-    assert np.isclose(warm_b["pr_auc"], open_b["pr_auc"], atol=1e-6)
-    assert np.isclose(warm_b["expected_total"], open_b["expected_total"], atol=1e-6)
+    open_loop = [r for r in rows if r["system"] == "open_loop"]
+    assert len(open_loop) == 10  # 5 cutoffs x 2 targets
+    warm_rows = [r for r in rows if r["system"] == "warm_started"]
+    # Final default run does not use warm-started rows.
+    assert len(warm_rows) == 0
 
 
-def test_warm_chains_increasing_forecast_uncertainty():
+def test_open_loop_affected_pr_auc_high_and_grows():
     payload = json.loads(RESULTS.read_text(encoding="utf-8"))
     rows = payload["warm_rows"]
-    burn_rows = sorted([r for r in rows if r["target"] == "burning" and r["system"] == "warm_started"], key=lambda r: r["cutoff"])
-    pr = [r["pr_auc"] for r in burn_rows]
-    assert len(pr) == 5
-    # warm-started burning PR-AUC should fall or stay similar toward later cutoffs
-    # because the estimator is more uncertain farther from observations at cutoff 18
-    assert pr[1] > pr[2]
+    aff_rows = sorted(
+        [r for r in rows if r["target"] == "affected" and r["system"] == "open_loop"],
+        key=lambda r: r["cutoff"],
+    )
+    assert len(aff_rows) == 5
+    totals = [r["expected_total"] for r in aff_rows]
+    assert all(totals[i] <= totals[i + 1] for i in range(len(totals) - 1))
+    assert all(r["pr_auc"] >= 0.70 for r in aff_rows)
 
 
 def test_fused_forecast_calibrated_constraints():
@@ -111,6 +112,39 @@ def test_blind_outputs_format_and_domain():
         values = df[["p_burning_now", "p_affected_now", "p_new_30", "p_new_60"]].astype(float)
         assert (values["p_affected_now"] >= values["p_burning_now"] - 1e-12).all()
         assert (values["p_new_60"] >= values["p_new_30"] - 1e-12).all()
+        assert (values["p_new_60"] <= 1.0 - values["p_affected_now"] + 1e-12).all()
+
+
+def test_blind_open_loop_totals_non_decreasing_and_bounded():
+    """Regression guard against runaway warm-chain compounding in blind outputs."""
+    payload = json.loads(RESULTS.read_text(encoding="utf-8"))
+    cal_open_aff = {
+        int(r["cutoff"]): float(r["expected_total"])
+        for r in payload["warm_rows"]
+        if r["system"] == "open_loop" and r["target"] == "affected"
+    }
+    assert set(cal_open_aff.keys()) == {18, 30, 42, 54, 66}
+    for scenario in ("BLIND01", "BLIND02"):
+        df = pd.read_csv(BLIND_DIR / f"{scenario}.csv")
+        aff_totals = [
+            float(df.loc[df["checkpoint_step"] == c, "p_affected_now"].sum())
+            for c in (18, 30, 42, 54, 66)
+        ]
+        # Non-decreasing cumulative affected totals across checkpoints.
+        for i in range(len(aff_totals) - 1):
+            assert aff_totals[i + 1] >= aff_totals[i], (
+                f"{scenario} affected total decreased: {aff_totals}"
+            )
+        # Within a factor of 1.5 of CAL01 open-loop totals at every checkpoint.
+        for c, total in zip((18, 30, 42, 54, 66), aff_totals):
+            ref = cal_open_aff[c]
+            ratio = total / ref
+            assert (1.0 / 1.5) <= ratio <= 1.5, (
+                f"{scenario} cutoff {c}: affected total {total:.1f} vs CAL01 open-loop {ref:.1f} (ratio {ratio:.2f})"
+            )
+        # Burning total at cutoff 30 must stay well below the warm-chain spike (~800+).
+        burn_30 = float(df.loc[df["checkpoint_step"] == 30, "p_burning_now"].sum())
+        assert burn_30 < 400.0, f"{scenario} cutoff 30 burning total too high: {burn_30:.1f}"
 
 
 def test_blind_leakage_flag_passes():

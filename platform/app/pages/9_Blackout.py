@@ -125,10 +125,10 @@ st.subheader(f"{scenario_id} — Step {checkpoint_step} ({checkpoint_step * 10} 
 c1, c2 = st.columns(2)
 with c1:
     g_burn = blackout_data.grid_for_checkpoint(blind_df, checkpoint_step, "p_burning_now")
-    st.plotly_chart(_heatmap(g_burn, "p_burning_now (warm-started fusion)"), use_container_width=True)
+    st.plotly_chart(_heatmap(g_burn, "p_burning_now (open-loop fusion)"), use_container_width=True)
 with c2:
     g_aff = blackout_data.grid_for_checkpoint(blind_df, checkpoint_step, "p_affected_now")
-    st.plotly_chart(_heatmap(g_aff, "p_affected_now (warm-started fusion)"), use_container_width=True)
+    st.plotly_chart(_heatmap(g_aff, "p_affected_now (open-loop fusion)"), use_container_width=True)
 
 c3, c4 = st.columns(2)
 with c3:
