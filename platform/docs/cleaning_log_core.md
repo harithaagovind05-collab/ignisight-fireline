@@ -9,3 +9,10 @@ Counts copied from `docs/core_cleaning_log.md` (ML lead, Harithaa G).
 | Historical transitions (`core_reference/historical_transitions.csv`) | Input: 12120 rows, 120 exact duplicate rows. Found: 120 duplicate rows; 303 NaN `moisture` (300 after dedup). | Dropped 120 duplicate rows -> 12000 rows. Kept blank `moisture` as NaN; added `moisture_imputed` (and aliases) with median 0.277 for all 12000 rows. Rows changed: 120 dropped, 300 imputed values. | `docs/core_cleaning_log.md:42-48` |
 | Resources (`core_reference/resources.csv`) | Input: 6 rows. | `speed_m_per_min` -> cells per 10-minute step (x10/100): 9.0, 8.0, 7.0, 10.0, 6.0, 8.5. `cooldown_min` -> steps (round up, original minutes kept): 3, 4, 5, 3, 5, 4. `start_cell` -> (row, col): C0000 (0,0), C0063 (0,63), C4032 (63,0), C4095 (63,63), C0032 (0,32), C2048 (32,0). | `docs/core_cleaning_log.md:52-58` |
 | Layers | Built 64 x 64 float32 layers in dataset orientation. | Slope from elevation with `np.gradient` (100 m cells). Wind: inverse-distance interpolation of the 8 x 8 station grid to 64 x 64, hourly (24 steps), stored as `wind_hourly.npz`; mean wind stored as `wind_u.npy` / `wind_v.npy`. `meta.json` states the orientation. | `docs/core_cleaning_log.md:60-67` |
+
+## Blackout packet cleaning (verified against `data/raw/`)
+
+Full row-by-row table (including sentinel `-999` breakdowns): `platform/docs/core_cleaning_log.md`.
+
+- **`thermal_packets.csv`:** 60,533 raw → 1,354 exact duplicates dropped (59,179) → 3,972 missing/`-999` dropped (`DRONE_A` 920, `DRONE_B` 877, `GROUND_A` 1,232, `SAT_A` 943) → **55,207 cleaned**; 27,162 `pct` rows divided by 100; 1,040 out-of-range clipped to `[0, 1]` and flagged `out_of_range`.
+- **`weather_packets.csv`:** 4,087 raw → 171 exact duplicates dropped → **3,916 cleaned**; 1,972 `km/h` rows converted to `m/s`; out-of-range and sentinel values set to `NaN` (not dropped): `wind_speed > 30 m/s` (78) and `-999` (52), `wind_from_deg` outside `[0, 360]` (186, incl. 57 `-999`), `humidity_pct` outside `[0, 100]` (156, incl. 61 `-999`), `temp_c == -999` (56; plus 192 pre-existing `NaN`).
