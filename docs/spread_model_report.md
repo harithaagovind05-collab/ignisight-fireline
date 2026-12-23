@@ -100,3 +100,5 @@ coefficient of -0.00888 per metre, but its training std is 20.7 m, so its
 standardised importance is 0.184. Standardised importance (`|coef| x feature
 std`) shows wind_toward_target_ms (0.843) and slope_deg (0.789) are among the
 most important predictors, and wind is no longer negligible.
+
+Reproduced under scikit-learn 1.5.0 / NumPy 1.26: ROC-AUC 0.8324, PR-AUC 0.5766, Brier 0.1164, precision 0.5203, recall 0.6068, cm [[8320,1320],[928,1432]]. Fold assignment depends on the scikit-learn version; dashboard numbers come from scikit-learn 1.10.

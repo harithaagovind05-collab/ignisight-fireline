@@ -82,7 +82,7 @@ def test_cv_no_leakage():
         (root / "data" / "raw" / "core_reference" / "historical_transitions.csv").exists()
         or (root / "data" / "core" / "core_reference" / "historical_transitions.csv").exists()
     ):
-        pytest.skip("Organisers' data not found in data/raw/core_reference/ or data/core/core_reference/ (historical_transitions.csv). See README section 'Getting the data'.")
+        pytest.skip("organizer data not in repo; put it in data/raw/")
     X, y, groups, _ = prepare_training_data()
     cv = cross_validate(X, y, groups)
     for m in cv["models"].values():
