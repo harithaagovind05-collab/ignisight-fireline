@@ -23,6 +23,7 @@ from export_contract import (  # noqa: E402
     export_sensitivity,
     export_wind_schedule,
     normalize_strategy_name,
+    sensitivity_seeds,
 )
 from sim.config import apply_scenario, load_config  # noqa: E402
 from sim.engine import simulate  # noqa: E402
@@ -385,6 +386,40 @@ def test_sensitivity_uses_engine_matches_runs_and_varies(tmp_path):
                     for r in _csv.DictReader(f)}
     assert raw_wet[(6, 7)] != raw[("none", 6, 7)]
     assert raw_calm[(6, 7)] != raw[("none", 6, 7)]
+
+
+def test_sensitivity_extra_seeds_match_runs_and_seed_count(tmp_path):
+    pytest.importorskip("scipy")
+    """Requested seeds per setting; config seeds match exported run files."""
+    import csv as _csv
+    import yaml
+
+    base = load_config(ROOT / "config.yaml")
+    with open(ROOT.parent / "platform" / "config.yaml", encoding="utf-8") as f:
+        plat = yaml.safe_load(f)
+    cfg_seeds = [int(s) for s in plat["runs"]["seeds"]]
+    assert cfg_seeds == [7, 13, 21, 42, 99]
+    assert sensitivity_seeds(plat, 20) == cfg_seeds + list(range(100, 115))
+    assert sensitivity_seeds(plat) == cfg_seeds
+
+    plat = copy.deepcopy(plat)
+    plat["sensitivity"]["n_units"] = [1, 6]
+    out = tmp_path / "sens"
+    export_sensitivity(plat, out, strategies=list(STRATEGY_ORDER),
+                       fireline_cfg=base, n_seeds=6)
+    with open(out / "results" / "sensitivity_runs.csv", newline="", encoding="utf-8") as f:
+        raw = {(r["strategy"], int(r["n_units"]), int(r["seed"])): int(r["burned_cells"])
+               for r in _csv.DictReader(f)}
+    expected_seeds = sorted(cfg_seeds + [100])
+    for strategy in STRATEGY_ORDER:
+        for nu in (1, 6):
+            got = sorted(seed for (s, n, seed) in raw if s == strategy and n == nu)
+            assert got == expected_seeds
+        for seed in cfg_seeds:
+            path = ROOT.parent / "platform" / "results" / f"{strategy}_{seed}.npz"
+            with np.load(path, allow_pickle=True) as z:
+                burned = int(z["metrics"].item()["burned_cells"])
+            assert raw[(strategy, 6, seed)] == burned
 
 
 def test_scenario_npz_source_and_aliases():

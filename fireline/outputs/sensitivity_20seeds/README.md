@@ -1,0 +1,1 @@
+n_seeds=20, scenario=windy_shift, dispatch=12; contract files use 5 seeds because check_contract.py requires exactly the config seeds.

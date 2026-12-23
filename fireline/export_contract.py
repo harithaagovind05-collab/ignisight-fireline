@@ -607,21 +607,51 @@ def _sensitivity_stats(burns, confidence: float):
 
 
 
+def sensitivity_seeds(cfg: dict, n_seeds: int | None = None) -> list[int]:
+    """Seeds for one sensitivity setting.
+
+    Default: the first ``cfg['sensitivity']['seeds']`` seeds of
+    ``cfg['runs']['seeds']``. With ``n_seeds`` larger than the config seeds,
+    keep all config seeds first, then add extra seeds 100, 101, ... (skipping
+    any seed already in the list) until the requested count is reached.
+    """
+    seeds_all = [int(s) for s in cfg["runs"]["seeds"]]
+    n_sens = int(cfg["sensitivity"]["seeds"])
+    base = seeds_all[:n_sens]
+    if n_seeds is None:
+        return base
+    n_seeds = int(n_seeds)
+    if n_seeds < len(seeds_all):
+        raise ValueError(
+            f"n_seeds={n_seeds} must include all config seeds {seeds_all}"
+        )
+    seeds = list(seeds_all)
+    extra = 100
+    while len(seeds) < n_seeds:
+        if extra not in seeds:
+            seeds.append(extra)
+        extra += 1
+    return seeds
+
+
 def export_sensitivity(cfg: dict, out_dir: str | Path,
                        strategies: list[str] | None = None,
                        layers: dict | None = None,
                        wind: "np.ndarray | None" = None,
                        fireline_cfg: dict | None = None,
-                       scenario: str | None = None) -> Path:
+                       scenario: str | None = None,
+                       n_seeds: int | None = None) -> Path:
     """Write ``results/sensitivity.csv`` and ``sensitivity_runs.csv`` (contract 8).
 
     The sweep uses the FIRELINE engine on the real scenario (platform
     ``paths.scenario``, default wind_shift) so ``burned_cells`` has the
     contract meaning (value 2 in the final ``fire_state`` frame). For each
     strategy and ``n_units`` value in ``cfg["sensitivity"]["n_units"]`` the
-    scenario is run with its first N units (resources.csv order) and the first
-    ``cfg["sensitivity"]["seeds"]`` run seeds. The full-unit row therefore
-    matches the same-seed run files from :func:`export_run`.
+    scenario is run with its first N units (resources.csv order). Seeds come
+    from :func:`sensitivity_seeds`; the default is the first
+    ``cfg["sensitivity"]["seeds"]`` run seeds. ``n_seeds`` adds extra seeds
+    (100, 101, ...) after the config seeds. The full-unit rows for the config
+    seeds therefore match the same-seed run files from :func:`export_run`.
     """
     if not (isinstance(cfg, dict) and "sensitivity" in cfg and "runs" in cfg):
         import yaml
@@ -636,9 +666,7 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
     base_sc = apply_scenario(base, scen)
     n_steps = int(base_sc.get("max_steps", 144))
 
-    seeds_all = [int(s) for s in cfg["runs"]["seeds"]]
-    n_sens = int(cfg["sensitivity"]["seeds"])
-    sens_seeds = seeds_all[:n_sens]
+    sens_seeds = sensitivity_seeds(cfg, n_seeds)
     n_units_list = [int(n) for n in cfg["sensitivity"]["n_units"]]
     confidence = float(cfg["sensitivity"]["confidence"])
     if strategies is None:
@@ -725,12 +753,47 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default=str(ROOT / "config.yaml"))
     ap.add_argument("--burn-prob-runs", type=int, default=0,
                     help="number of runs for burn_prob_*.npz (0 = skip)")
+    ap.add_argument("--sensitivity", action="store_true",
+                    help="write results/sensitivity.csv and sensitivity_runs.csv only")
+    ap.add_argument("--sensitivity-seeds", type=int, default=None,
+                    help="seeds per sensitivity setting (default: config seeds; extra seeds are 100, 101, ...)")
+    ap.add_argument("--sensitivity-out", dest="sensitivity_out",
+                    default=str(_REPO_ROOT / "platform" / "results"),
+                    help="output folder for sensitivity.csv/sensitivity_runs.csv "
+                         "(default platform/results)")
     args = ap.parse_args(argv)
 
     base_cfg = load_config(args.config)
     cfg = apply_scenario(base_cfg, args.scenario)
     seeds = _parse_seeds(args.seeds)
     out = Path(args.out)
+    if args.sensitivity or args.sensitivity_seeds is not None:
+        import yaml
+
+        with open(_REPO_ROOT / "platform" / "config.yaml", "r", encoding="utf-8") as f:
+            plat_cfg = yaml.safe_load(f)
+        sens_strategies = [s.strip() for s in args.strategies.split(",") if s.strip()]
+        sens_out = Path(args.sensitivity_out)
+        path = export_sensitivity(
+            plat_cfg, sens_out, strategies=sens_strategies,
+            fireline_cfg=base_cfg, scenario=args.scenario,
+            n_seeds=args.sensitivity_seeds,
+        )
+        # Write the sensitivity files directly in --sensitivity-out (not under
+        # a nested results/ folder) so the folder holds sensitivity.csv and
+        # sensitivity_runs.csv at its top level.
+        results_dir = sens_out / "results"
+        if results_dir.is_dir():
+            for name in ("sensitivity.csv", "sensitivity_runs.csv"):
+                src = results_dir / name
+                if src.is_file():
+                    src.replace(sens_out / name)
+            try:
+                results_dir.rmdir()
+            except OSError:
+                pass
+        print(f"wrote {sens_out / 'sensitivity.csv'}")
+        return 0
     runs: dict[str, list[dict]] = {}
     for label in [s.strip() for s in args.strategies.split(",") if s.strip()]:
         name = normalize_strategy_name(label)
