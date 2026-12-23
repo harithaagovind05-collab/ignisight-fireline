@@ -83,6 +83,10 @@ for baseline in ("none", "nearest"):
     else:
         st.info("baseline burned 0 cells: no percent")
 
+_caption = player.seed_spread_caption(str(ROOT))
+if _caption:
+    st.caption(_caption)
+
 for _note in player.identical_strategy_notes(str(ROOT), seeds):
     st.info(_note)
 

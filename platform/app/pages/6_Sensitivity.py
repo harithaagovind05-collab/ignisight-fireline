@@ -143,18 +143,13 @@ if not strategy_sens.empty:
         fill="tonexty", showlegend=False, hoverinfo="skip", name="CI lower",
     ))
 
-    # Check for diminishing returns: only show text for a non-flat curve.
-    from numpy import polyfit
+    # Diminishing returns wording computed from sensitivity_runs.csv.
     diminishing = ""
-    if len(n_units_vals) >= 2:
-        mean_arr = np.asarray(mean_vals, dtype=float)
-        flat = bool(float(mean_arr.max() - mean_arr.min()) <= 1e-9)
-        if not flat:
-            slope, intercept = polyfit(n_units_vals, mean_arr, 1)
-            if slope < 0:
-                diminishing = "Diminishing returns observed: burned area decreases as unit count increases."
-            else:
-                diminishing = "No diminishing returns trend detected."
+    if raw_df is not None and not getattr(raw_df, "empty", True):
+        try:
+            diminishing = player.diminishing_returns_text(strategy, raw_df)
+        except Exception:  # noqa: BLE001
+            diminishing = ""
 
 fig.update_layout(
     height=400,
