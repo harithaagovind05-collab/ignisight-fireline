@@ -81,6 +81,11 @@ LEADERBOARD_COLS = [
     "units_used_mean", "units_used_std",
     "distance_mean", "distance_std",
 ]
+SENSITIVITY_CONTAINMENT_COLS = [
+    "strategy", "n_units", "n_seeds", "n_contained",
+    "share_not_contained", "containment_step_mean_contained",
+    "burning_cells_end_mean_not_contained", "burned_cells_mean",
+]
 STRATEGY_REGISTRY = {
     "none": lambda cfg: NoOpStrategy(),
     "nearest": lambda cfg: NearestBurningStrategy(),
@@ -698,8 +703,12 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
                        wind: "np.ndarray | None" = None,
                        fireline_cfg: dict | None = None,
                        scenario: str | None = None,
-                       n_seeds: int | None = None) -> Path:
+                       n_seeds: int | None = None,
+                       containment_out: str | Path | None = None) -> Path:
     """Write ``results/sensitivity.csv`` and ``sensitivity_runs.csv`` (contract 8).
+
+    When ``containment_out`` is given, also write a per-cell containment
+    summary CSV (defined in ``SENSITIVITY_CONTAINMENT_COLS``).
 
     The sweep uses the FIRELINE engine on the real scenario (platform
     ``paths.scenario``, default wind_shift) so ``burned_cells`` has the
@@ -734,6 +743,7 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
 
     rows = []
     raw_rows = []
+    containment_rows = []
     for strategy in strategies:
         if strategy not in STRATEGY_REGISTRY:
             raise KeyError(
@@ -743,6 +753,8 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
             unit_cfg = copy.deepcopy(base_sc)
             unit_cfg["units"] = copy.deepcopy((base_sc.get("units") or [])[:nu])
             burns = []
+            containment_steps = []
+            burning_ends = []
             for seed in sens_seeds:
                 state = make_state(unit_cfg, seed=seed)
                 result = simulate(
@@ -751,7 +763,15 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
                 )
                 fs, _up = _timeline(result, n_steps)
                 burned = int((fs[n_steps] == 2).sum())
+                burning_end = int((fs[n_steps] == 1).sum())
+                containment = -1
+                for t in range(1, n_steps + 1):
+                    if int((fs[t] == 1).sum()) == 0:
+                        containment = int(t)
+                        break
                 burns.append(burned)
+                containment_steps.append(containment)
+                burning_ends.append(burning_end)
                 raw_rows.append({
                     "strategy": strategy,
                     "n_units": int(nu),
@@ -766,6 +786,26 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
                 "ci_low": float(lo),
                 "ci_high": float(hi),
             })
+            if containment_out is not None:
+                contained_steps = [c for c in containment_steps if c >= 0]
+                not_contained_ends = [
+                    b for b, c in zip(burning_ends, containment_steps) if c < 0
+                ]
+                n = len(containment_steps)
+                containment_rows.append({
+                    "strategy": strategy,
+                    "n_units": int(nu),
+                    "n_seeds": int(n),
+                    "n_contained": int(len(contained_steps)),
+                    "share_not_contained": float((n - len(contained_steps)) / n) if n else 0.0,
+                    "containment_step_mean_contained": (
+                        float(np.mean(contained_steps)) if contained_steps else ""
+                    ),
+                    "burning_cells_end_mean_not_contained": (
+                        float(np.mean(not_contained_ends)) if not_contained_ends else ""
+                    ),
+                    "burned_cells_mean": float(mean),
+                })
 
     path = results_dir / "sensitivity.csv"
     with open(path, "w", newline="", encoding="utf-8") as f:
@@ -783,6 +823,16 @@ def export_sensitivity(cfg: dict, out_dir: str | Path,
         writer.writeheader()
         for row in raw_rows:
             writer.writerow(row)
+    if containment_out is not None:
+        containment_path = Path(containment_out)
+        containment_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(containment_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(
+                f, fieldnames=SENSITIVITY_CONTAINMENT_COLS
+            )
+            writer.writeheader()
+            for row in containment_rows:
+                writer.writerow(row)
     return path
 
 
@@ -819,6 +869,9 @@ def main(argv: list[str] | None = None) -> int:
                     default=str(_REPO_ROOT / "platform" / "results"),
                     help="output folder for sensitivity.csv/sensitivity_runs.csv "
                          "(default platform/results)")
+    ap.add_argument("--containment-out", dest="containment_out", default=None,
+                    help="write per-cell containment summary CSV to FILE "
+                         "during the sensitivity sweep")
     args = ap.parse_args(argv)
 
     base_cfg = load_config(args.config)
@@ -836,6 +889,7 @@ def main(argv: list[str] | None = None) -> int:
             plat_cfg, sens_out, strategies=sens_strategies,
             fireline_cfg=base_cfg, scenario=args.scenario,
             n_seeds=args.sensitivity_seeds,
+            containment_out=args.containment_out,
         )
         # Write the sensitivity files directly in --sensitivity-out (not under
         # a nested results/ folder) so the folder holds sensitivity.csv and
@@ -851,6 +905,8 @@ def main(argv: list[str] | None = None) -> int:
             except OSError:
                 pass
         print(f"wrote {sens_out / 'sensitivity.csv'}")
+        if args.containment_out:
+            print(f"wrote {Path(args.containment_out)}")
         return 0
     runs: dict[str, list[dict]] = {}
     for label in [s.strip() for s in args.strategies.split(",") if s.strip()]:
