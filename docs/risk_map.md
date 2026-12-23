@@ -40,21 +40,21 @@ Random-ignition final burned fraction per run (step 144, fraction of 4096 cells)
 
 | Horizon H | Steps | Mean | Std | 10th pct | 90th pct |
 |---|---|---|---|---|---|
-| 18 | 3 h | 0.0488 | 0.0279 | 0.0070 | 0.0882 |
-| 36 | 6 h | 0.2123 | 0.1046 | 0.0515 | 0.3451 |
-| 72 | 12 h | 0.7467 | 0.2794 | 0.2781 | 0.9691 |
-| 144 | 24 h | 0.8281 | 0.2949 | 0.3644 | 0.9902 |
+| 18 | 3 h | 0.0513 | 0.0262 | 0.0198 | 0.0892 |
+| 36 | 6 h | 0.2237 | 0.0952 | 0.1082 | 0.3480 |
+| 72 | 12 h | 0.7862 | 0.2273 | 0.5415 | 0.9718 |
+| 144 | 24 h | 0.8713 | 0.2323 | 0.6406 | 0.9902 |
 
 Chosen horizon: **H = 36 steps (6 hours)**.
 
 Why: among H in {18, 36, 72}, only H = 36 has a mean in [0.10, 0.60]. H = 18
-is too small (mean 0.0488), and H = 72 saturates (mean 0.7467). H = 36 has the
-largest spatial std among the eligible horizons (0.1046).
+is too small (mean 0.0513), and H = 72 saturates (mean 0.7862). H = 36 has the
+largest spatial std among the eligible horizons (0.0952).
 
 Saved as `platform/data/processed/risk_map.npy`:
 
 - float32, shape (64, 64), range [0, 0.4182]
-- mean 0.2123, std 0.1046
+- mean 0.2237, std 0.0952
 - engine orientation (row 0 = north), rock = 0
 
 ## C2015 outputs
@@ -74,5 +74,5 @@ Saved as `platform/data/processed/risk_map.npy`:
 ## Test
 
 `platform/tests/test_risk_map.py` checks shape (64, 64), float32, finite
-values, range [0, 1], std > 0.05, rock = 0, and the C2015 map and arrival time
-shapes/ranges.
+values, range [0, 1], std > 0.05, rock = 0, engine orientation, and the C2015
+map and arrival time shapes/ranges.

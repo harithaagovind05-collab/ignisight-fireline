@@ -206,7 +206,7 @@ agents:
   grid_size: 64  # row = y, col = x
   use_stub: true  # true: stub layers + stub fire simulator; false: real layers/simulator
   layers:
-    risk_map: "models/risk_map.npy"
+    risk_map: "platform/data/processed/risk_map.npy"
     elevation: "data/processed/public/elevation.npy"
     slope: "data/processed/public/slope.npy"
     vegetation: "data/processed/public/vegetation.npy"

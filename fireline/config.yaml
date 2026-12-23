@@ -28,6 +28,7 @@ repo_data:
   # Legacy public supplemental data (fallback only; set source: legacy_public)
   layers_dir: "data/processed/public"
   models_dir: "models"
+  platform_risk_file: "platform/data/processed/risk_map.npy"
   weather: true
   weather_file: "data/processed/public/weather_10min.npz"
   scenarios_dir: "data/processed/public/scenarios"

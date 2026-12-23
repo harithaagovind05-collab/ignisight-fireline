@@ -171,8 +171,17 @@ def load_scenario_layers(cfg: dict) -> dict | None:
 _CORE_LAND_COVER_FUEL = np.array([2, 1, 0, 4], dtype=np.int32)
 
 
-def _model_layers(models_dir: Path) -> dict:
-    risk = np.load(models_dir / "risk_map.npy").astype(np.float32)
+def _model_layers(models_dir: Path, root: Path | None = None,
+                  rd: dict | None = None) -> dict:
+    risk_rel = (rd or {}).get(
+        "platform_risk_file", "platform/data/processed/risk_map.npy"
+    )
+    risk_path = models_dir / "risk_map.npy"
+    if root is not None:
+        candidate = root / str(risk_rel)
+        if candidate.exists():
+            risk_path = candidate
+    risk = np.load(risk_path).astype(np.float32)
     vuln = np.load(models_dir / "vulnerability_map.npy").astype(np.float32)
     prior = np.load(models_dir / "spread_prior.npy").astype(np.float32)
     if prior.ndim == 3:
@@ -223,7 +232,7 @@ def _load_core_repo_layers(cfg: dict, root: Path, rd: dict,
         "burnable": burnable,
         "land_cover_code": land_cover_code,
     }
-    layers.update(_model_layers(models_dir))
+    layers.update(_model_layers(models_dir, root, rd))
     return layers
 
 
@@ -247,7 +256,7 @@ def _load_legacy_public_repo_layers(rd: dict, root: Path,
         "fuel_density": density,
         "moisture": moisture,
     }
-    layers.update(_model_layers(models_dir))
+    layers.update(_model_layers(models_dir, root, rd))
     return layers
 
 
@@ -406,9 +415,18 @@ def data_source_report(cfg: dict) -> str:
     root = repo_root(cfg)
     source = str(rd.get("source", "core")).strip().lower()
     models_dir = root / rd.get("models_dir", "models")
+    risk_path = root / rd.get(
+        "platform_risk_file", "platform/data/processed/risk_map.npy"
+    )
+    if not risk_path.exists():
+        risk_path = models_dir / "risk_map.npy"
     model_files = ", ".join(
-        str(models_dir / name)
-        for name in ("risk_map.npy", "vulnerability_map.npy", "spread_prior.npy")
+        str(p)
+        for p in (
+            risk_path,
+            models_dir / "vulnerability_map.npy",
+            models_dir / "spread_prior.npy",
+        )
     )
     if source == "core":
         core_dir = root / rd.get("core_layers_dir", "data/processed/core")
