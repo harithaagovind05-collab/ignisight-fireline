@@ -83,14 +83,14 @@ def test_auto_play_stops_at_last_step(mock_project, monkeypatch):
 def test_pause_stops_auto_play(mock_project, monkeypatch):
     cfg = _cfg(mock_project)
     n_steps = int(cfg["time"]["n_steps"])
-    # A fresh tick means the delay has not elapsed, so the first run does not move.
+    # A future tick ensures the delay cannot elapse during slow AppTest startup.
     at = _app(
         mock_project,
         monkeypatch,
         sim_strategy="risk_firebreak",
         sim_step=2,
         sim_playing=True,
-        sim_last_tick=time.monotonic(),
+        sim_last_tick=time.monotonic() + 3600,
     )
     assert not at.exception
     assert at.session_state["sim_step"] == 2
