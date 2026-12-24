@@ -13,18 +13,21 @@ if str(ROOT) not in sys.path:
 
 from src.viz import player, player_data, theme  # noqa: E402
 
-st.set_page_config(page_title="Ignisight", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ignisight", page_icon=":material/local_fire_department:", layout="wide")
 player.render_sidebar_nav()
 
 st.markdown(
     f'<div class="ign-hero">'
-    f'<div class="ign-kicker">Mission 01 · The Fireline &amp; The Blackout</div>'
-    f'<h1 class="ign-hero-title">🔥 {theme.APP_NAME}</h1>'
+    f'<div class="ign-hero-left">'
+    f'<div class="ign-hero-brand">{theme.LOGO_MARK_SVG}<span>Mission 01 — The Fireline and The Blackout</span></div>'
+    f'<h1 class="ign-hero-title">{theme.APP_NAME}</h1>'
     f'<div class="ign-hero-tagline">{theme.APP_TAGLINE}</div>'
     f'<div class="ign-hero-pitch">'
     f'Offline wildfire risk mapping, calibrated spread simulation, partial-observability forecasting, '
-    f'and firefighting dispatch on the 64×64 Nilgiris CORE grid.'
+    f'and firefighting dispatch on the 64×64 Nilgiris CORE grid'
     f'</div>'
+    f'</div>'
+    f'<div class="ign-hero-visual">{theme.terrain_contour_svg()}</div>'
     f'</div>',
     unsafe_allow_html=True,
 )
@@ -102,7 +105,7 @@ none_mean = _burned_mean(lb30, "none") if lb30 is not None else None
 near_mean = _burned_mean(lb30, "nearest") if lb30 is not None else None
 
 if rf_mean is not None and none_mean is not None and near_mean is not None:
-    vs_none_val, vs_none_desc = _compare_text(rf_mean, none_mean, "none")
+    _, vs_none_desc = _compare_text(rf_mean, none_mean, "none")
     vs_near_val, vs_near_desc = _compare_text(rf_mean, near_mean, "nearest")
     k2.metric(
         "risk_firebreak (30 seeds, demo)",
@@ -126,7 +129,7 @@ if isinstance(cal01, dict):
     if "pass" in leak:
         k4.metric(
             "Blackout leakage check",
-            "PASS" if leak["pass"] else "FAIL",
+            "Pass" if leak["pass"] else "Fail",
             delta=f"max_diff {float(leak.get('max_diff', 0.0)):.1e}",
             delta_color="off",
         )
@@ -138,42 +141,42 @@ else:
 st.markdown(
     '<div class="ign-flow">'
     '<div class="ign-flow-card">'
-    '<div class="ign-flow-step">01 · Data</div>'
-    '<div class="ign-flow-title">🗺️ Terrain &amp; Weather</div>'
-    '<div class="ign-flow-desc">Cleaned CORE terrain, fuel, moisture, and hourly wind on a 64×64 grid.</div>'
+    '<div class="ign-flow-step">01 Data</div>'
+    '<div class="ign-flow-title">Terrain and weather</div>'
+    '<div class="ign-flow-desc">Cleaned CORE terrain, fuel, moisture, and hourly wind on a 64×64 grid</div>'
     '</div>'
     '<div class="ign-flow-card">'
-    '<div class="ign-flow-step">02 · Predict</div>'
-    '<div class="ign-flow-title">📊 Spread &amp; Risk</div>'
-    '<div class="ign-flow-desc">Logistic spread model and 6-hour Monte Carlo burn probability map.</div>'
+    '<div class="ign-flow-step">02 Predict</div>'
+    '<div class="ign-flow-title">Spread and risk</div>'
+    '<div class="ign-flow-desc">Logistic spread model and 6-hour Monte Carlo burn probability map</div>'
     '</div>'
     '<div class="ign-flow-card">'
-    '<div class="ign-flow-step">03 · Simulate</div>'
-    '<div class="ign-flow-title">🔥 Strategy Runs</div>'
-    '<div class="ign-flow-desc">Step-by-step replay comparing none, nearest, risk, and risk_firebreak.</div>'
+    '<div class="ign-flow-step">03 Simulate</div>'
+    '<div class="ign-flow-title">Strategy runs</div>'
+    '<div class="ign-flow-desc">Step-by-step replay comparing none, nearest, risk, and risk_firebreak</div>'
     '</div>'
     '<div class="ign-flow-card">'
-    '<div class="ign-flow-step">04 · Respond</div>'
-    '<div class="ign-flow-title">🛰️ Blackout Dispatch</div>'
-    '<div class="ign-flow-desc">Offline partial-observability forecasts and 6-unit containment plan.</div>'
+    '<div class="ign-flow-step">04 Respond</div>'
+    '<div class="ign-flow-title">Blackout dispatch</div>'
+    '<div class="ign-flow-desc">Offline partial-observability forecasts and 6-unit containment plan</div>'
     '</div>'
     '</div>',
     unsafe_allow_html=True,
 )
 
-# Quick-jump buttons to the main pages (safely guarded for single-page AppTest runs).
-st.subheader("Jump to view")
+# Quick-jump buttons to the main pages (quiet hairline style, monochrome bundled icons).
+st.subheader("Open a view")
 bcols = st.columns(5)
 _quick_links = [
-    ("pages/1_Data_and_Risk.py", "Data and Risk", "🗺️"),
-    ("pages/2_Simulation.py", "Simulation", "🔥"),
-    ("pages/4_Leaderboard.py", "Leaderboard", "🏆"),
-    ("pages/6_Sensitivity.py", "Sensitivity", "📈"),
-    ("pages/9_Blackout.py", "Blackout", "🛰️"),
+    ("pages/1_Data_and_Risk.py", "Data and Risk", ":material/map:"),
+    ("pages/2_Simulation.py", "Simulation", ":material/local_fire_department:"),
+    ("pages/4_Leaderboard.py", "Leaderboard", ":material/leaderboard:"),
+    ("pages/6_Sensitivity.py", "Sensitivity", ":material/trending_up:"),
+    ("pages/9_Blackout.py", "Blackout", ":material/radar:"),
 ]
 for col, (rel_page, label, icon) in zip(bcols, _quick_links):
     with col:
-        if st.button(f"{icon}  {label}", key=f"home_go_{label}", use_container_width=True):
+        if st.button(label, icon=icon, key=f"home_go_{label}", use_container_width=True):
             try:
                 st.switch_page(rel_page)
             except Exception:
@@ -186,13 +189,26 @@ if lb30 is not None and not lb30.empty:
         if c in lb30.columns
     ]
     summary = lb30[cols].copy()
+    if "n_seeds" in summary.columns:
+        summary["n_seeds"] = pd.to_numeric(summary["n_seeds"], errors="coerce").astype("Int64")
     for c in ("burned_cells_mean", "burned_cells_std"):
         if c in summary.columns:
-            summary[c] = pd.to_numeric(summary[c], errors="coerce").round(1)
+            summary[c] = pd.to_numeric(summary[c], errors="coerce").map(
+                lambda v: f"{v:,.1f}" if pd.notna(v) else "n/a"
+            )
     if "share_not_contained" in summary.columns:
         summary["share_not_contained"] = (
             pd.to_numeric(summary["share_not_contained"], errors="coerce") * 100.0
-        ).round(1).map(lambda v: f"{v:.1f}%" if pd.notna(v) else "n/a")
+        ).map(lambda v: f"{v:.1f}%" if pd.notna(v) else "n/a")
+    summary = summary.rename(
+        columns={
+            "strategy": "Strategy",
+            "n_seeds": "Seeds",
+            "burned_cells_mean": "Mean burned cells",
+            "burned_cells_std": "Std dev (cells)",
+            "share_not_contained": "Not contained",
+        }
+    )
     st.dataframe(summary, use_container_width=True, hide_index=True)
     if vs_none_desc and vs_near_desc:
         st.caption(

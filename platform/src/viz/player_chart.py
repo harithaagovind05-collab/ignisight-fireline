@@ -120,11 +120,11 @@ def build_grid_figure(
                 color=colors,
                 symbol=symbols,
                 size=11,
-                line=dict(color="#FFFFFF", width=1.5),
+                line=dict(color="#0F1115", width=1.5),
             ),
             text=[str(k) for k in range(n_units)],
             textposition="top center",
-            textfont=dict(color="#000000", size=10),
+            textfont=dict(color="#F8FAFC", size=10),
             hovertext=hover,
             hoverinfo="text",
             showlegend=False,
@@ -133,7 +133,7 @@ def build_grid_figure(
 
     # 6. One fixed legend: unburnt, burning, burnt, protected/firebreak.
     for item in player.fire_legend():
-        edge = "#4D4D4D" if item["key"] == "unburnt" else "#FFFFFF"
+        edge = "#4B5563" if item["key"] == "unburnt" else "rgba(237,237,237,0.35)"
         fig.add_trace(go.Scatter(
             x=[None],
             y=[None],
@@ -160,14 +160,17 @@ def build_grid_figure(
                 x=x1, y=y1, ax=x0, ay=y0,
                 xref="x", yref="y", axref="x", ayref="y",
                 showarrow=True, arrowhead=3, arrowsize=1.2, arrowwidth=2.5, text="",
-                arrowcolor="#0072B2",
+                arrowcolor="#38BDF8",
             ))
             annotations.append(dict(
                 x=cx, y=max(cy - length / 2.0 - 0.8, 0.2),
                 xref="x", yref="y", showarrow=False,
                 text=f"{speed:.1f} km/h",
-                font=dict(color="#0072B2", size=11),
-                bgcolor="rgba(255,255,255,0.65)",
+                font=dict(color="#38BDF8", size=11),
+                bgcolor="rgba(17,19,23,0.82)",
+                bordercolor="rgba(56,189,248,0.35)",
+                borderwidth=1,
+                borderpad=3,
             ))
 
     fig.update_layout(
@@ -222,7 +225,7 @@ def build_replan_timeline(events: list, n_steps: int, current_step: int, height_
         x=[0, n_steps],
         y=[0, 0],
         mode="lines",
-        line=dict(color="#BFBFBF", width=3),
+        line=dict(color="#343A46", width=2),
         showlegend=False,
         hoverinfo="skip",
     ))
@@ -232,8 +235,8 @@ def build_replan_timeline(events: list, n_steps: int, current_step: int, height_
             x=[o["step"] for o in options],
             y=[0] * len(options),
             mode="markers",
-            marker=dict(symbol="diamond", size=11, color="#D55E00",
-                        line=dict(color="#FFFFFF", width=1)),
+            marker=dict(symbol="diamond", size=10, color=theme.ACCENT,
+                        line=dict(color=theme.TEXT, width=1)),
             hovertext=[o["label"] for o in options],
             hoverinfo="text",
             showlegend=False,
@@ -241,8 +244,8 @@ def build_replan_timeline(events: list, n_steps: int, current_step: int, height_
     fig.add_shape(
         type="line",
         x0=current_step, x1=current_step,
-        y0=-0.6, y1=0.6,
-        line=dict(color="#0072B2", width=3),
+        y0=-0.55, y1=0.55,
+        line=dict(color=theme.ACCENT, width=2.5),
     )
     fig.update_layout(
         height=int(height_px),

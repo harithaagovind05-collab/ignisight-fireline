@@ -4,7 +4,7 @@ showSidebarNavigation = false
 [theme]
 base = "dark"
 primaryColor = "#F97316"
-backgroundColor = "#0F1115"
-secondaryBackgroundColor = "#181C23"
-textColor = "#F8FAFC"
+backgroundColor = "#111317"
+secondaryBackgroundColor = "#0D0E11"
+textColor = "#EDEDED"
 font = "sans serif"

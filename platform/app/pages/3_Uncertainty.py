@@ -44,7 +44,7 @@ def snapshot_index(steps: np.ndarray, step: int) -> int:
     return idx
 
 
-st.set_page_config(page_title="Ignisight — Uncertainty", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ignisight — Uncertainty", page_icon=":material/analytics:", layout="wide")
 player.render_sidebar_nav()
 theme.render_page_header(
     "Uncertainty",

@@ -17,12 +17,12 @@ import yaml
 
 STRATEGIES = ("none", "nearest", "risk", "risk_firebreak")
 
-# Colour-blind safe palette (Okabe-Ito).
+# Colour-blind safe dark-mode palette (high contrast on charcoal).
 STATE_COLORS = {
-    "unburnt": "#F4F4F2",
-    "burning": "#D55E00",
-    "burnt": "#4D4D4D",
-    "protected": "#56B4E9",
+    "unburnt": "#1E232C",
+    "burning": "#F97316",
+    "burnt": "#4B5563",
+    "protected": "#38BDF8",
 }
 STATE_LABELS = {
     "unburnt": "Unburnt",
@@ -32,14 +32,13 @@ STATE_LABELS = {
 }
 LEGEND_ORDER = ("unburnt", "burning", "burnt", "protected")
 STATE_VALUES = {"unburnt": 0, "burning": 1, "burnt": 2, "protected": 3}
-UNIT_COLORS = ("#0072B2", "#CC79A7", "#009E73", "#000000")
+UNIT_COLORS = ("#38BDF8", "#E879F9", "#34D399", "#E2E8F0")
 RISK_COLORSCALE = [
-    [0.0, "#F2F0F7"],
-    [0.2, "#DADAEB"],
-    [0.4, "#BCBDDC"],
-    [0.6, "#9E9AC8"],
-    [0.8, "#6A51A3"],
-    [1.0, "#3F007D"],
+    [0.0, "#1E232C"],
+    [0.25, "#2E2B52"],
+    [0.5, "#5B4A9E"],
+    [0.75, "#9E77C9"],
+    [1.0, "#E9D5FF"],
 ]
 SQUARE_METRES_PER_HECTARE = 10_000.0
 
@@ -1239,15 +1238,15 @@ def explanation_sentence(action: dict | None, cell_size_m: float, unit_id=None, 
 
 
 NAV_PAGES: tuple[tuple[str, str, str], ...] = (
-    ("Home.py", "Home", "🏠"),
-    ("pages/1_Data_and_Risk.py", "Data and Risk", "🗺️"),
-    ("pages/2_Simulation.py", "Simulation", "🔥"),
-    ("pages/3_Uncertainty.py", "Uncertainty", "📊"),
-    ("pages/4_Leaderboard.py", "Leaderboard", "🏆"),
-    ("pages/5_Adaptability.py", "Adaptability", "🌬️"),
-    ("pages/6_Sensitivity.py", "Sensitivity", "📈"),
-    ("pages/8_Methods.py", "Methods", "📚"),
-    ("pages/9_Blackout.py", "Blackout", "🛰️"),
+    ("Home.py", "Home", ":material/home:"),
+    ("pages/1_Data_and_Risk.py", "Data and Risk", ":material/map:"),
+    ("pages/2_Simulation.py", "Simulation", ":material/local_fire_department:"),
+    ("pages/3_Uncertainty.py", "Uncertainty", ":material/analytics:"),
+    ("pages/4_Leaderboard.py", "Leaderboard", ":material/leaderboard:"),
+    ("pages/5_Adaptability.py", "Adaptability", ":material/air:"),
+    ("pages/6_Sensitivity.py", "Sensitivity", ":material/trending_up:"),
+    ("pages/8_Methods.py", "Methods", ":material/menu_book:"),
+    ("pages/9_Blackout.py", "Blackout", ":material/radar:"),
 )
 
 

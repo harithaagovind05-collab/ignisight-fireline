@@ -85,7 +85,7 @@ def _heatmap(
     return fig
 
 
-st.set_page_config(page_title="Ignisight — The Blackout", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ignisight — The Blackout", page_icon=":material/radar:", layout="wide")
 player.render_sidebar_nav()
 theme.render_page_header(
     "The Blackout — Partial Observability Forecasts & Dispatch",

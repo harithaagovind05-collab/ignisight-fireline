@@ -40,7 +40,7 @@ def _owner_message(rel: str) -> None:
     st.error(f"file missing: {rel} (owner: {owner})")
 
 
-st.set_page_config(page_title="Ignisight — Leaderboard", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ignisight — Leaderboard", page_icon=":material/leaderboard:", layout="wide")
 player.render_sidebar_nav()
 theme.render_page_header(
     "Leaderboard",

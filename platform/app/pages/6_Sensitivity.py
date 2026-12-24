@@ -29,7 +29,7 @@ def _mock_data_banner() -> None:
         st.warning(notice)
 
 
-st.set_page_config(page_title="Ignisight — Sensitivity", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ignisight — Sensitivity", page_icon=":material/trending_up:", layout="wide")
 player.render_sidebar_nav()
 theme.render_page_header(
     "Sensitivity",

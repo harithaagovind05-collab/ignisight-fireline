@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
 
 from src.viz import player, player_chart, player_data, theme  # noqa: E402
 
-st.set_page_config(page_title="Ignisight — Simulation", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ignisight — Simulation", page_icon=":material/local_fire_department:", layout="wide")
 player.render_sidebar_nav()
 
 root = player.project_root()
@@ -299,7 +299,7 @@ def player_body() -> None:
     with ctrl_play:
         if st.button(
             "Pause" if playing else "Play",
-            icon="⏸️" if playing else "▶️",
+            icon=":material/pause:" if playing else ":material/play_arrow:",
             key="sim_play_button",
             type="primary",
             use_container_width=True,
