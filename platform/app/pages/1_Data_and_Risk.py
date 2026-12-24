@@ -37,6 +37,7 @@ def _figure_from_array(arr: np.ndarray, title: str, height: int = 300) -> go.Fig
         y=coords,
         colorscale="viridis",
         showscale=True,
+        colorbar=dict(tickfont=dict(size=13, color=theme.TEXT)),
         hoverinfo="skip",
     ))
     fig.update_layout(
@@ -44,7 +45,7 @@ def _figure_from_array(arr: np.ndarray, title: str, height: int = 300) -> go.Fig
         margin=dict(l=8, r=8, t=34, b=8),
         paper_bgcolor=theme.CARD_BG,
         plot_bgcolor=theme.CARD_BG,
-        font=dict(color=theme.TEXT, size=12),
+        font=dict(color=theme.TEXT, size=13),
         xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, constrain="domain"),
         yaxis=dict(showgrid=False, zeroline=False, showticklabels=False,
                    scaleanchor="x", scaleratio=1, constrain="domain"),

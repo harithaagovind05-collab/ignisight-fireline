@@ -183,7 +183,7 @@ def build_grid_figure(
             yanchor="bottom", y=1.01,
             xanchor="left", x=0,
             bgcolor="rgba(0,0,0,0)",
-            font=dict(size=12, color=theme.TEXT),
+            font=dict(size=13, color=theme.TEXT),
         ),
         paper_bgcolor=theme.CARD_BG,
         plot_bgcolor=theme.CARD_BG,

@@ -149,6 +149,22 @@ _CSS = f"""
   /* System font stack only — 100% offline */
   html, body, [class*="css"] {{
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 17px;
+  }}
+
+  div[data-testid="stMarkdownContainer"] p,
+  div[data-testid="stMarkdownContainer"] li,
+  div[data-testid="stMarkdownContainer"] table {{
+    font-size: 17px;
+    line-height: 1.55;
+  }}
+
+  /* Inline code in text and tables uses normal text colour */
+  code,
+  div[data-testid="stMarkdownContainer"] code,
+  div[data-testid="stMarkdownContainer"] table code {{
+    color: var(--ign-text) !important;
+    background: var(--ign-raised) !important;
   }}
 
   .block-container {{
@@ -452,10 +468,11 @@ _CSS = f"""
     overflow: hidden;
   }}
 
-  /* Legible captions on dark graphite */
+  /* Legible captions on all pages */
   div[data-testid="stCaptionContainer"] p {{
-    color: var(--ign-muted) !important;
-    font-size: 13px !important;
+    color: #CBD5E1 !important;
+    font-size: 14px !important;
+    line-height: 1.48 !important;
   }}
 
   @media (prefers-reduced-motion: reduce) {{
@@ -525,13 +542,32 @@ def style_plotly(fig, height: int | None = None, margin: dict | None = None):
         paper_bgcolor=CARD_BG,
         plot_bgcolor=CARD_BG,
         font=dict(color=TEXT, size=13),
-        xaxis=dict(gridcolor=GRID_LINE, zerolinecolor=GRID_LINE, color=MUTED),
-        yaxis=dict(gridcolor=GRID_LINE, zerolinecolor=GRID_LINE, color=MUTED),
-        legend=dict(font=dict(color=TEXT_SECONDARY), bgcolor="rgba(0,0,0,0)"),
+        xaxis=dict(
+            gridcolor=GRID_LINE,
+            zerolinecolor=GRID_LINE,
+            color=MUTED,
+            tickfont=dict(size=13, color=MUTED),
+            title=dict(font=dict(size=13, color=TEXT)),
+        ),
+        yaxis=dict(
+            gridcolor=GRID_LINE,
+            zerolinecolor=GRID_LINE,
+            color=MUTED,
+            tickfont=dict(size=13, color=MUTED),
+            title=dict(font=dict(size=13, color=TEXT)),
+        ),
+        legend=dict(font=dict(color=TEXT_SECONDARY, size=13), bgcolor="rgba(0,0,0,0)"),
     )
     if height is not None:
         layout_kwargs["height"] = int(height)
     if margin is not None:
         layout_kwargs["margin"] = margin
     fig.update_layout(**layout_kwargs)
+    fig.update_traces(
+        colorbar=dict(
+            title=dict(font=dict(size=13, color=TEXT)),
+            tickfont=dict(size=13, color=TEXT_SECONDARY),
+        ),
+        selector=dict(type="heatmap"),
+    )
     return fig

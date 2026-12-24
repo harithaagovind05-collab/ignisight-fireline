@@ -46,20 +46,6 @@ def _owner_message(rel: str) -> None:
 st.set_page_config(page_title="Ignisight — Leaderboard", page_icon=":material/leaderboard:", layout="wide")
 player.render_sidebar_nav()
 
-# Slightly brighter captions on this page for projector legibility.
-st.markdown(
-    """
-    <style>
-      div[data-testid="stCaptionContainer"] p {
-        color: #CBD5E1 !important;
-        font-size: 13.5px !important;
-        line-height: 1.48 !important;
-      }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
 theme.render_page_header(
     "Leaderboard",
     "Side-by-side comparison of none, nearest, risk, and risk_firebreak across saved runs",

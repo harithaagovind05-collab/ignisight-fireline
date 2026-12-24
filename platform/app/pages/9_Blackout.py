@@ -45,7 +45,10 @@ def _heatmap(
             zmax=float(zmax),
             colorscale=colorscale,
             showscale=True,
-            colorbar=dict(title=dict(text=colorbar_title, font=dict(color=theme.TEXT)), tickfont=dict(color=theme.MUTED)),
+            colorbar=dict(
+                title=dict(text=colorbar_title, font=dict(color=theme.TEXT, size=13)),
+                tickfont=dict(color=theme.TEXT_SECONDARY, size=13),
+            ),
             hovertemplate="col=%{x}, row_plot=%{y}, p=%{z:.3f}<extra></extra>",
         )
     )
@@ -77,7 +80,7 @@ def _heatmap(
         margin=dict(l=10, r=10, t=40, b=10),
         paper_bgcolor=theme.CARD_BG,
         plot_bgcolor=theme.CARD_BG,
-        font=dict(color=theme.TEXT),
+        font=dict(color=theme.TEXT, size=13),
         xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, constrain="domain"),
         yaxis=dict(showgrid=False, zeroline=False, showticklabels=False,
                    scaleanchor="x", scaleratio=1, constrain="domain"),
