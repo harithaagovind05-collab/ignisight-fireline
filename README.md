@@ -66,7 +66,7 @@ Legacy `models/*.npy` from `src/ml/run_pipeline.py` are synthetic and are not us
 ## Team
 
 - Harithaa (ML and data)
-- Isaac (simulator)
+- Isaac Daniel (simulator)
 - Harshitha (optimization)
 - Gowthaman (evaluation and dashboard)
 
