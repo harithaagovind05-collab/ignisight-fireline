@@ -49,7 +49,7 @@ def test_page_loads_for_each_strategy(mock_project, monkeypatch, strategy):
     clock = player.step_to_clock(0, int(cfg["time"]["step_minutes"]))
     assert any(clock in md.value for md in at.markdown)
     assert any(strategy in md.value for md in at.markdown)
-    assert len(at.metric) == 4
+    assert len(at.metric) == 3  # Burned (cells & ha), Active fires, Units active
     slider = _widget(at.slider, "sim_step")
     assert slider.max == int(cfg["time"]["n_steps"])
     assert slider.value == 0
@@ -71,7 +71,7 @@ def test_page_side_by_side_shows_two_grids(mock_project, monkeypatch):
     assert any(clock in md.value for md in at.markdown)
     assert any("nearest" in md.value for md in at.markdown)
     assert any("risk_firebreak" in md.value for md in at.markdown)
-    assert len(at.metric) == 8  # two grids x four live counters
+    assert len(at.metric) == 6  # two grids x three live counters
     assert len([s for s in at.slider if s.key == "sim_step"]) == 1  # one shared slider
 
 

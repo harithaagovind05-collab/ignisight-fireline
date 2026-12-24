@@ -138,7 +138,8 @@ else:
 
 # 4. Simulation rules and assumptions
 st.header("Simulation rules and assumptions")
-_render_doc("docs/assumptions.md")
+with st.expander("Show simulation rules and assumptions", expanded=False):
+    _render_doc("docs/assumptions.md")
 
 # 5. Unit model and strategies
 st.header("Unit model and strategies")
@@ -157,11 +158,13 @@ st.markdown(
 
 # 6. Limitations
 st.header("Limitations")
-_render_doc("docs/limitations.md")
+with st.expander("Show limitations", expanded=False):
+    _render_doc("docs/limitations.md")
 
 # 7. Datasets used (core vs supplementary)
 st.header("Datasets used")
-_render_doc("docs/datasets.md")
+with st.expander("Show datasets used", expanded=False):
+    _render_doc("docs/datasets.md")
 
 # 8. Data sources and licences (collapsed in Audit logs)
 st.header("Data sources and licences")

@@ -145,17 +145,19 @@ else:
             c4.metric("PR-AUC", f"{float(metrics['pr_auc']):.3f}")
         if metrics.get("brier") is not None:
             c5.metric("Brier", f"{float(metrics['brier']):.3f}")
-    st.caption(player.MODEL_METRICS_SOURCE_SENTENCE)
+    with st.expander("How these numbers were computed", expanded=False):
+        st.caption(player.MODEL_METRICS_SOURCE_SENTENCE)
 
     cm = metrics.get("confusion_matrix", [])
     if cm and len(cm) == 2 and len(cm[0]) == 2:
-        st.subheader("Confusion matrix")
-        cm_df = pd.DataFrame(
-            [[int(cm[0][0]), int(cm[0][1])], [int(cm[1][0]), int(cm[1][1])]],
-            index=["Actual: no ignition", "Actual: ignition"],
-            columns=["Predicted: no ignition", "Predicted: ignition"],
-        )
-        st.dataframe(cm_df, use_container_width=True)
+        with st.expander("Show confusion matrix", expanded=False):
+            st.subheader("Confusion matrix")
+            cm_df = pd.DataFrame(
+                [[int(cm[0][0]), int(cm[0][1])], [int(cm[1][0]), int(cm[1][1])]],
+                index=["Actual: no ignition", "Actual: ignition"],
+                columns=["Predicted: no ignition", "Predicted: ignition"],
+            )
+            st.dataframe(cm_df, use_container_width=True)
 
     fi = metrics.get("feature_importance", {})
     if fi:
@@ -164,23 +166,24 @@ else:
         if fig is not None:
             st.plotly_chart(fig, use_container_width=True)
 
-# "What we cleaned" panel (core log visible; legacy raw logs collapsed in Audit logs)
+# "What we cleaned" panel (Core + Blackout collapsed; legacy raw logs sibling expander)
 st.header("What we cleaned")
-st.subheader("Core data cleaning")
-_core_log_rel = "docs/cleaning_log_core.md"
-try:
-    _core_log_text = player_data.load_text(str(ROOT), _core_log_rel)
-except player.InvalidFileError as exc:
-    st.error(str(exc))
-    _core_log_text = None
-if not _core_log_text or not _core_log_text.strip():
-    _owner_message(_core_log_rel)
-else:
-    # Drop duplicate leading H1 if present so the section heading appears once.
-    _lines = _core_log_text.splitlines()
-    if _lines and _lines[0].strip().lower() == "# core data cleaning":
-        _core_log_text = "\n".join(_lines[1:]).lstrip()
-    st.markdown(_core_log_text)
+with st.expander("Show data cleaning details", expanded=False):
+    st.subheader("Core data cleaning")
+    _core_log_rel = "docs/cleaning_log_core.md"
+    try:
+        _core_log_text = player_data.load_text(str(ROOT), _core_log_rel)
+    except player.InvalidFileError as exc:
+        st.error(str(exc))
+        _core_log_text = None
+    if not _core_log_text or not _core_log_text.strip():
+        _owner_message(_core_log_rel)
+    else:
+        # Drop duplicate leading H1 if present so the section heading appears once.
+        _lines = _core_log_text.splitlines()
+        if _lines and _lines[0].strip().lower() == "# core data cleaning":
+            _core_log_text = "\n".join(_lines[1:]).lstrip()
+        st.markdown(_core_log_text)
 
 with st.expander("Audit logs (raw logs & legacy synthetic demo notes)", expanded=False):
     st.subheader("Earlier synthetic demo (not used for the dashboard results)")

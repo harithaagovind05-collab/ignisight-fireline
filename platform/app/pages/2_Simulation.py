@@ -185,11 +185,10 @@ def render_grid(strategy: str, run: dict, chart_key: str) -> None:
     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key=chart_key)
 
     counters = player.grid_counters(frame, actions, st_step, cell_size_m)
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Burned cells", f"{counters['burned_cells']:,}", delta=f"{counters['hectares']:,.1f} ha")
-    c2.metric("Hectares", f"{counters['hectares']:,.1f}")
-    c3.metric("Active fires", f"{counters['active_fires']:,}")
-    c4.metric("Units active", f"{counters['units_active']:,}")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Burned", f"{counters['burned_cells']:,} cells ({counters['hectares']:,.1f} ha)")
+    c2.metric("Active fires", f"{counters['active_fires']:,}")
+    c3.metric("Units active", f"{counters['units_active']:,}")
     if cooling:
         st.caption("Cooling down: " + ", ".join(f"unit {k}" for k in cooling))
 
@@ -324,13 +323,13 @@ def player_body() -> None:
     st.slider("Time step (10 min per step)", min_value=0, max_value=n_steps, step=1,
               key="sim_step", on_change=_on_step_change)
 
-    # Replan mini timeline under the slider, then the jump selectbox.
-    timeline = player_chart.build_replan_timeline(
-        events, n_steps, step, int(cfg["player"]["timeline_height_px"])
-    )
-    st.plotly_chart(timeline, use_container_width=True,
-                    config={"displayModeBar": False}, key="sim_replan_timeline")
+    # Replan mini timeline and jump selectbox (hidden when there are no events).
     if replan_labels:
+        timeline = player_chart.build_replan_timeline(
+            events, n_steps, step, int(cfg["player"]["timeline_height_px"])
+        )
+        st.plotly_chart(timeline, use_container_width=True,
+                        config={"displayModeBar": False}, key="sim_replan_timeline")
         st.selectbox(
             "Jump to replan event",
             replan_labels,
