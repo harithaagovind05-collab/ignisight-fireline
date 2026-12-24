@@ -28,7 +28,7 @@ STATE_LABELS = {
     "unburnt": "Unburnt",
     "burning": "Burning",
     "burnt": "Burnt",
-    "protected": "Protected / firebreak",
+    "protected": "Protected",
 }
 LEGEND_ORDER = ("unburnt", "burning", "burnt", "protected")
 STATE_VALUES = {"unburnt": 0, "burning": 1, "burnt": 2, "protected": 3}
