@@ -53,7 +53,7 @@ def _heatmap(
         )
     )
     if targets is not None and not targets.empty:
-        pos_cycle = ("top center", "bottom center", "middle right", "middle left", "top right", "bottom left")
+        pos_cycle = ("top left", "top right", "top right", "bottom left", "top center", "bottom left")
         xs, ys, labels, positions = [], [], [], []
         for idx, (_, rec) in enumerate(targets.iterrows()):
             row, col = blackout_data.cell_id_to_row_col(rec["target_cell"], grid_size=size)

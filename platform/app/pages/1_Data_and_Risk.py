@@ -101,7 +101,7 @@ for i, name in enumerate(("elevation", "slope", "vegetation", "moisture")):
         except (player.MissingFileError, player.InvalidFileError) as exc:
             st.error(str(exc))
         else:
-            st.caption(f"{name}: shape {data.shape}, range [{float(data.min()):.1f}, {float(data.max()):.1f}]")
+            st.caption(f"{name} ({data.shape[0]}×{data.shape[1]}): {float(data.min()):.1f}–{float(data.max()):.1f}")
             st.plotly_chart(
                 _figure_from_array(data, name),
                 use_container_width=True,
