@@ -6,8 +6,6 @@ Autonomous wildfire simulation and containment system for the Nilgiris (OOTY HAC
 
 ---
 
-**OOTY HACKS 2026 | The Summit Expedition | Mission 01**
-
 > **Status note:** CORE calibration, the blackout track (`CAL01` / `BLIND01` / `BLIND02`), the bonus containment plan, and the platform dashboard/contract check are implemented and verified on the provided core datasets. Legacy synthetic-data commands (`src/ml/run_pipeline.py`) remain available as a standalone demo pipeline.
 
 ---
