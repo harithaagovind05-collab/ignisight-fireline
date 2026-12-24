@@ -2,6 +2,7 @@ import copy
 
 import pandas as pd
 
+from agents import run_fireline_experiments as m2
 from agents.config import load_config, resolve_path
 from agents.real_resources import (
     apply_real_resources,
@@ -108,14 +109,25 @@ def test_shared_cfg_and_root_agents_never_mutated():
     assert len(applied["units"]) == 6
 
     # Full runner run leaves shared base cfg unchanged.
-    runs, summary = run_fireline_experiments(
-        seeds=[0],
-        scenarios=["calm"],
-        variants=["baseline", "+priority"],
-        base_cfg=base,
-        root_config=root,
-        n_workers=1,
-    )
+    # Use the real_resources non-sweep path (all 6 units, no per-n sweep).
+    saved_counts = m2.RUN_REAL_COUNTS
+    try:
+        m2.RUN_REAL_COUNTS = None
+        runs, summary = run_fireline_experiments(
+            seeds=[0],
+            scenarios=["calm"],
+            variants=["baseline", "+priority"],
+            base_cfg=base,
+            root_config=root,
+            n_workers=1,
+        )
+        assert base == base_before
+        assert root_agents == root_flag_before
+        assert set(runs["config_source"]) == {"real_resources"}
+        assert len(runs) == 2
+        assert set(summary["config_source"]) == {"real_resources"}
+    finally:
+        m2.RUN_REAL_COUNTS = saved_counts
     assert base == base_before
     assert root_agents == root_flag_before
     assert set(runs["config_source"]) == {"real_resources"}

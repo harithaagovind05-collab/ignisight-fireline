@@ -87,7 +87,7 @@ def test_orders_are_valid_and_targets_are_in_grid(tmp_path=None):
             assert state["fire_state"][row, col] == 1
 
 
-def test_baseline_repeats_nearest_target_and_cooldown_gets_hold():
+def test_cooldown_unit_has_no_order_in_orders_list():
     cfg = _cfg(None)
     state = _state(
         burning=[(20, 20, 1), (50, 50, 1)],
@@ -98,10 +98,75 @@ def test_baseline_repeats_nearest_target_and_cooldown_gets_hold():
         ],
     )
     orders = BaselineFirelineStrategy(cfg).act(state, 0)["orders"]
+    ids_in_orders = {order["unit_id"] for order in orders}
+    assert ids_in_orders == {"u1", "u2"}
+    assert "u3" not in ids_in_orders
+
+    # A ready unit with no burning cell also gets no order.
+    state2 = _state(
+        burning=[],
+        units=[
+            {"id": "u1", "pos": (20, 19), "cooldown_remaining": 0},
+        ],
+    )
+    orders2 = BaselineFirelineStrategy(cfg).act(state2, 0)["orders"]
+    assert orders2 == []
+
+
+def test_priority_cooldown_and_no_target_units_have_no_order():
+    cfg = _sim_cfg()
+    cfg["agents"] = {"use_firebreaks": True, "max_firebreak_units": 1, "firebreak_distance": 2}
+    state = _priority_state(
+        burning=[(20, 20, 1)],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+            {"id": "u2", "pos": (18, 46), "speed": 3.0, "cooldown_remaining": 2},
+            {"id": "u3", "pos": (46, 46), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    state["weather"]["wind_dir_deg"] = 270.0
+    orders = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
+    ids_in_orders = {order["unit_id"] for order in orders}
+    assert "u2" not in ids_in_orders
+
+    # Also confirm the no-target case does not emit a target=None hold.
+    state3 = _priority_state(
+        burning=[],
+        units=[
+            {"id": "u1", "pos": (18, 18), "speed": 3.0, "cooldown_remaining": 0},
+        ],
+    )
+    orders3 = PriorityFirelineStrategy(cfg).act(state3, 0)["orders"]
+    assert all(order["target"] is not None for order in orders3)
+    assert orders3 == []
+
+
+def test_baseline_repeats_nearest_target_and_cooldown_gets_hold():
+    cfg = _cfg(None)
+    state = _state(
+        burning=[(20, 20, 1), (55, 55, 1)],
+        units=[
+            {"id": "u1", "pos": (20, 22), "cooldown_remaining": 0},
+            {"id": "u2", "pos": (50, 50), "cooldown_remaining": 0},
+            {"id": "u3", "pos": (20, 20), "cooldown_remaining": 1},
+        ],
+    )
+    orders = BaselineFirelineStrategy(cfg).act(state, 0)["orders"]
     by_id = {order["unit_id"]: order for order in orders}
-    assert by_id["u1"]["target"] == (20, 20)
-    assert by_id["u2"]["target"] == (20, 20)
-    assert by_id["u3"] == {"unit_id": "u3", "target": None, "action": "hold"}
+    # Cooldown units are omitted from the orders list entirely, not given a
+    # hold/target=None order that fireline/sim/units.py would reject as
+    # "invalid target".
+    assert "u3" not in by_id
+    assert by_id["u1"] == {
+        "unit_id": "u1",
+        "target": (20, 20),
+        "action": "suppress",
+    }
+    assert by_id["u2"] == {
+        "unit_id": "u2",
+        "target": (55, 55),
+        "action": "suppress",
+    }
 
 
 def test_ready_units_always_suppress_with_target():
@@ -491,7 +556,9 @@ def test_firebreak_unit_limit_and_no_duplicate_targets():
     )
     orders2 = PriorityFirelineStrategy(cfg).act(state, 0)["orders"]
     by_id = {o["unit_id"]: o for o in orders2}
-    assert by_id["u5"]["target"] is None
+    # Cooldown units now produce no order at all, instead of a rejected
+    # hold/target=None order.
+    assert "u5" not in by_id
     orders_off = PriorityFirelineStrategy(_sim_cfg()).act(state, 0)["orders"]
     assert not [o for o in orders_off if o["action"] == "firebreak"]
 
@@ -599,9 +666,14 @@ def test_cooldown_unit_keeps_target_in_memory():
 
     state["units"][0]["cooldown_remaining"] = 2
     state["fire_state"][20, 18] = 2  # old target burnt while unit is cooling
-    order = strategy.act(state, 1)["orders"][0]
-    assert order["target"] is None and order["action"] == "hold"
+    orders = strategy.act(state, 1)["orders"]
+    # Cooldown units now produce no order, but memory and change counts still apply.
+    assert orders == []
     assert strategy.targets["u1"] == ("suppress", (20, 18))
+    # No order is submitted for the cooldown unit, so this path does not count as
+    # a forced change either.
+    assert strategy.forced_changes["u1"] == 0
+    assert strategy.target_changes["u1"] == 0
 
 
 def test_max_acting_units_per_step_caps_actions():
@@ -679,7 +751,10 @@ def test_replanning_target_to_none_is_not_counted():
 
     state["fire_state"][:] = 0
     orders = strategy.act(state, 1)["orders"]
-    assert orders[0]["target"] is None
+    # No front cells -> no orders; the forced-change counter stays at 0 because
+    # this path omits the order entirely rather than submitting a rejected
+    # hold/target=None order.
+    assert orders == []
     assert strategy.target_changes["u1"] == 0
     assert strategy.forced_changes["u1"] == 0
     assert strategy.voluntary_switches["u1"] == 0
