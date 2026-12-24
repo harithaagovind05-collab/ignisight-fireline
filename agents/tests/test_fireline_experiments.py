@@ -241,8 +241,8 @@ def test_run_unit_sensitivity_returns_rows_and_keeps_shared_cfg():
     assert {"scenario", "unit_count", "variant", "mean", "median",
             "stopped_small_pct"} <= set(burned.columns)
     assert len(burned) == 2 * 2
-    # The base config must still have 4 units.
-    assert len(base["units"]) == 4
+    # The base config must not be mutated by run_unit_sensitivity.
+    assert len(base["units"]) == len(before["units"])
 
 
 def test_multiprocessing_matches_serial_for_same_seeds():
