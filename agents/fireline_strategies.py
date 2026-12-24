@@ -275,6 +275,19 @@ class PriorityFirelineStrategy(BaseStrategy):
         # Load the 8-direction prior once; state may supply a 3D or 2D prior.
         self.prior_3d = load_spread_prior()
         self.prior_by_offset = spread_prior_by_offset(self.prior_3d)
+        # Wind-shift replan event log: (step, reason) pairs for the contract,
+        # plus details for reports. Only filled when use_replanning is true
+        # and a real target change follows a large wind direction jump.
+        self.replan_events: list[tuple[int, str]] = []
+        self.replan_event_details: list[dict] = []
+        self.replan_wind_event_threshold_deg = float(
+            agents.get(
+                "replan_wind_event_threshold_deg",
+                cfg.get("replan_wind_event_threshold_deg", 30.0),
+            )
+        )
+        self._last_wind_dir: float | None = None
+        self._wind_jump_pending: dict | None = None
         self.targets: dict[str, tuple[str, tuple[int, int]]] = {}
         self.target_changes: dict[str, int] = {}
         self.forced_changes: dict[str, int] = {}
@@ -286,6 +299,10 @@ class PriorityFirelineStrategy(BaseStrategy):
         self.target_changes = {}
         self.forced_changes = {}
         self.voluntary_switches = {}
+        self.replan_events = []
+        self.replan_event_details = []
+        self._last_wind_dir = None
+        self._wind_jump_pending = None
 
     def spread_threat(self, state: dict) -> np.ndarray:
         """Per-cell threat from real layers, fuel_table, wind/slope and prior."""
@@ -682,6 +699,40 @@ class PriorityFirelineStrategy(BaseStrategy):
                 else:
                     self.voluntary_switches[uid] += 1
                 self.target_changes[uid] += 1
+        # Log a replan event only when a large wind direction jump has
+        # happened and the targets actually changed after it.
+        if self.use_replanning:
+            weather = state.get("weather") or {}
+            if weather.get("wind_dir_deg") is not None:
+                cur_wind = float(weather["wind_dir_deg"])
+                if self._last_wind_dir is not None:
+                    jump = abs(
+                        ((cur_wind - self._last_wind_dir + 180.0) % 360.0) - 180.0
+                    )
+                    if jump >= self.replan_wind_event_threshold_deg:
+                        self._wind_jump_pending = {
+                            "from_deg": self._last_wind_dir,
+                            "to_deg": cur_wind,
+                            "jump_step": t,
+                        }
+                self._last_wind_dir = cur_wind
+                old_targets = self.targets
+                changed = sorted(
+                    uid
+                    for uid in set(old_targets) | set(new_targets)
+                    if old_targets.get(uid) != new_targets.get(uid)
+                )
+                if self._wind_jump_pending is not None and changed:
+                    self.replan_events.append((int(t), "wind_shift"))
+                    self.replan_event_details.append({
+                        "step": int(t),
+                        "reason": "wind_shift",
+                        "wind_dir_from_deg": self._wind_jump_pending["from_deg"],
+                        "wind_dir_to_deg": self._wind_jump_pending["to_deg"],
+                        "jump_step": int(self._wind_jump_pending["jump_step"]),
+                        "units_changed": changed,
+                    })
+                    self._wind_jump_pending = None
         self.targets = new_targets
 
         orders = []

@@ -1,0 +1,472 @@
+{
+  "scenario_id": "windy_shift_override",
+  "wind_shift_step": 72,
+  "wind_shift_deg": 90.0,
+  "seeds": [
+    7,
+    13,
+    21,
+    42,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124
+  ],
+  "strategies": [
+    "none",
+    "nearest",
+    "risk",
+    "priority",
+    "priority_replanning"
+  ],
+  "git_commit": "33778720e731660972eaa6152e3b94e0b3890b6f",
+  "python_version": "3.11.18",
+  "numpy_version": "1.26.0",
+  "summary": [
+    {
+      "strategy": "none",
+      "seeds": 30,
+      "burned_mean": 3572.133333333333,
+      "burned_std": 33.44963618515963,
+      "burned_gained_before_72": 2262.233333333333,
+      "burned_gained_after_72": 1309.9,
+      "not_contained_rate": 0.19999999999999996,
+      "replan_events_mean": 0.0
+    },
+    {
+      "strategy": "nearest",
+      "seeds": 30,
+      "burned_mean": 2993.2,
+      "burned_std": 399.16709836081566,
+      "burned_gained_before_72": 1566.8333333333333,
+      "burned_gained_after_72": 1426.3666666666666,
+      "not_contained_rate": 0.6666666666666667,
+      "replan_events_mean": 0.0
+    },
+    {
+      "strategy": "risk",
+      "seeds": 30,
+      "burned_mean": 2884.133333333333,
+      "burned_std": 757.2820152193717,
+      "burned_gained_before_72": 1782.0666666666666,
+      "burned_gained_after_72": 1102.0666666666666,
+      "not_contained_rate": 0.0,
+      "replan_events_mean": 0.0
+    },
+    {
+      "strategy": "priority",
+      "seeds": 30,
+      "burned_mean": 2884.133333333333,
+      "burned_std": 757.2820152193717,
+      "burned_gained_before_72": 1782.0666666666666,
+      "burned_gained_after_72": 1102.0666666666666,
+      "not_contained_rate": 0.0,
+      "replan_events_mean": 0.0
+    },
+    {
+      "strategy": "priority_replanning",
+      "seeds": 30,
+      "burned_mean": 2870.4,
+      "burned_std": 741.6603274945414,
+      "burned_gained_before_72": 1759.7333333333333,
+      "burned_gained_after_72": 1110.6666666666667,
+      "not_contained_rate": 0.033333333333333326,
+      "replan_events_mean": 0.9333333333333333
+    }
+  ],
+  "replan_details": {
+    "priority_replanning_7": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U3",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_13": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2"
+        ]
+      }
+    ],
+    "priority_replanning_21": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U3",
+          "U4",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_42": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U3",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_99": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U5",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_100": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U3",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_101": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_102": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2"
+        ]
+      }
+    ],
+    "priority_replanning_103": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_104": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_106": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U4"
+        ]
+      }
+    ],
+    "priority_replanning_107": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U4",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_108": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U3",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_109": [
+      {
+        "step": 73,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U1",
+          "U2",
+          "U3",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_110": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U4",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_111": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U1",
+          "U4"
+        ]
+      }
+    ],
+    "priority_replanning_112": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_114": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U4",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_115": [
+      {
+        "step": 73,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U5"
+        ]
+      }
+    ],
+    "priority_replanning_116": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U4",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_117": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U1",
+          "U2",
+          "U4"
+        ]
+      }
+    ],
+    "priority_replanning_118": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_119": [
+      {
+        "step": 73,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U3"
+        ]
+      }
+    ],
+    "priority_replanning_120": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U3",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_121": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U3"
+        ]
+      }
+    ],
+    "priority_replanning_122": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U4",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_123": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U1",
+          "U4",
+          "U6"
+        ]
+      }
+    ],
+    "priority_replanning_124": [
+      {
+        "step": 72,
+        "reason": "wind_shift",
+        "wind_dir_from_deg": 94.61816010227466,
+        "wind_dir_to_deg": 184.4687625133367,
+        "jump_step": 72,
+        "units_changed": [
+          "U2",
+          "U3",
+          "U4"
+        ]
+      }
+    ]
+  }
+}

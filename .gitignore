@@ -108,3 +108,6 @@ data/core/
 
 # Strategy selection outputs (whitelist CSVs)
 !fireline/outputs/strategy_selection_*.csv
+
+# Wind-shift override outputs (whitelist CSVs)
+!fireline/outputs/wind_override/*.csv

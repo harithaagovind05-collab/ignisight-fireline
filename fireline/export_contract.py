@@ -457,8 +457,14 @@ def _object_array(items: list) -> np.ndarray:
 
 
 def export_run(result: dict, cfg: dict, strategy_name: str, seed: int,
-               out_dir: str | Path) -> Path:
-    """Write ``results/{strategy}_{seed}.npz`` per contract section 5."""
+               out_dir: str | Path, extra_arrays: dict | None = None,
+               replan_events=None, filename: str | None = None) -> Path:
+    """Write ``results/{strategy}_{seed}.npz`` per contract section 5.
+
+    ``extra_arrays`` adds extra named arrays. ``replan_events`` overrides
+    the default empty replan event list (must be an iterable of
+    ``(step, reason)`` pairs). ``filename`` overrides the output file name.
+    """
     name = normalize_strategy_name(strategy_name)
     out = Path(out_dir)
     results_dir = out / "results"
@@ -476,7 +482,7 @@ def export_run(result: dict, cfg: dict, strategy_name: str, seed: int,
     ds_arr = np.empty((), dtype=object)
     ds_arr[()] = _data_sources_for(cfg)
     scenario = result.get("scenario") or cfg.get("_scenario_name")
-    path = results_dir / f"{name}_{int(seed)}.npz"
+    path = results_dir / (filename or f"{name}_{int(seed)}.npz")
     ignited = _ignition_cells_for(cfg, result)
     extra = {
         "wind_schedule": _wind_schedule_array(result, n_steps, cfg=cfg),
@@ -488,12 +494,18 @@ def export_run(result: dict, cfg: dict, strategy_name: str, seed: int,
         ),
     }
     extra["scenario_id"] = np.asarray(str(scenario) if scenario else "")
+    if extra_arrays:
+        extra.update(extra_arrays)
+    if replan_events is None:
+        events_arr = np.empty(0, dtype=object)
+    else:
+        events_arr = _object_array([(int(t), str(reason)) for t, reason in replan_events])
     np.savez(
         path,
         fire_state=fs.astype(np.int8),
         unit_positions=up.astype(np.int16),
         unit_actions=_object_array(actions),
-        replan_events=np.empty(0, dtype=object),
+        replan_events=events_arr,
         metrics=metrics_arr,
         **extra,
     )

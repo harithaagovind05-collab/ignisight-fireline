@@ -319,4 +319,6 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         "weather_used": weather_used,
         "ignition_cells": ignition_cells,
         "scenario": cfg.get("_scenario_name"),
+        # Strategy-recorded replan events (empty when the strategy has none).
+        "replan_events": list(getattr(strategy, "replan_events", []) or []),
     }

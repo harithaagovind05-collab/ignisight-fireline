@@ -6,6 +6,26 @@ import math
 
 
 def weather_at(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
+    """Return weather at simulation step ``t``, plus any ``wind_override``.
+
+    Optional top-level config key ``wind_override``::
+
+        {"shift_step": 72, "shift_deg": 90.0}
+
+    rotates the wind FROM direction by ``shift_deg`` at every step
+    ``t >= shift_step`` (mod 360). Speed and moisture are unchanged. It is
+    off when the key is absent or ``shift_step`` is None, so the default
+    weather is unchanged.
+    """
+    ws, wd, ms = _weather_at_base(t, cfg, rng)
+    ov = cfg.get("wind_override")
+    if isinstance(ov, dict) and ov.get("shift_step") is not None:
+        if int(t) >= int(ov["shift_step"]):
+            wd = (float(wd) + float(ov.get("shift_deg", 90.0))) % 360.0
+    return ws, wd, ms
+
+
+def _weather_at_base(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
     """Return weather at simulation step ``t``.
 
     Wind direction is the direction the wind blows FROM (meteorological,
