@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import plotly.graph_objects as go
 
-from src.viz import player
+from src.viz import player, theme
 
 
 def build_grid_figure(
@@ -120,11 +120,11 @@ def build_grid_figure(
                 color=colors,
                 symbol=symbols,
                 size=11,
-                line=dict(color="#FFFFFF", width=1.5),
+                line=dict(color="#0F1115", width=1.5),
             ),
             text=[str(k) for k in range(n_units)],
             textposition="top center",
-            textfont=dict(color="#000000", size=10),
+            textfont=dict(color="#F8FAFC", size=10),
             hovertext=hover,
             hoverinfo="text",
             showlegend=False,
@@ -133,7 +133,7 @@ def build_grid_figure(
 
     # 6. One fixed legend: unburnt, burning, burnt, protected/firebreak.
     for item in player.fire_legend():
-        edge = "#4D4D4D" if item["key"] == "unburnt" else "#FFFFFF"
+        edge = "#4B5563" if item["key"] == "unburnt" else "rgba(237,237,237,0.35)"
         fig.add_trace(go.Scatter(
             x=[None],
             y=[None],
@@ -160,30 +160,34 @@ def build_grid_figure(
                 x=x1, y=y1, ax=x0, ay=y0,
                 xref="x", yref="y", axref="x", ayref="y",
                 showarrow=True, arrowhead=3, arrowsize=1.2, arrowwidth=2.5, text="",
-                arrowcolor="#0072B2",
+                arrowcolor="#38BDF8",
             ))
             annotations.append(dict(
                 x=cx, y=max(cy - length / 2.0 - 0.8, 0.2),
                 xref="x", yref="y", showarrow=False,
                 text=f"{speed:.1f} km/h",
-                font=dict(color="#0072B2", size=11),
-                bgcolor="rgba(255,255,255,0.65)",
+                font=dict(color="#38BDF8", size=11),
+                bgcolor="rgba(17,19,23,0.82)",
+                bordercolor="rgba(56,189,248,0.35)",
+                borderwidth=1,
+                borderpad=3,
             ))
 
     fig.update_layout(
         height=int(height_px),
         margin=dict(l=4, r=4, t=24, b=4),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
         shapes=shapes,
         annotations=annotations,
         legend=dict(
             orientation="h",
             yanchor="bottom", y=1.01,
             xanchor="left", x=0,
-            bgcolor="rgba(255,255,255,0)",
-            font=dict(size=12),
+            bgcolor="rgba(0,0,0,0)",
+            font=dict(size=12, color=theme.TEXT),
         ),
+        paper_bgcolor=theme.CARD_BG,
+        plot_bgcolor=theme.CARD_BG,
+        font=dict(color=theme.TEXT),
         xaxis=dict(range=[-0.5, size - 0.5], showgrid=False, zeroline=False,
                    showticklabels=False, constrain="domain"),
         yaxis=dict(range=[-0.5, size - 0.5], showgrid=False, zeroline=False,
@@ -199,14 +203,15 @@ def build_feature_importance_figure(metrics: dict | None) -> go.Figure | None:
         return None
     features = list(fi.keys())
     values = [float(fi[key]) for key in features]
-    fig = go.Figure(go.Bar(x=features, y=values, marker_color="#0072B2"))
+    fig = go.Figure(go.Bar(x=features, y=values, marker_color=theme.ACCENT))
     fig.update_layout(
-        height=300,
-        margin=dict(l=10, r=10, t=30, b=10),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
-        xaxis_title="Feature",
-        yaxis_title="Importance",
+        height=320,
+        margin=dict(l=64, r=20, t=35, b=50),
+        paper_bgcolor=theme.CARD_BG,
+        plot_bgcolor=theme.CARD_BG,
+        font=dict(color=theme.TEXT, size=13),
+        xaxis=dict(title="Feature", gridcolor=theme.GRID_LINE, color=theme.MUTED),
+        yaxis=dict(title="Importance", gridcolor=theme.GRID_LINE, color=theme.MUTED),
     )
     return fig
 
@@ -220,7 +225,7 @@ def build_replan_timeline(events: list, n_steps: int, current_step: int, height_
         x=[0, n_steps],
         y=[0, 0],
         mode="lines",
-        line=dict(color="#BFBFBF", width=3),
+        line=dict(color="#343A46", width=2),
         showlegend=False,
         hoverinfo="skip",
     ))
@@ -230,8 +235,8 @@ def build_replan_timeline(events: list, n_steps: int, current_step: int, height_
             x=[o["step"] for o in options],
             y=[0] * len(options),
             mode="markers",
-            marker=dict(symbol="diamond", size=11, color="#D55E00",
-                        line=dict(color="#FFFFFF", width=1)),
+            marker=dict(symbol="diamond", size=10, color=theme.ACCENT,
+                        line=dict(color=theme.TEXT, width=1)),
             hovertext=[o["label"] for o in options],
             hoverinfo="text",
             showlegend=False,
@@ -239,14 +244,14 @@ def build_replan_timeline(events: list, n_steps: int, current_step: int, height_
     fig.add_shape(
         type="line",
         x0=current_step, x1=current_step,
-        y0=-0.6, y1=0.6,
-        line=dict(color="#0072B2", width=3),
+        y0=-0.55, y1=0.55,
+        line=dict(color=theme.ACCENT, width=2.5),
     )
     fig.update_layout(
         height=int(height_px),
         margin=dict(l=4, r=4, t=4, b=4),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
+        paper_bgcolor=theme.CARD_BG,
+        plot_bgcolor=theme.CARD_BG,
         showlegend=False,
         xaxis=dict(range=[-0.5, n_steps + 0.5], showgrid=False, zeroline=False,
                    showticklabels=False),

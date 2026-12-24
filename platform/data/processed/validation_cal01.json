@@ -1,0 +1,1654 @@
+{
+  "schema_version": "1.0",
+  "scenario": "CAL01",
+  "grid_size": 64,
+  "burnable_cells": 3890,
+  "cutoffs": [
+    18,
+    30,
+    42,
+    54,
+    66
+  ],
+  "sources": [
+    "models/fire_sim_params.json",
+    "docs/fire_sim_eval.json",
+    "docs/orientation_check.json",
+    "fireline/outputs/core_calibration.json",
+    "docs/blackout_state_estimator_loco.json",
+    "docs/blackout_state_estimator_robustness.json",
+    "docs/blackout_reliability.json",
+    "docs/blackout_forecast_results.json"
+  ],
+  "fire_sim": {
+    "model": "fire_sim",
+    "description": "Blackout simulator (src/core/fire_sim.py): three parameters calibrated on cutoffs 18/30/42 and checked on 54/66; single scenario, so calibration, not independent validation.",
+    "fitted_parameters": {
+      "K": 5,
+      "logit_offset": 0.0,
+      "wind_scale": 0.5
+    },
+    "per_cutoff": [
+      {
+        "cutoff": 18,
+        "truth_affected_count": 170,
+        "sim_affected_mean": 171.435,
+        "pct_error_affected": 0.8441,
+        "roc_auc_affected": 0.987371,
+        "brier_affected": 0.018802,
+        "centroid_error_cells": 3.2545,
+        "truth_centroid": [
+          29.0706,
+          27.8824
+        ],
+        "sim_centroid": [
+          29.5187,
+          31.1059
+        ],
+        "truth_burning_count": 94,
+        "sim_burning_mean": 76.82
+      },
+      {
+        "cutoff": 30,
+        "truth_affected_count": 569,
+        "sim_affected_mean": 549.895,
+        "pct_error_affected": -3.3576,
+        "roc_auc_affected": 0.963358,
+        "brier_affected": 0.05474,
+        "centroid_error_cells": 5.0245,
+        "truth_centroid": [
+          30.2478,
+          26.5149
+        ],
+        "sim_centroid": [
+          29.8223,
+          31.5214
+        ],
+        "truth_burning_count": 209,
+        "sim_burning_mean": 151.595
+      },
+      {
+        "cutoff": 42,
+        "truth_affected_count": 1211,
+        "sim_affected_mean": 1182.23,
+        "pct_error_affected": -2.3757,
+        "roc_auc_affected": 0.92295,
+        "brier_affected": 0.104113,
+        "centroid_error_cells": 6.5264,
+        "truth_centroid": [
+          34.5153,
+          26.332
+        ],
+        "sim_centroid": [
+          30.4279,
+          31.42
+        ],
+        "truth_burning_count": 338,
+        "sim_burning_mean": 245.285
+      },
+      {
+        "cutoff": 54,
+        "truth_affected_count": 2060,
+        "sim_affected_mean": 2090.48,
+        "pct_error_affected": 1.4796,
+        "roc_auc_affected": 0.847645,
+        "brier_affected": 0.165789,
+        "centroid_error_cells": 7.4117,
+        "truth_centroid": [
+          35.0524,
+          25.7243
+        ],
+        "sim_centroid": [
+          30.2495,
+          31.3691
+        ],
+        "truth_burning_count": 404,
+        "sim_burning_mean": 324.9
+      },
+      {
+        "cutoff": 66,
+        "truth_affected_count": 2920,
+        "sim_affected_mean": 3064.68,
+        "pct_error_affected": 4.9548,
+        "roc_auc_affected": 0.797238,
+        "brier_affected": 0.148626,
+        "centroid_error_cells": 4.5108,
+        "truth_centroid": [
+          32.0651,
+          27.087
+        ],
+        "sim_centroid": [
+          31.4238,
+          31.552
+        ],
+        "truth_burning_count": 398,
+        "sim_burning_mean": 312.57
+      }
+    ],
+    "uncalibrated_per_cutoff": [
+      {
+        "cutoff": 18,
+        "truth_affected_count": 170,
+        "sim_affected_mean": 193.65,
+        "pct_error_affected": 13.9118,
+        "roc_auc_affected": 0.989511,
+        "brier_affected": 0.01739,
+        "centroid_error_cells": 2.9327,
+        "truth_centroid": [
+          29.0706,
+          27.8824
+        ],
+        "sim_centroid": [
+          29.6634,
+          30.7545
+        ],
+        "truth_burning_count": 94,
+        "sim_burning_mean": 104.595
+      },
+      {
+        "cutoff": 30,
+        "truth_affected_count": 569,
+        "sim_affected_mean": 645.68,
+        "pct_error_affected": 13.4763,
+        "roc_auc_affected": 0.958189,
+        "brier_affected": 0.062933,
+        "centroid_error_cells": 5.5131,
+        "truth_centroid": [
+          30.2478,
+          26.5149
+        ],
+        "sim_centroid": [
+          30.4778,
+          32.0232
+        ],
+        "truth_burning_count": 209,
+        "sim_burning_mean": 216.875
+      },
+      {
+        "cutoff": 42,
+        "truth_affected_count": 1211,
+        "sim_affected_mean": 1360.645,
+        "pct_error_affected": 12.3571,
+        "roc_auc_affected": 0.924602,
+        "brier_affected": 0.110882,
+        "centroid_error_cells": 6.6059,
+        "truth_centroid": [
+          34.5153,
+          26.332
+        ],
+        "sim_centroid": [
+          31.0886,
+          31.9796
+        ],
+        "truth_burning_count": 338,
+        "sim_burning_mean": 339.375
+      },
+      {
+        "cutoff": 54,
+        "truth_affected_count": 2060,
+        "sim_affected_mean": 2356.275,
+        "pct_error_affected": 14.3823,
+        "roc_auc_affected": 0.846892,
+        "brier_affected": 0.181608,
+        "centroid_error_cells": 7.6228,
+        "truth_centroid": [
+          35.0524,
+          25.7243
+        ],
+        "sim_centroid": [
+          30.6967,
+          31.98
+        ],
+        "truth_burning_count": 404,
+        "sim_burning_mean": 437.255
+      },
+      {
+        "cutoff": 66,
+        "truth_affected_count": 2920,
+        "sim_affected_mean": 3452.37,
+        "pct_error_affected": 18.2318,
+        "roc_auc_affected": 0.714629,
+        "brier_affected": 0.187265,
+        "centroid_error_cells": 4.8731,
+        "truth_centroid": [
+          32.0651,
+          27.087
+        ],
+        "sim_centroid": [
+          31.9166,
+          31.9579
+        ],
+        "truth_burning_count": 398,
+        "sim_burning_mean": 432.675
+      }
+    ]
+  },
+  "fireline_fitted": {
+    "model": "fireline_fitted",
+    "description": "Dashboard engine (fireline/): two parameters tuned on CAL01 cutoffs 18/30/42 and checked on 54/66; the base burn duration was set earlier using all checkpoints; single scenario, so calibration, not validation.",
+    "fitted_parameters": {
+      "features": [
+        "fuel_density",
+        "moisture",
+        "slope_deg",
+        "wind_toward_target_ms",
+        "distance_m"
+      ],
+      "intercept": -1.128282428964302,
+      "coefficients": {
+        "fuel_density": 3.1688582424021363,
+        "moisture": -5.329644300501089,
+        "slope_deg": 0.046679514943602014,
+        "wind_toward_target_ms": 0.1228925225525486,
+        "distance_m": -0.008825737283570412
+      },
+      "moisture_fill_train_median": 0.277,
+      "split": {
+        "seed": 42,
+        "test_fraction": 0.2,
+        "n_train": 9600,
+        "n_test": 2400,
+        "base_rate_train": 0.20072916666666665,
+        "base_rate_test": 0.18041666666666667
+      },
+      "holdout": {
+        "roc_auc": 0.8268250615525689,
+        "log_loss": 0.36333866432883044,
+        "brier": 0.11520666651663032,
+        "train_log_loss": 0.3722193986101872
+      },
+      "signs_ok": {
+        "slope_deg_positive": true,
+        "wind_toward_target_ms_positive": true,
+        "moisture_negative": true,
+        "fuel_density_positive": true,
+        "distance_m_negative": true
+      },
+      "baseline_params": {
+        "burn_steps": 4,
+        "logit_offset": 0.0,
+        "wind_speed_scale": 1.0,
+        "burn_steps_slope": 0.0
+      },
+      "tuned_best": {
+        "burn_steps": 4,
+        "logit_offset": 0.0,
+        "wind_speed_scale": 0.9,
+        "burn_steps_slope": 0.015,
+        "loss": 0.28547046106019786
+      },
+      "train_cutoffs": [
+        18,
+        30,
+        42
+      ],
+      "heldout_cutoffs": [
+        54,
+        66
+      ]
+    },
+    "per_cutoff_before_tuning": [
+      {
+        "cutoff": 18,
+        "is_heldout": false,
+        "truth_affected_count": 170.0,
+        "sim_affected_mean": 180.4667,
+        "pct_error_affected": 6.1569,
+        "roc_auc_affected": 0.993914,
+        "brier_affected": 0.013564,
+        "truth_burning_count": 94.0,
+        "sim_burning_mean": 61.5
+      },
+      {
+        "cutoff": 30,
+        "is_heldout": false,
+        "truth_affected_count": 569.0,
+        "sim_affected_mean": 562.8333,
+        "pct_error_affected": -1.0838,
+        "roc_auc_affected": 0.987168,
+        "brier_affected": 0.034729,
+        "truth_burning_count": 209.0,
+        "sim_burning_mean": 116.3
+      },
+      {
+        "cutoff": 42,
+        "is_heldout": false,
+        "truth_affected_count": 1211.0,
+        "sim_affected_mean": 1177.7667,
+        "pct_error_affected": -2.7443,
+        "roc_auc_affected": 0.975489,
+        "brier_affected": 0.060001,
+        "truth_burning_count": 338.0,
+        "sim_burning_mean": 178.9
+      },
+      {
+        "cutoff": 54,
+        "is_heldout": true,
+        "truth_affected_count": 2060.0,
+        "sim_affected_mean": 1905.5,
+        "pct_error_affected": -7.5,
+        "roc_auc_affected": 0.952778,
+        "brier_affected": 0.091071,
+        "truth_burning_count": 404.0,
+        "sim_burning_mean": 177.0
+      },
+      {
+        "cutoff": 66,
+        "is_heldout": true,
+        "truth_affected_count": 2920.0,
+        "sim_affected_mean": 2529.1667,
+        "pct_error_affected": -13.3847,
+        "roc_auc_affected": 0.942479,
+        "brier_affected": 0.094833,
+        "truth_burning_count": 398.0,
+        "sim_burning_mean": 133.7
+      }
+    ],
+    "per_cutoff_train_only": [
+      {
+        "cutoff": 18,
+        "is_heldout": false,
+        "truth_affected_count": 170.0,
+        "sim_affected_mean": 178.4667,
+        "pct_error_affected": 4.9804,
+        "roc_auc_affected": 0.994205,
+        "brier_affected": 0.013109,
+        "truth_burning_count": 94.0,
+        "sim_burning_mean": 60.4667
+      },
+      {
+        "cutoff": 30,
+        "is_heldout": false,
+        "truth_affected_count": 569.0,
+        "sim_affected_mean": 560.6,
+        "pct_error_affected": -1.4763,
+        "roc_auc_affected": 0.987666,
+        "brier_affected": 0.033697,
+        "truth_burning_count": 209.0,
+        "sim_burning_mean": 115.7333
+      },
+      {
+        "cutoff": 42,
+        "is_heldout": false,
+        "truth_affected_count": 1211.0,
+        "sim_affected_mean": 1193.2667,
+        "pct_error_affected": -1.4644,
+        "roc_auc_affected": 0.975271,
+        "brier_affected": 0.060018,
+        "truth_burning_count": 338.0,
+        "sim_burning_mean": 250.0667
+      },
+      {
+        "cutoff": 54,
+        "is_heldout": true,
+        "truth_affected_count": 2060.0,
+        "sim_affected_mean": 2077.5,
+        "pct_error_affected": 0.8495,
+        "roc_auc_affected": 0.949397,
+        "brier_affected": 0.090168,
+        "truth_burning_count": 404.0,
+        "sim_burning_mean": 305.1333
+      },
+      {
+        "cutoff": 66,
+        "is_heldout": true,
+        "truth_affected_count": 2920.0,
+        "sim_affected_mean": 2833.1667,
+        "pct_error_affected": -2.9737,
+        "roc_auc_affected": 0.934323,
+        "brier_affected": 0.080902,
+        "truth_burning_count": 398.0,
+        "sim_burning_mean": 210.3333
+      }
+    ],
+    "per_cutoff_after_tuning": [
+      {
+        "cutoff": 18,
+        "is_heldout": false,
+        "truth_affected_count": 170.0,
+        "sim_affected_mean": 178.4667,
+        "pct_error_affected": 4.9804,
+        "roc_auc_affected": 0.994205,
+        "brier_affected": 0.013109,
+        "truth_burning_count": 94.0,
+        "sim_burning_mean": 60.4667
+      },
+      {
+        "cutoff": 30,
+        "is_heldout": false,
+        "truth_affected_count": 569.0,
+        "sim_affected_mean": 560.6,
+        "pct_error_affected": -1.4763,
+        "roc_auc_affected": 0.987666,
+        "brier_affected": 0.033697,
+        "truth_burning_count": 209.0,
+        "sim_burning_mean": 115.7333
+      },
+      {
+        "cutoff": 42,
+        "is_heldout": false,
+        "truth_affected_count": 1211.0,
+        "sim_affected_mean": 1193.2667,
+        "pct_error_affected": -1.4644,
+        "roc_auc_affected": 0.975271,
+        "brier_affected": 0.060018,
+        "truth_burning_count": 338.0,
+        "sim_burning_mean": 250.0667
+      },
+      {
+        "cutoff": 54,
+        "is_heldout": true,
+        "truth_affected_count": 2060.0,
+        "sim_affected_mean": 2077.5,
+        "pct_error_affected": 0.8495,
+        "roc_auc_affected": 0.949397,
+        "brier_affected": 0.090168,
+        "truth_burning_count": 404.0,
+        "sim_burning_mean": 305.1333
+      },
+      {
+        "cutoff": 66,
+        "is_heldout": true,
+        "truth_affected_count": 2920.0,
+        "sim_affected_mean": 2833.1667,
+        "pct_error_affected": -2.9737,
+        "roc_auc_affected": 0.934323,
+        "brier_affected": 0.080902,
+        "truth_burning_count": 398.0,
+        "sim_burning_mean": 210.3333
+      }
+    ],
+    "heldout_54_66_comparison": [
+      {
+        "cutoff": 54,
+        "truth_affected_count": 2060.0,
+        "before_tuning_sim_affected": 1905.5,
+        "before_tuning_pct_error": -7.5,
+        "train_only_sim_affected": 2077.5,
+        "train_only_pct_error": 0.8495,
+        "after_tuning_sim_affected": 2077.5,
+        "after_tuning_pct_error": 0.8495
+      },
+      {
+        "cutoff": 66,
+        "truth_affected_count": 2920.0,
+        "before_tuning_sim_affected": 2529.1667,
+        "before_tuning_pct_error": -13.3847,
+        "train_only_sim_affected": 2833.1667,
+        "train_only_pct_error": -2.9737,
+        "after_tuning_sim_affected": 2833.1667,
+        "after_tuning_pct_error": -2.9737
+      }
+    ]
+  },
+  "blackout_state_estimation": {
+    "model": "fire_sim",
+    "description": "STEP 5a CAL01 LOCO state estimation comparing sim-only (A_sim), sensors-only (B_sensors), and logistic fusion (C_fused).",
+    "per_cutoff": [
+      {
+        "cutoff": 18,
+        "system": "A_sim",
+        "target": "burning",
+        "pr_auc": 0.297742,
+        "roc_auc": 0.971305,
+        "brier": 0.018437,
+        "expected_total": 76.44,
+        "true_count": 94,
+        "chance_level": 0.024165,
+        "pr_auc_over_chance": 12.3215
+      },
+      {
+        "cutoff": 18,
+        "system": "A_sim",
+        "target": "affected",
+        "pr_auc": 0.739213,
+        "roc_auc": 0.987068,
+        "brier": 0.019083,
+        "expected_total": 170.965,
+        "true_count": 170,
+        "chance_level": 0.043702,
+        "pr_auc_over_chance": 16.9149
+      },
+      {
+        "cutoff": 18,
+        "system": "B_sensors",
+        "target": "burning",
+        "pr_auc": 0.058348,
+        "roc_auc": 0.680689,
+        "brier": 0.029026,
+        "expected_total": 98.7246,
+        "true_count": 94,
+        "chance_level": 0.024165,
+        "pr_auc_over_chance": 2.4146
+      },
+      {
+        "cutoff": 18,
+        "system": "B_sensors",
+        "target": "affected",
+        "pr_auc": 0.117991,
+        "roc_auc": 0.694658,
+        "brier": 0.104926,
+        "expected_total": 808.0189,
+        "true_count": 170,
+        "chance_level": 0.043702,
+        "pr_auc_over_chance": 2.6999
+      },
+      {
+        "cutoff": 18,
+        "system": "C_fused",
+        "target": "burning",
+        "pr_auc": 0.25559,
+        "roc_auc": 0.960751,
+        "brier": 0.021705,
+        "expected_total": 205.1215,
+        "true_count": 94,
+        "chance_level": 0.024165,
+        "pr_auc_over_chance": 10.5771
+      },
+      {
+        "cutoff": 18,
+        "system": "C_fused",
+        "target": "affected",
+        "pr_auc": 0.720711,
+        "roc_auc": 0.978705,
+        "brier": 0.024176,
+        "expected_total": 339.4345,
+        "true_count": 170,
+        "chance_level": 0.043702,
+        "pr_auc_over_chance": 16.4916
+      },
+      {
+        "cutoff": 30,
+        "system": "A_sim",
+        "target": "burning",
+        "pr_auc": 0.183929,
+        "roc_auc": 0.867489,
+        "brier": 0.047728,
+        "expected_total": 151.955,
+        "true_count": 209,
+        "chance_level": 0.053728,
+        "pr_auc_over_chance": 3.4234
+      },
+      {
+        "cutoff": 30,
+        "system": "A_sim",
+        "target": "affected",
+        "pr_auc": 0.813701,
+        "roc_auc": 0.962821,
+        "brier": 0.055181,
+        "expected_total": 550.37,
+        "true_count": 569,
+        "chance_level": 0.146272,
+        "pr_auc_over_chance": 5.5629
+      },
+      {
+        "cutoff": 30,
+        "system": "B_sensors",
+        "target": "burning",
+        "pr_auc": 0.097275,
+        "roc_auc": 0.648399,
+        "brier": 0.058046,
+        "expected_total": 145.3535,
+        "true_count": 209,
+        "chance_level": 0.053728,
+        "pr_auc_over_chance": 1.8105
+      },
+      {
+        "cutoff": 30,
+        "system": "B_sensors",
+        "target": "affected",
+        "pr_auc": 0.307531,
+        "roc_auc": 0.712203,
+        "brier": 0.14613,
+        "expected_total": 1000.6452,
+        "true_count": 569,
+        "chance_level": 0.146272,
+        "pr_auc_over_chance": 2.1025
+      },
+      {
+        "cutoff": 30,
+        "system": "C_fused",
+        "target": "burning",
+        "pr_auc": 0.299638,
+        "roc_auc": 0.890308,
+        "brier": 0.043734,
+        "expected_total": 239.9889,
+        "true_count": 209,
+        "chance_level": 0.053728,
+        "pr_auc_over_chance": 5.577
+      },
+      {
+        "cutoff": 30,
+        "system": "C_fused",
+        "target": "affected",
+        "pr_auc": 0.854946,
+        "roc_auc": 0.967078,
+        "brier": 0.05068,
+        "expected_total": 628.7333,
+        "true_count": 569,
+        "chance_level": 0.146272,
+        "pr_auc_over_chance": 5.8449
+      },
+      {
+        "cutoff": 42,
+        "system": "A_sim",
+        "target": "burning",
+        "pr_auc": 0.171253,
+        "roc_auc": 0.767038,
+        "brier": 0.077025,
+        "expected_total": 248.93,
+        "true_count": 338,
+        "chance_level": 0.086889,
+        "pr_auc_over_chance": 1.9709
+      },
+      {
+        "cutoff": 42,
+        "system": "A_sim",
+        "target": "affected",
+        "pr_auc": 0.838779,
+        "roc_auc": 0.922217,
+        "brier": 0.104823,
+        "expected_total": 1186.465,
+        "true_count": 1211,
+        "chance_level": 0.311311,
+        "pr_auc_over_chance": 2.6943
+      },
+      {
+        "cutoff": 42,
+        "system": "B_sensors",
+        "target": "burning",
+        "pr_auc": 0.122796,
+        "roc_auc": 0.59288,
+        "brier": 0.091138,
+        "expected_total": 189.8577,
+        "true_count": 338,
+        "chance_level": 0.086889,
+        "pr_auc_over_chance": 1.4132
+      },
+      {
+        "cutoff": 42,
+        "system": "B_sensors",
+        "target": "affected",
+        "pr_auc": 0.563775,
+        "roc_auc": 0.73804,
+        "brier": 0.184935,
+        "expected_total": 1130.6944,
+        "true_count": 1211,
+        "chance_level": 0.311311,
+        "pr_auc_over_chance": 1.811
+      },
+      {
+        "cutoff": 42,
+        "system": "C_fused",
+        "target": "burning",
+        "pr_auc": 0.188924,
+        "roc_auc": 0.731363,
+        "brier": 0.07581,
+        "expected_total": 265.4971,
+        "true_count": 338,
+        "chance_level": 0.086889,
+        "pr_auc_over_chance": 2.1743
+      },
+      {
+        "cutoff": 42,
+        "system": "C_fused",
+        "target": "affected",
+        "pr_auc": 0.883605,
+        "roc_auc": 0.933225,
+        "brier": 0.092126,
+        "expected_total": 1159.0443,
+        "true_count": 1211,
+        "chance_level": 0.311311,
+        "pr_auc_over_chance": 2.8383
+      },
+      {
+        "cutoff": 54,
+        "system": "A_sim",
+        "target": "burning",
+        "pr_auc": 0.129747,
+        "roc_auc": 0.606504,
+        "brier": 0.097973,
+        "expected_total": 325.035,
+        "true_count": 404,
+        "chance_level": 0.103856,
+        "pr_auc_over_chance": 1.2493
+      },
+      {
+        "cutoff": 54,
+        "system": "A_sim",
+        "target": "affected",
+        "pr_auc": 0.851956,
+        "roc_auc": 0.846327,
+        "brier": 0.166777,
+        "expected_total": 2090.99,
+        "true_count": 2060,
+        "chance_level": 0.529563,
+        "pr_auc_over_chance": 1.6088
+      },
+      {
+        "cutoff": 54,
+        "system": "B_sensors",
+        "target": "burning",
+        "pr_auc": 0.107374,
+        "roc_auc": 0.507508,
+        "brier": 0.113791,
+        "expected_total": 237.2335,
+        "true_count": 404,
+        "chance_level": 0.103856,
+        "pr_auc_over_chance": 1.0339
+      },
+      {
+        "cutoff": 54,
+        "system": "B_sensors",
+        "target": "affected",
+        "pr_auc": 0.73726,
+        "roc_auc": 0.719634,
+        "brier": 0.257324,
+        "expected_total": 1271.6694,
+        "true_count": 2060,
+        "chance_level": 0.529563,
+        "pr_auc_over_chance": 1.3922
+      },
+      {
+        "cutoff": 54,
+        "system": "C_fused",
+        "target": "burning",
+        "pr_auc": 0.14051,
+        "roc_auc": 0.609791,
+        "brier": 0.094401,
+        "expected_total": 350.9564,
+        "true_count": 404,
+        "chance_level": 0.103856,
+        "pr_auc_over_chance": 1.3529
+      },
+      {
+        "cutoff": 54,
+        "system": "C_fused",
+        "target": "affected",
+        "pr_auc": 0.902997,
+        "roc_auc": 0.879602,
+        "brier": 0.146234,
+        "expected_total": 1951.7097,
+        "true_count": 2060,
+        "chance_level": 0.529563,
+        "pr_auc_over_chance": 1.7052
+      },
+      {
+        "cutoff": 66,
+        "system": "A_sim",
+        "target": "burning",
+        "pr_auc": 0.124306,
+        "roc_auc": 0.632548,
+        "brier": 0.103255,
+        "expected_total": 347.56,
+        "true_count": 398,
+        "chance_level": 0.102314,
+        "pr_auc_over_chance": 1.2149
+      },
+      {
+        "cutoff": 66,
+        "system": "A_sim",
+        "target": "affected",
+        "pr_auc": 0.90979,
+        "roc_auc": 0.784578,
+        "brier": 0.15348,
+        "expected_total": 3108.38,
+        "true_count": 2920,
+        "chance_level": 0.750643,
+        "pr_auc_over_chance": 1.212
+      },
+      {
+        "cutoff": 66,
+        "system": "B_sensors",
+        "target": "burning",
+        "pr_auc": 0.085631,
+        "roc_auc": 0.391663,
+        "brier": 0.116354,
+        "expected_total": 253.215,
+        "true_count": 398,
+        "chance_level": 0.102314,
+        "pr_auc_over_chance": 0.8369
+      },
+      {
+        "cutoff": 66,
+        "system": "B_sensors",
+        "target": "affected",
+        "pr_auc": 0.874741,
+        "roc_auc": 0.707007,
+        "brier": 0.338451,
+        "expected_total": 1377.5736,
+        "true_count": 2920,
+        "chance_level": 0.750643,
+        "pr_auc_over_chance": 1.1653
+      },
+      {
+        "cutoff": 66,
+        "system": "C_fused",
+        "target": "burning",
+        "pr_auc": 0.121616,
+        "roc_auc": 0.593944,
+        "brier": 0.098569,
+        "expected_total": 438.1286,
+        "true_count": 398,
+        "chance_level": 0.102314,
+        "pr_auc_over_chance": 1.1887
+      },
+      {
+        "cutoff": 66,
+        "system": "C_fused",
+        "target": "affected",
+        "pr_auc": 0.957038,
+        "roc_auc": 0.87888,
+        "brier": 0.122987,
+        "expected_total": 3009.9659,
+        "true_count": 2920,
+        "chance_level": 0.750643,
+        "pr_auc_over_chance": 1.275
+      }
+    ]
+  },
+  "blackout_robustness": {
+    "model": "fire_sim",
+    "description": "CAL01 source-removal ablation and 20% packet corruption sensitivity at cutoffs 30 and 54.",
+    "source_drop": [
+      {
+        "dropped_source": "none",
+        "cutoff": 30,
+        "pr_auc_burning": 0.29956357088295155,
+        "pr_auc_affected": 0.8584404989254263
+      },
+      {
+        "dropped_source": "none",
+        "cutoff": 54,
+        "pr_auc_burning": 0.14645637976676598,
+        "pr_auc_affected": 0.9028916428064016
+      },
+      {
+        "dropped_source": "DRONE_A",
+        "cutoff": 30,
+        "pr_auc_burning": 0.27722653669605735,
+        "pr_auc_affected": 0.8459857752503197
+      },
+      {
+        "dropped_source": "DRONE_A",
+        "cutoff": 54,
+        "pr_auc_burning": 0.1523629477402407,
+        "pr_auc_affected": 0.8962006350595423
+      },
+      {
+        "dropped_source": "DRONE_B",
+        "cutoff": 30,
+        "pr_auc_burning": 0.27599851031611694,
+        "pr_auc_affected": 0.8442258950333955
+      },
+      {
+        "dropped_source": "DRONE_B",
+        "cutoff": 54,
+        "pr_auc_burning": 0.14370579587934407,
+        "pr_auc_affected": 0.8947115599029342
+      },
+      {
+        "dropped_source": "SAT_A",
+        "cutoff": 30,
+        "pr_auc_burning": 0.306376733665697,
+        "pr_auc_affected": 0.8559242150540824
+      },
+      {
+        "dropped_source": "SAT_A",
+        "cutoff": 54,
+        "pr_auc_burning": 0.1481850857831017,
+        "pr_auc_affected": 0.9017527545037797
+      },
+      {
+        "dropped_source": "GROUND_A",
+        "cutoff": 30,
+        "pr_auc_burning": 0.2682796176607892,
+        "pr_auc_affected": 0.8639520586926529
+      },
+      {
+        "dropped_source": "GROUND_A",
+        "cutoff": 54,
+        "pr_auc_burning": 0.13754855182935488,
+        "pr_auc_affected": 0.9021769729829606
+      }
+    ],
+    "corruption_20pct": [
+      {
+        "cutoff": 30,
+        "pr_auc_burning": 0.2729262950419585,
+        "pr_auc_affected": 0.8522332749657776
+      },
+      {
+        "cutoff": 54,
+        "pr_auc_burning": 0.13649763076941077,
+        "pr_auc_affected": 0.8907343874338038
+      }
+    ]
+  },
+  "blackout_leakage_tests": {
+    "model": "fire_sim",
+    "description": "Future-packet invariance check (available_step > cutoff) on BLIND01 and BLIND02 plus unit tests.",
+    "blind_future_packet_check": {
+      "max_diff": 0.0,
+      "pass": true,
+      "by_scenario": {
+        "BLIND01": {
+          "max_diff": 0.0,
+          "pass": true
+        },
+        "BLIND02": {
+          "max_diff": 0.0,
+          "pass": true
+        }
+      }
+    },
+    "unit_tests": [
+      "tests/test_leakage_check.py",
+      "tests/test_state_estimator.py::test_leakage_available_step",
+      "tests/test_state_estimator.py::test_future_packet_no_influence",
+      "tests/test_spread_model.py::test_cv_no_leakage",
+      "tests/test_blackout_forecast.py::test_blind_leakage_flag_passes"
+    ]
+  },
+  "packet_decay_curve": {
+    "model": "fire_sim",
+    "description": "Sensor packet predictive ROC-AUC by packet age k (steps) for burning_now and affected_now.",
+    "rows": [
+      {
+        "k": 0,
+        "n": 2318,
+        "auc_burning": 0.9085923710201167,
+        "auc_affected": 0.693261204647403
+      },
+      {
+        "k": 1,
+        "n": 392,
+        "auc_burning": 0.7743324250681198,
+        "auc_affected": 0.6333590094716421
+      },
+      {
+        "k": 2,
+        "n": 1528,
+        "auc_burning": 0.7487370887943755,
+        "auc_affected": 0.6639474562019195
+      },
+      {
+        "k": 3,
+        "n": 1213,
+        "auc_burning": 0.6506414141414141,
+        "auc_affected": 0.643650770316359
+      },
+      {
+        "k": 4,
+        "n": 1556,
+        "auc_burning": 0.5675712966300235,
+        "auc_affected": 0.6534267096097671
+      },
+      {
+        "k": 5,
+        "n": 389,
+        "auc_burning": 0.4749053883582628,
+        "auc_affected": 0.626380492908626
+      },
+      {
+        "k": 6,
+        "n": 2150,
+        "auc_burning": 0.48518718879426687,
+        "auc_affected": 0.6672624695564657
+      }
+    ]
+  },
+  "blackout_final_forecast": {
+    "model": "fire_sim",
+    "description": "Final blind forecast choice: open-loop logistic sensor fusion for now-columns and CAL01 Platt-calibrated sim_only for p_new_30/p_new_60 (with open-loop state cap).",
+    "column_methods": {
+      "p_burning_now": "open_loop logistic sensor fusion (fresh thermal evidence, age <= 3, BURN_FEATURES)",
+      "p_affected_now": "open_loop logistic sensor fusion (all-history thermal evidence, AFF_FEATURES)",
+      "p_new_30": "CAL01 Platt-calibrated sim_only (200-member MC rollout, per-scenario wind-shift pool, capped by 1 - open_loop p_affected_now)",
+      "p_new_60": "CAL01 Platt-calibrated sim_only (200-member MC rollout, per-scenario wind-shift pool, capped by 1 - open_loop p_affected_now)"
+    },
+    "cal01_loco_sim_only_calibrated": [
+      {
+        "cutoff": 18,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.14749950241187906,
+        "brier": 0.016736825307060447,
+        "expected_total": 101.72518353067913,
+        "true_count": 73,
+        "chance_level": 0.018766066838046273,
+        "pr_auc_over_chance": 7.8599049915371175
+      },
+      {
+        "cutoff": 18,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.27521312490617433,
+        "brier": 0.035182250248442494,
+        "expected_total": 194.38068654679088,
+        "true_count": 172,
+        "chance_level": 0.0442159383033419,
+        "pr_auc_over_chance": 6.224296836540803
+      },
+      {
+        "cutoff": 30,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.15984053571350787,
+        "brier": 0.029906727425290467,
+        "expected_total": 153.76460257913928,
+        "true_count": 127,
+        "chance_level": 0.032647814910025705,
+        "pr_auc_over_chance": 4.8959030230357925
+      },
+      {
+        "cutoff": 30,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.21762225651258083,
+        "brier": 0.05904854643745436,
+        "expected_total": 303.72837191741013,
+        "true_count": 275,
+        "chance_level": 0.07069408740359898,
+        "pr_auc_over_chance": 3.078365737577961
+      },
+      {
+        "cutoff": 42,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.11356215236311784,
+        "brier": 0.05343911861518089,
+        "expected_total": 212.58358862413567,
+        "true_count": 229,
+        "chance_level": 0.05886889460154242,
+        "pr_auc_over_chance": 1.9290688763865869
+      },
+      {
+        "cutoff": 42,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.1663328297205967,
+        "brier": 0.09167064114803707,
+        "expected_total": 430.3834175236565,
+        "true_count": 415,
+        "chance_level": 0.10668380462724936,
+        "pr_auc_over_chance": 1.559119777381015
+      },
+      {
+        "cutoff": 54,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.07660650653775745,
+        "brier": 0.05500094178384019,
+        "expected_total": 249.4970215040919,
+        "true_count": 226,
+        "chance_level": 0.05809768637532134,
+        "pr_auc_over_chance": 1.318581019610073
+      },
+      {
+        "cutoff": 54,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.1419028460488182,
+        "brier": 0.09667484334627369,
+        "expected_total": 445.2681910692381,
+        "true_count": 422,
+        "chance_level": 0.10848329048843187,
+        "pr_auc_over_chance": 1.3080617799286796
+      },
+      {
+        "cutoff": 66,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.10196402778356636,
+        "brier": 0.05710595435321611,
+        "expected_total": 174.7776915961503,
+        "true_count": 242,
+        "chance_level": 0.062210796915167094,
+        "pr_auc_over_chance": 1.639008545777162
+      },
+      {
+        "cutoff": 66,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.19130215815426338,
+        "brier": 0.08946599517481124,
+        "expected_total": 287.80323245544827,
+        "true_count": 409,
+        "chance_level": 0.1051413881748072,
+        "pr_auc_over_chance": 1.819475293936637
+      }
+    ],
+    "cal01_loco_all_systems": [
+      {
+        "cutoff": 18,
+        "system": "fused_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.047438062750644154,
+        "brier": 0.02047874282074992,
+        "expected_total": 257.30499651246055,
+        "true_count": 73,
+        "chance_level": 0.018766066838046273,
+        "pr_auc_over_chance": 2.5278638917809007
+      },
+      {
+        "cutoff": 18,
+        "system": "fused_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.057639751549999514,
+        "brier": 0.04980517442987235,
+        "expected_total": 510.5430674946565,
+        "true_count": 172,
+        "chance_level": 0.0442159383033419,
+        "pr_auc_over_chance": 1.3035967065668495
+      },
+      {
+        "cutoff": 18,
+        "system": "adjacent_baseline",
+        "target": "new_30",
+        "pr_auc": 0.100304165202162,
+        "brier": 0.031790936453578014,
+        "expected_total": 446.94724257702563,
+        "true_count": 73,
+        "chance_level": 0.018766066838046273,
+        "pr_auc_over_chance": 5.344975378580961
+      },
+      {
+        "cutoff": 18,
+        "system": "sim_only_baseline",
+        "target": "new_30",
+        "pr_auc": 0.14745720477972737,
+        "brier": 0.0202691323907455,
+        "expected_total": 124.38499999999999,
+        "true_count": 73,
+        "chance_level": 0.018766066838046273,
+        "pr_auc_over_chance": 7.857651049221089
+      },
+      {
+        "cutoff": 18,
+        "system": "adjacent_baseline",
+        "target": "new_60",
+        "pr_auc": 0.17511944360107054,
+        "brier": 0.045663510049628785,
+        "expected_total": 446.94724257702563,
+        "true_count": 172,
+        "chance_level": 0.0442159383033419,
+        "pr_auc_over_chance": 3.9605502070242116
+      },
+      {
+        "cutoff": 18,
+        "system": "sim_only_baseline",
+        "target": "new_60",
+        "pr_auc": 0.27414016342710257,
+        "brier": 0.04143975578406169,
+        "expected_total": 243.51000000000002,
+        "true_count": 172,
+        "chance_level": 0.0442159383033419,
+        "pr_auc_over_chance": 6.200030440299005
+      },
+      {
+        "cutoff": 18,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.14749950241187906,
+        "brier": 0.016736825307060447,
+        "expected_total": 101.72518353067913,
+        "true_count": 73,
+        "chance_level": 0.018766066838046273,
+        "pr_auc_over_chance": 7.8599049915371175
+      },
+      {
+        "cutoff": 18,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.27521312490617433,
+        "brier": 0.035182250248442494,
+        "expected_total": 194.38068654679088,
+        "true_count": 172,
+        "chance_level": 0.0442159383033419,
+        "pr_auc_over_chance": 6.224296836540803
+      },
+      {
+        "cutoff": 30,
+        "system": "fused_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.1460227169664719,
+        "brier": 0.03171426261609739,
+        "expected_total": 225.207209033975,
+        "true_count": 127,
+        "chance_level": 0.032647814910025705,
+        "pr_auc_over_chance": 4.472664322831305
+      },
+      {
+        "cutoff": 30,
+        "system": "fused_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.1633244977417117,
+        "brier": 0.06615353916321465,
+        "expected_total": 428.42542252106347,
+        "true_count": 275,
+        "chance_level": 0.07069408740359898,
+        "pr_auc_over_chance": 2.310299258964576
+      },
+      {
+        "cutoff": 30,
+        "system": "adjacent_baseline",
+        "target": "new_30",
+        "pr_auc": 0.12651574881607136,
+        "brier": 0.04699876806561796,
+        "expected_total": 516.821181574967,
+        "true_count": 127,
+        "chance_level": 0.032647814910025705,
+        "pr_auc_over_chance": 3.8751674243662806
+      },
+      {
+        "cutoff": 30,
+        "system": "sim_only_baseline",
+        "target": "new_30",
+        "pr_auc": 0.15958843287698835,
+        "brier": 0.04023211439588689,
+        "expected_total": 248.945,
+        "true_count": 127,
+        "chance_level": 0.032647814910025705,
+        "pr_auc_over_chance": 4.888181133003816
+      },
+      {
+        "cutoff": 30,
+        "system": "adjacent_baseline",
+        "target": "new_60",
+        "pr_auc": 0.20729757741096144,
+        "brier": 0.0666138482859952,
+        "expected_total": 516.821181574967,
+        "true_count": 275,
+        "chance_level": 0.07069408740359898,
+        "pr_auc_over_chance": 2.9323184586496
+      },
+      {
+        "cutoff": 30,
+        "system": "sim_only_baseline",
+        "target": "new_60",
+        "pr_auc": 0.21665719092200983,
+        "brier": 0.08468441516709511,
+        "expected_total": 472.66499999999996,
+        "true_count": 275,
+        "chance_level": 0.07069408740359898,
+        "pr_auc_over_chance": 3.064714446133157
+      },
+      {
+        "cutoff": 30,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.15984053571350787,
+        "brier": 0.029906727425290467,
+        "expected_total": 153.76460257913928,
+        "true_count": 127,
+        "chance_level": 0.032647814910025705,
+        "pr_auc_over_chance": 4.8959030230357925
+      },
+      {
+        "cutoff": 30,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.21762225651258083,
+        "brier": 0.05904854643745436,
+        "expected_total": 303.72837191741013,
+        "true_count": 275,
+        "chance_level": 0.07069408740359898,
+        "pr_auc_over_chance": 3.078365737577961
+      },
+      {
+        "cutoff": 42,
+        "system": "fused_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.12466554154424661,
+        "brier": 0.05497352145563906,
+        "expected_total": 167.89073443641894,
+        "true_count": 229,
+        "chance_level": 0.05886889460154242,
+        "pr_auc_over_chance": 2.1176810332188616
+      },
+      {
+        "cutoff": 42,
+        "system": "fused_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.17286174474008514,
+        "brier": 0.09398053138855078,
+        "expected_total": 319.94134098233417,
+        "true_count": 415,
+        "chance_level": 0.10668380462724936,
+        "pr_auc_over_chance": 1.6203185229853765
+      },
+      {
+        "cutoff": 42,
+        "system": "adjacent_baseline",
+        "target": "new_30",
+        "pr_auc": 0.11092157474148884,
+        "brier": 0.073443959607616,
+        "expected_total": 570.204956410264,
+        "true_count": 229,
+        "chance_level": 0.05886889460154242,
+        "pr_auc_over_chance": 1.8842136495388278
+      },
+      {
+        "cutoff": 42,
+        "system": "sim_only_baseline",
+        "target": "new_30",
+        "pr_auc": 0.11340740742420538,
+        "brier": 0.0680501735218509,
+        "expected_total": 393.565,
+        "true_count": 229,
+        "chance_level": 0.05886889460154242,
+        "pr_auc_over_chance": 1.926440239651349
+      },
+      {
+        "cutoff": 42,
+        "system": "adjacent_baseline",
+        "target": "new_60",
+        "pr_auc": 0.1567945409322521,
+        "brier": 0.1067982099138679,
+        "expected_total": 570.204956410264,
+        "true_count": 415,
+        "chance_level": 0.10668380462724936,
+        "pr_auc_over_chance": 1.4697126848830377
+      },
+      {
+        "cutoff": 42,
+        "system": "sim_only_baseline",
+        "target": "new_60",
+        "pr_auc": 0.1657368078347675,
+        "brier": 0.13310685732647815,
+        "expected_total": 724.8249999999999,
+        "true_count": 415,
+        "chance_level": 0.10668380462724936,
+        "pr_auc_over_chance": 1.553532969824688
+      },
+      {
+        "cutoff": 42,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.11356215236311784,
+        "brier": 0.05343911861518089,
+        "expected_total": 212.58358862413567,
+        "true_count": 229,
+        "chance_level": 0.05886889460154242,
+        "pr_auc_over_chance": 1.9290688763865869
+      },
+      {
+        "cutoff": 42,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.1663328297205967,
+        "brier": 0.09167064114803707,
+        "expected_total": 430.3834175236565,
+        "true_count": 415,
+        "chance_level": 0.10668380462724936,
+        "pr_auc_over_chance": 1.559119777381015
+      },
+      {
+        "cutoff": 54,
+        "system": "fused_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.07243138107223071,
+        "brier": 0.05506313662169816,
+        "expected_total": 138.76922431776364,
+        "true_count": 226,
+        "chance_level": 0.05809768637532134,
+        "pr_auc_over_chance": 1.246717134384856
+      },
+      {
+        "cutoff": 54,
+        "system": "fused_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.13628927914908365,
+        "brier": 0.09710376673023638,
+        "expected_total": 254.47358450663313,
+        "true_count": 422,
+        "chance_level": 0.10848329048843187,
+        "pr_auc_over_chance": 1.2563158670377617
+      },
+      {
+        "cutoff": 54,
+        "system": "adjacent_baseline",
+        "target": "new_30",
+        "pr_auc": 0.08384022702052105,
+        "brier": 0.08375335183817834,
+        "expected_total": 610.1019281990134,
+        "true_count": 226,
+        "chance_level": 0.05809768637532134,
+        "pr_auc_over_chance": 1.4430906332293223
+      },
+      {
+        "cutoff": 54,
+        "system": "sim_only_baseline",
+        "target": "new_30",
+        "pr_auc": 0.07556564250813275,
+        "brier": 0.07747750642673522,
+        "expected_total": 447.33,
+        "true_count": 226,
+        "chance_level": 0.05809768637532134,
+        "pr_auc_over_chance": 1.300665262639984
+      },
+      {
+        "cutoff": 54,
+        "system": "adjacent_baseline",
+        "target": "new_60",
+        "pr_auc": 0.17239842373547154,
+        "brier": 0.10915663861226041,
+        "expected_total": 610.1019281990134,
+        "true_count": 422,
+        "chance_level": 0.10848329048843187,
+        "pr_auc_over_chance": 1.5891703041018586
+      },
+      {
+        "cutoff": 54,
+        "system": "sim_only_baseline",
+        "target": "new_60",
+        "pr_auc": 0.13938212960386037,
+        "brier": 0.14766007069408738,
+        "expected_total": 754.2950000000001,
+        "true_count": 422,
+        "chance_level": 0.10848329048843187,
+        "pr_auc_over_chance": 1.2848257918460115
+      },
+      {
+        "cutoff": 54,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.07660650653775745,
+        "brier": 0.05500094178384019,
+        "expected_total": 249.4970215040919,
+        "true_count": 226,
+        "chance_level": 0.05809768637532134,
+        "pr_auc_over_chance": 1.318581019610073
+      },
+      {
+        "cutoff": 54,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.1419028460488182,
+        "brier": 0.09667484334627369,
+        "expected_total": 445.2681910692381,
+        "true_count": 422,
+        "chance_level": 0.10848329048843187,
+        "pr_auc_over_chance": 1.3080617799286796
+      },
+      {
+        "cutoff": 66,
+        "system": "fused_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.11230994893544331,
+        "brier": 0.05804497691881703,
+        "expected_total": 121.27602304114151,
+        "true_count": 242,
+        "chance_level": 0.062210796915167094,
+        "pr_auc_over_chance": 1.8053128155325393
+      },
+      {
+        "cutoff": 66,
+        "system": "fused_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.22752133661518117,
+        "brier": 0.09188569454853462,
+        "expected_total": 212.71442073217003,
+        "true_count": 409,
+        "chance_level": 0.1051413881748072,
+        "pr_auc_over_chance": 2.163955988833875
+      },
+      {
+        "cutoff": 66,
+        "system": "adjacent_baseline",
+        "target": "new_30",
+        "pr_auc": 0.1158159865742308,
+        "brier": 0.07487867132359483,
+        "expected_total": 572.1203829568731,
+        "true_count": 242,
+        "chance_level": 0.062210796915167094,
+        "pr_auc_over_chance": 1.8616701974122223
+      },
+      {
+        "cutoff": 66,
+        "system": "sim_only_baseline",
+        "target": "new_30",
+        "pr_auc": 0.10074206503387804,
+        "brier": 0.07759573264781491,
+        "expected_total": 333.03,
+        "true_count": 242,
+        "chance_level": 0.062210796915167094,
+        "pr_auc_over_chance": 1.6193662519908496
+      },
+      {
+        "cutoff": 66,
+        "system": "adjacent_baseline",
+        "target": "new_60",
+        "pr_auc": 0.22107039978484658,
+        "brier": 0.09237424766670413,
+        "expected_total": 572.1203829568731,
+        "true_count": 409,
+        "chance_level": 0.1051413881748072,
+        "pr_auc_over_chance": 2.1026011128681006
+      },
+      {
+        "cutoff": 66,
+        "system": "sim_only_baseline",
+        "target": "new_60",
+        "pr_auc": 0.1863426674819122,
+        "brier": 0.12352634318766068,
+        "expected_total": 447.585,
+        "true_count": 409,
+        "chance_level": 0.1051413881748072,
+        "pr_auc_over_chance": 1.7723055660260107
+      },
+      {
+        "cutoff": 66,
+        "system": "sim_only_calibrated",
+        "target": "new_30",
+        "pr_auc": 0.10196402778356636,
+        "brier": 0.05710595435321611,
+        "expected_total": 174.7776915961503,
+        "true_count": 242,
+        "chance_level": 0.062210796915167094,
+        "pr_auc_over_chance": 1.639008545777162
+      },
+      {
+        "cutoff": 66,
+        "system": "sim_only_calibrated",
+        "target": "new_60",
+        "pr_auc": 0.19130215815426338,
+        "brier": 0.08946599517481124,
+        "expected_total": 287.80323245544827,
+        "true_count": 409,
+        "chance_level": 0.1051413881748072,
+        "pr_auc_over_chance": 1.819475293936637
+      }
+    ],
+    "blind_summaries": {
+      "BLIND01": {
+        "path": "outputs\\blackout\\BLIND01.csv",
+        "rows": 20480,
+        "mean_p_new_30": 0.04274176035064975,
+        "mean_p_new_60": 0.0801400277229914
+      },
+      "BLIND02": {
+        "path": "outputs\\blackout\\BLIND02.csv",
+        "rows": 20480,
+        "mean_p_new_30": 0.0427807188559725,
+        "mean_p_new_60": 0.08028946375759453
+      }
+    }
+  },
+  "orientation_check": {
+    "model": "fire_sim",
+    "description": "Empirical CAL01 check confirming (+col east, +row north) achieves highest mean ROC-AUC.",
+    "best_convention": "(+col east, +row north)",
+    "conventions": {
+      "(+col east, +row north)": {
+        "auc": {
+          "30": 0.9641512788883015,
+          "42": 0.9231677459544816,
+          "54": 0.8459428882168816,
+          "66": 0.7930084027679707
+        },
+        "centroid_shift_cells": {
+          "30": 5.0298934553132435,
+          "42": 6.728144518590317,
+          "54": 7.663653275332797,
+          "66": 4.684622906266822
+        },
+        "mean_auc": 0.8815675789569088
+      },
+      "(+col west, +row north)": {
+        "auc": {
+          "30": 0.9479482697580344,
+          "42": 0.9223726515896185,
+          "54": 0.8368904185898457,
+          "66": 0.72823047592148
+        },
+        "centroid_shift_cells": {
+          "30": 6.98493342522539,
+          "42": 7.37108265885129,
+          "54": 7.9835371459877384,
+          "66": 5.309759059883112
+        },
+        "mean_auc": 0.8588604539647446
+      },
+      "(+col east, +row south)": {
+        "auc": {
+          "30": 0.9297634110885142,
+          "42": 0.8995579589731926,
+          "54": 0.8117756910180911,
+          "66": 0.6502388433837029
+        },
+        "centroid_shift_cells": {
+          "30": 8.071527328792332,
+          "42": 8.858773872806763,
+          "54": 8.926539966208084,
+          "66": 6.441629095619001
+        },
+        "mean_auc": 0.8228339761158752
+      },
+      "(+col west, +row south)": {
+        "auc": {
+          "30": 0.9450760432228418,
+          "42": 0.9147149943484957,
+          "54": 0.8296466656056024,
+          "66": 0.7102891540742833
+        },
+        "centroid_shift_cells": {
+          "30": 6.850052164298859,
+          "42": 7.645799941349641,
+          "54": 8.206701700159602,
+          "66": 5.424926515536417
+        },
+        "mean_auc": 0.8499317143128058
+      }
+    }
+  },
+  "caveats": [
+    "Single labelled scenario: CAL01 is the only labelled scenario (5 checkpoints), so blind generalization is unverified.",
+    "Cutoff-54 (archived warm-start issue fixed): the archived warm_started chain over-predicted (~3442 vs 2060 true) and hurt the 1 - p_affected_now cap; final blind outputs now use open_loop fusion (~1953 vs 2060 true at CAL01 cutoff 54).",
+    "Orientation inferred: CORE data uses row 0 = south (+row north) while the engine uses row 0 = north; orientation was confirmed empirically via orientation_check.json.",
+    "Forecasts only modestly above chance at mid/late checkpoints: CAL01 LOCO sim_only_calibrated PR-AUC/chance is 1.31x-1.82x at cutoffs 54-66 (vs 3.08x-7.86x at cutoffs 18-30).",
+    "Two separately fitted simulators: Blackout uses fire_sim (src/core/fire_sim.py, wind scale 0.5, K=5) while the dashboard engine uses fireline_fitted (wind scale 0.9, burn_steps=4 with slope 0.015/step); both were fitted separately.",
+    "Both simulators use the same fit/hold-out split (CAL01 cutoffs 18/30/42 fit, 54/66 held out), with held-out errors: fireline +0.9% / -3.0%, fire_sim +1.5% / +5.0%."
+  ]
+}

@@ -54,6 +54,9 @@ A JSON object with these keys:
 | Key | Type | Rule |
 |---|---|---|
 | `roc_auc` | float | 0 to 1 |
+| `pr_auc` | float | 0 to 1 (spread model CV mean from `docs/spread_cv_results.json`) |
+| `brier` | float | 0 to 1 (spread model CV mean from `docs/spread_cv_results.json`) |
+| `base_rate` | float | 0 to 1 (positive share in `docs/spread_cv_results.json`) |
 | `precision` | float | 0 to 1 |
 | `recall` | float | 0 to 1 |
 | `confusion_matrix` | 2 x 2 list of ints | `[[TN, FP], [FN, TP]]`, all >= 0 |
@@ -61,6 +64,49 @@ A JSON object with these keys:
 
 `precision` and `recall` must match the confusion matrix:
 `precision = TP / (TP + FP)`, `recall = TP / (TP + FN)` (within `checks.metric_tolerance`).
+
+### 4.1 CAL01 calibration (single labelled scenario, CAL01) summary (`data/processed/validation_cal01.json`)
+
+Read-only snapshot compiled directly from existing `CAL01` reports (no model
+re-runs). Records both separately fitted simulators so dashboard pages never
+mix them up:
+
+- `fire_sim` (`model: "fire_sim"`): Blackout simulator (`src/core/fire_sim.py`
+  + `models/spread_model.joblib`): three parameters calibrated on cutoffs
+  18/30/42 and checked on 54/66; single scenario, so calibration, not
+  independent validation.
+  Records per-cutoff affected counts, percent error, ROC-AUC, Brier, and
+  centroid error.
+- `fireline_fitted` (`model: "fireline_fitted"`): dashboard engine numpy
+  logistic spread model — two parameters tuned on CAL01 cutoffs 18/30/42 and
+  checked on 54/66; the base burn duration was set earlier using all
+  checkpoints; single scenario, so calibration, not validation. (Logistic
+  coefficients were fitted on `historical_transitions.csv` only, independent
+  of `CAL01`.)
+  Records per-cutoff counts before and after tuning, and `54/66` error
+  comparison.
+- Both simulators use the same fit/hold-out split (`18/30/42` fit, `54/66`
+  held out), with held-out errors: `fireline` `+0.9% / -3.0%`, `fire_sim`
+  `+1.5% / +5.0%`.
+- `blackout_state_estimation` (`model: "fire_sim"`): per-cutoff LOCO PR-AUC,
+  ROC-AUC, Brier, and chance level for `A_sim`, `B_sensors`, and `C_fused`.
+- `blackout_robustness` (`model: "fire_sim"`): source-removal and 20%
+  corruption tables at cutoffs `30` and `54`.
+- `blackout_leakage_tests` (`model: "fire_sim"`): future-packet invariance
+  results on `BLIND01` and `BLIND02` plus unit-test references.
+- `packet_decay_curve` (`model: "fire_sim"`): sensor packet ROC-AUC by age `k`.
+- `blackout_final_forecast` (`model: "fire_sim"`): final column methods
+  (open-loop fusion for `now` columns; `CAL01` Platt-calibrated `sim_only`
+  for `p_new_30`/`p_new_60`), `CAL01` LOCO PR-AUC and chance level, and blind
+  summaries.
+- `orientation_check` (`model: "fire_sim"`): empirical grid-orientation check.
+- `caveats`: list of methodological limitations (single labelled scenario,
+  archived warm-start cutoff-54 over-prediction resolved by switching to
+  open-loop fusion, inferred orientation, forecasts only modestly above chance
+  at mid/late cutoffs, two separately fitted simulators).
+
+Every table section carries both `"model"` (`"fire_sim"` or
+`"fireline_fitted"`) and a one-line `"description"`.
 
 ## 5. Run files (`results/{strategy}_{seed}.npz`)
 
@@ -117,17 +163,31 @@ The strategy `none` has no actions.
 
 This follows the movement rule of the teammate engine (`fireline/sim/units.py`).
 
+Each unit `k` has its own rules from `config.yaml -> units.per_unit[k]`
+(`speed_cells_per_step`, `capacity_cells_per_step`, `cooldown_steps`).
+If `units.per_unit[k]` is absent, the scalar `units.*` keys apply.
+The per-unit values are built from core `resources.csv`:
+`speed_cells_per_step = speed_m_per_min * step_minutes / cell_size_m`,
+`capacity_cells_per_step = capacity_cells`,
+`cooldown_steps = ceil(cooldown_min / step_minutes)`.
+
 - **Grid moves.** Units move on an 8-connected grid. One step moves one cell
   in one of the 8 directions (orthogonal or diagonal).
-- **Speed limit.** In one step a unit moves at most
-  `floor(units.speed_cells_per_step)` cells (from `config.yaml`).
-  The check is `Chebyshev(after, before) <= floor(speed)`, where
+- **Speed limit.** In one step unit `k` moves at most
+  `floor(units.per_unit[k].speed_cells_per_step)` cells.
+  The check is `Chebyshev(after, before) <= floor(speed_k)`, where
   `Chebyshev(dr, dc) = max(|dr|, |dc|)`. Diagonal steps count as one cell step.
 - **Toward the target.** After a `move`, `target` is the destination cell the
   unit moves toward. The unit is not farther from `target` than before:
   `Chebyshev(after, target) <= Chebyshev(before, target)`. It may stop on
   `target` or adjacent to it (`Chebyshev(after, target) <= 1`), and it never
   ends farther from `target` than it started.
+- **Capacity.** One `suppress` action of unit `k` suppresses at most
+  `capacity_cells_per_step[k]` burning cells. A `firebreak` action uses the
+  same per-unit capacity for the cells it suppresses next to the target.
+- **Cooldown.** After a `suppress` or `firebreak` action at step `t`, unit `k`
+  can make its next `suppress` or `firebreak` action only at a step `t2` with
+  `t2 - t > cooldown_steps[k]`. `move` actions are not limited.
 - **Distance travelled.** `distance` of a move action is the distance the
   engine counts in `distance_travelled_total`, in metres. That distance adds
   one cell length for each orthogonal cell step and `sqrt(2)` cell lengths
@@ -141,7 +201,7 @@ This follows the movement rule of the teammate engine (`fireline/sim/units.py`).
   and the unit stays at the same position: `unit_positions[t + 1, k] == unit_positions[t, k]`.
 - For every step `t` and every unit `k`, the Chebyshev distance between
   `unit_positions[t, k]` and `unit_positions[t + 1, k]` is at most
-  `floor(speed_cells_per_step)`.
+  `floor(speed_k)`.
 - Every position change must come from a `move` action at that step.
 - The mock generator, `check_contract.py` and the metrics all use this one rule.
 
@@ -150,6 +210,17 @@ This follows the movement rule of the teammate engine (`fireline/sim/units.py`).
 List of pairs `(step, reason)`. `step` is an int in `0 .. 144`.
 `reason` is a short string, for example `wind_shift` or `fire_jump`.
 The strategy `none` has no replan events.
+
+### 5.6 Optional run keys (Phase 5 B2c-prep)
+
+Run files may also carry these optional keys. They are not required; a run
+file without them is still valid, but `check_contract.py` records a WARN.
+
+- `wind_schedule`: shape `(144, 2)`, dtype `float32`, km/h and TOWARD degrees.
+  If present, it must match `data/processed/wind_schedule.npy` within
+  `checks.wind_tolerance`.
+- `data_sources`: dict with keys `layers`, `weather`, `units`, each one of
+  `core` or `public`.
 
 ### 5.5 `metrics`
 
@@ -202,8 +273,12 @@ Raw per-seed values may be stored in `results/sensitivity_runs.csv` with columns
 profile (Phase 1 mock data), `check_contract.py` recomputes the sweep with the
 deterministic mock generator. In the real profile the raw file is required;
 the checker never recomputes real sensitivity from the mock generator.
-It recomputes `mean_burned` and the CI from the raw values within
-`checks.summary_tolerance`.
+Seed rule: every config seed (`runs.seeds[:sensitivity.seeds]`) must be in
+`sensitivity_runs.csv`; extra seeds are allowed. Every `(strategy, n_units)`
+cell must have the identical seed set, and `(strategy, n_units, seed)` rows
+must be unique. The checker recomputes `mean_burned` and the CI from all raw
+seed rows within `checks.summary_tolerance`, and writes the seed count per
+cell to the checker report and the generated known-issues file.
 
 Outcome rule: `mean_burned` must fall (or stay equal) as `n_units` rises.
 
@@ -226,10 +301,26 @@ Code must read these values from `config.yaml`, not hard-code them.
 - `paths.real_results`: real-profile results folder (`results_real`).
   Real adapters write only under `{real_root}/` and `{real_results}/`.
 - `data_source.json`: `results/data_source.json` for mock, and
-  `{real_root}/data_source.json` with `{"source": "real", "missing": [...]}`
-  for real. The mock folder never gets `"source": "real"`.
+  `{real_root}/data_source.json` for real with `source`, `missing`,
+  `layer_source` (`core` or `public`), `core_layers_missing` (names),
+  `layers`, `risk_map`, `weather` and `units` (source, found, file, count).
+  The mock folder never gets `"source": "real"`.
+- `paths.layer_source`: `core` (default) or `public`. With `core`, the real
+  adapter copies the four layers from `paths.core_layers` when all exist at
+  grid size; else it falls back to public and records `layer_source: public`
+  and `core_layers_missing`.
+- `paths.core_layers`, `paths.core_resources`: repo-root paths to the cleaned
+  core layers and to `core_reference/resources.csv`. The real adapter writes
+  `{real_root}/units.json` from the resource table.
+- `units.source`: source of the unit rules (`core_resources`).
 - `units.start_position`: one `[row, col]` base cell (unit `k` starts at
   `(row, col + k)`), or a list of per-unit `[row, col]` cells.
+- `units.per_unit`: optional list of `{speed_cells_per_step,
+  capacity_cells_per_step, cooldown_steps}` per unit. Missing entries use the
+  scalar `units.*` keys.
+- `strategy_map`: platform strategy name to teammate strategy name (`none` ->
+  `noop`, `nearest` -> `sim_fixture`, `risk` -> `+priority`, `risk_firebreak`
+  -> `+all`). Used only by the real exporter step; the mock does not use it.
 - `checks.*`: tolerances used by `check_contract.py`.
 - `sensitivity.confidence`: confidence level of the sensitivity interval.
 - `owners`: list of `{match, owner}` entries used in missing-file errors.

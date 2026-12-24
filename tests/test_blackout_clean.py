@@ -1,10 +1,20 @@
+from pathlib import Path
+
 import pandas as pd
+import pytest
 
 from src.blackout.clean_packets import (
     clean_thermal_packets,
     clean_weather_packets,
     get_available,
     thermal_missing_counts,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+_HAS_RAW = (ROOT / "data/raw/thermal_packets.csv").exists() and (ROOT / "data/raw/weather_packets.csv").exists()
+pytestmark = pytest.mark.skipif(
+    not _HAS_RAW,
+    reason="organizer data not in repo; put it in data/raw/",
 )
 
 

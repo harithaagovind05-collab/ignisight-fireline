@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_data  # noqa: E402
+from src.viz import player, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -30,8 +30,12 @@ def _mock_data_banner() -> None:
         st.warning(notice)
 
 
-st.set_page_config(page_title="Adaptability", page_icon="🌬️", layout="wide")
-st.title("Adaptability")
+st.set_page_config(page_title="Ignisight — Adaptability", page_icon=":material/air:", layout="wide")
+player.render_sidebar_nav()
+theme.render_page_header(
+    "Adaptability",
+    "Checks how strategies respond around a wind shift when present in the run.",
+)
 
 _mock_data_banner()
 
@@ -39,6 +43,7 @@ import json
 
 cfg = player_data.load_config(str(ROOT))
 n_steps = int(cfg["time"]["n_steps"])
+st.caption(player.scenario_caption(cfg, player.profile_scenario_id(ROOT, cfg)))
 scenario_cfg = cfg.get("scenario") or {}
 shift_step = int(scenario_cfg.get("wind_shift_step", cfg["wind"]["shift_step"]))
 shift_angle = float(scenario_cfg.get("wind_shift_deg", cfg["wind"]["shift_angle_deg"]))
@@ -71,7 +76,39 @@ for s in [strategy_a, strategy_b]:
 st.sidebar.header("Shift parameters")
 st.sidebar.caption(f"Shift step: {shift_step}")
 st.sidebar.caption(f"Shift angle: {shift_angle:.1f}°")
-st.caption("injected wind shift")
+
+# Warning when run data_sources is missing or not all core.
+_ds_runs = []
+for _s in (strategy_a, strategy_b):
+    try:
+        _ds_runs.append(player_data.load_run(str(ROOT), _s, seeds[0]))
+    except Exception:  # noqa: BLE001
+        pass
+_ds_warn = player.data_sources_warning(_ds_runs)
+if _ds_warn:
+    st.warning(_ds_warn)
+
+# Caption: injected wind shift only when the run wind actually turns.
+_shift_detected = False
+for _s in (strategy_a, strategy_b):
+    try:
+        _run = player_data.load_run(str(ROOT), _s, seeds[0])
+    except Exception:  # noqa: BLE001
+        continue
+    _wind = _run.get("wind_schedule") if isinstance(_run, dict) else None
+    if _wind is None:
+        try:
+            _wind = player_data.load_wind(str(ROOT))
+        except Exception:  # noqa: BLE001
+            _wind = None
+    if _wind is not None and player.wind_shift_in_run(
+            _wind, shift_step, shift_angle):
+        _shift_detected = True
+        break
+if _shift_detected:
+    st.caption("injected wind shift")
+else:
+    st.info("This scenario has no wind shift, so adaptability is not demonstrated here")
 
 # Burned area over time curves
 fig = go.Figure()
@@ -107,6 +144,7 @@ for strategy in [strategy_a, strategy_b]:
         # Plot against snapshot steps
         fig.add_trace(go.Scatter(
             x=list(snap_steps), y=mean, mode="lines", name=strategy,
+            line=dict(color=theme.strategy_color(strategy), width=2.5),
         ))
         if arr.ndim == 2 and arr.shape[0] > 1:
             fig.add_trace(go.Scatter(
@@ -120,18 +158,11 @@ for strategy in [strategy_a, strategy_b]:
     except Exception as e:
         st.sidebar.caption(f"Error computing {strategy}: {e}")
 
-fig.update_layout(
-    height=500,
-    margin=dict(l=10, r=10, t=30, b=10),
-    paper_bgcolor="white",
-    plot_bgcolor="white",
-    xaxis_title="Step",
-    yaxis_title="Burned cells",
-)
+theme.style_plotly(fig, height=440, margin=dict(l=54, r=18, t=28, b=46))
+fig.update_layout(xaxis_title="Step", yaxis_title="Burned cells")
 st.plotly_chart(fig, use_container_width=True)
 
 # Metrics before and after wind-shift step from config
-st.header("Metrics around wind shift")
 
 def _compute_metrics(strategy_label: str) -> dict | None:
     """Compute burned cells gained and active fires before/after wind shift."""
@@ -152,25 +183,33 @@ def _compute_metrics(strategy_label: str) -> dict | None:
         return None
     return player.shift_window_metrics(fire_states, shift_step, n_steps)
 
-col1, col2 = st.columns(2)
 
-with col1:
-    st.subheader(f"Strategy A ({strategy_a})")
-    m_a = _compute_metrics(strategy_a)
-    if m_a:
-        st.metric("Burned cells gained (before shift)", f"{m_a['gained_before']:.1f}")
-        st.metric("Burned cells gained (after shift)", f"{m_a['gained_after']:.1f}")
-        st.metric("Active fires (before shift, mean)", f"{m_a['active_before']:.1f}")
-        st.metric("Active fires (after shift, mean)", f"{m_a['active_after']:.1f}")
+def _render_shift_metrics() -> None:
+    st.header("Metrics around wind shift")
+    col1, col2 = st.columns(2)
+    with col1:
+        st.subheader(f"Strategy A ({strategy_a})")
+        m_a = _compute_metrics(strategy_a)
+        if m_a:
+            st.metric("Burned cells gained (before shift)", f"{m_a['gained_before']:.1f}")
+            st.metric("Burned cells gained (after shift)", f"{m_a['gained_after']:.1f}")
+            st.metric("Active fires (before shift, mean)", f"{m_a['active_before']:.1f}")
+            st.metric("Active fires (after shift, mean)", f"{m_a['active_after']:.1f}")
+    with col2:
+        st.subheader(f"Strategy B ({strategy_b})")
+        m_b = _compute_metrics(strategy_b)
+        if m_b:
+            st.metric("Burned cells gained (before shift)", f"{m_b['gained_before']:.1f}")
+            st.metric("Burned cells gained (after shift)", f"{m_b['gained_after']:.1f}")
+            st.metric("Active fires (before shift, mean)", f"{m_b['active_before']:.1f}")
+            st.metric("Active fires (after shift, mean)", f"{m_b['active_after']:.1f}")
 
-with col2:
-    st.subheader(f"Strategy B ({strategy_b})")
-    m_b = _compute_metrics(strategy_b)
-    if m_b:
-        st.metric("Burned cells gained (before shift)", f"{m_b['gained_before']:.1f}")
-        st.metric("Burned cells gained (after shift)", f"{m_b['gained_after']:.1f}")
-        st.metric("Active fires (before shift, mean)", f"{m_b['active_before']:.1f}")
-        st.metric("Active fires (after shift, mean)", f"{m_b['active_after']:.1f}")
+
+if _shift_detected:
+    _render_shift_metrics()
+else:
+    with st.expander(f"split at step {shift_step}, not a wind change"):
+        _render_shift_metrics()
 
 # Replan events
 st.header("Replan events")

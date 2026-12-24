@@ -228,13 +228,31 @@ def _load_run_cached(path_str: str, mtime_ns: int) -> dict:
     with np.load(path_str, allow_pickle=True) as data:
         metrics = data["metrics"]
         metrics_dict = metrics.item() if getattr(metrics, "shape", ()) == () else dict(metrics)
-        return {
+        out = {
             "fire_state": np.asarray(data["fire_state"]),
             "unit_positions": np.asarray(data["unit_positions"]),
             "unit_actions": list(data["unit_actions"].tolist()),
             "replan_events": [tuple(item) for item in data["replan_events"].tolist()],
             "metrics": metrics_dict,
         }
+        if "wind_schedule" in data.files:
+            try:
+                out["wind_schedule"] = np.asarray(data["wind_schedule"])
+            except Exception:  # noqa: BLE001
+                out["wind_schedule"] = None
+        if "scenario_id" in data.files:
+            try:
+                v = data["scenario_id"]
+                out["scenario_id"] = v.item() if isinstance(v, np.ndarray) and v.shape == () else (v.tolist() if isinstance(v, np.ndarray) else v)
+            except Exception:  # noqa: BLE001
+                out["scenario_id"] = None
+        if "data_sources" in data.files:
+            try:
+                v = data["data_sources"]
+                out["data_sources"] = v.item() if isinstance(v, np.ndarray) and v.shape == () else (v.tolist() if isinstance(v, np.ndarray) else v)
+            except Exception:  # noqa: BLE001
+                out["data_sources"] = None
+        return out
 
 
 def load_run(root_str: str, strategy: str, seed: int) -> dict:

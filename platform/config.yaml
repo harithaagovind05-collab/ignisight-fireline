@@ -5,7 +5,7 @@ project:
 
 # Data source for the dashboard and the checker: mock (data/processed + results)
 # or real (data_real/processed + results_real).
-data_profile: mock
+data_profile: real
 
 grid:
   size: 64              # cells per side
@@ -16,13 +16,24 @@ time:
   step_minutes: 10
 
 units:
-  n_units: 4
+  n_units: 6
+  source: core_resources             # real profile: build units from core_reference/resources.csv
+  # Scalar fallback when units.per_unit is missing for a unit.
   speed_cells_per_step: 3.0      # path cost a unit can move in one 10-minute step (diagonal = sqrt(2))
   capacity_cells_per_step: 8     # burning cells suppressed with one suppress action
   cooldown_steps: 2              # steps a unit must wait between suppress/firebreak actions
-  # Per-unit start cells (row, col), from fireline/config.yaml.
-  # A single [row, col] pair still works and starts unit k at (row, col + k).
-  start_position: [[18, 18], [18, 46], [46, 18], [46, 46]]
+  # Per-unit start cells (row, col). A single [row, col] pair still works and
+  # starts unit k at (row, col + k). These 6 cells come from core resources.csv.
+  start_position: [[0, 0], [0, 63], [63, 0], [63, 63], [0, 32], [32, 0]]
+  # Per-unit rules from core_reference/resources.csv (speed m/min * 10 / 100,
+  # capacity as given, cooldown ceil(min / 10)). Mock uses the same 6 units.
+  per_unit:
+    - {speed_cells_per_step: 9.0, capacity_cells_per_step: 8, cooldown_steps: 3}
+    - {speed_cells_per_step: 8.0, capacity_cells_per_step: 10, cooldown_steps: 4}
+    - {speed_cells_per_step: 7.0, capacity_cells_per_step: 12, cooldown_steps: 5}
+    - {speed_cells_per_step: 10.0, capacity_cells_per_step: 6, cooldown_steps: 3}
+    - {speed_cells_per_step: 6.0, capacity_cells_per_step: 14, cooldown_steps: 5}
+    - {speed_cells_per_step: 8.5, capacity_cells_per_step: 9, cooldown_steps: 4}
 
 wind:
   base_speed_kmh: 14.0
@@ -36,6 +47,13 @@ scenario:
   wind_shift_step: 72
   wind_shift_deg: 90
 
+# Labels for a run's scenario_id. Pages 2 to 6 show the label as a caption.
+scenario_labels:
+  windy_shift: "Demo scenario: core layers, core weather, core units; our own ignition cell (8,54)"
+  CAL01: "Organizer scenario CAL01"
+  BLIND01: "Organizer scenario BLIND01"
+  BLIND02: "Organizer scenario BLIND02"
+
 
 runs:
   seeds: [7, 13, 21, 42, 99]     # seeds for the run files in results/
@@ -46,7 +64,7 @@ monte_carlo:
   snapshot_every: 6              # save burn_prob every 6 steps
 
 sensitivity:
-  n_units: [1, 2, 3, 4, 6]       # unit counts for the sensitivity sweep
+  n_units: [1, 2, 3, 4, 5, 6]    # unit counts for the sensitivity sweep
   seeds: 5                       # use the first N seeds from runs.seeds (must be 2..len(runs.seeds))
   confidence: 0.95               # confidence level of the sensitivity CI
 
@@ -55,26 +73,47 @@ checks:
   summary_tolerance: 0.01        # abs tolerance for recomputed leaderboard/sensitivity values
   distance_tolerance_m: 0.5      # abs tolerance for move distance = path cost cells x cell_size_m
   metric_tolerance: 0.01         # abs tolerance for precision/recall vs the confusion matrix
+  wind_tolerance: 0.1            # abs tolerance for run wind_schedule vs dashboard wind_schedule
 
 # File owners, used in missing-file errors. First match wins (exact or path prefix).
 owners:
   - match: "config.yaml"
     owner: "Integration"
+  - match: "../data/processed/core/"
+    owner: "ML lead"
+  - match: "../data/raw/core_reference/"
+    owner: "ML lead"
+  - match: "../real dataset/"
+    owner: "ML lead"
+  - match: "../core_reference/"
+    owner: "ML lead"
   - match: "data/processed/wind_schedule.npy"
     owner: "Simulation engineer"
   - match: "data/processed/"
     owner: "ML lead"
+  - match: "data_mock/processed/"
+    owner: "ML lead"
   - match: "docs/cleaning_log.md"
+    owner: "ML lead"
+  - match: "docs/cleaning_log_core.md"
     owner: "ML lead"
   - match: "docs/"
     owner: "Integration"
   - match: "results/leaderboard.csv"
     owner: "Agents lead"
+  - match: "results_mock/leaderboard.csv"
+    owner: "Agents lead"
   - match: "results/sensitivity.csv"
+    owner: "Agents lead"
+  - match: "results_mock/sensitivity.csv"
     owner: "Agents lead"
   - match: "results/sensitivity_runs.csv"
     owner: "Agents lead"
+  - match: "results_mock/sensitivity_runs.csv"
+    owner: "Agents lead"
   - match: "results/"
+    owner: "Simulation engineer"
+  - match: "results_mock/"
     owner: "Simulation engineer"
   - match: "data_real/processed/wind_schedule.npy"
     owner: "Simulation engineer"
@@ -101,9 +140,31 @@ owners:
 paths:
   processed: "data/processed"
   results: "results"
+  mock_processed: "data_mock/processed"
+  mock_results: "results_mock"
+  real_processed: "data/processed"
+  real_results: "results_real"
+  real_results_profile: "results"
   scenario: "wind_shift"          # scenario for the real-data adapters
   real_root: "data_real"          # real layers, cleaning log and data_source.json
   real_results: "results_real"    # real run files and summaries
+  layer_source: core              # core | public (default core; falls back to public)
+  core_layers: "../data/processed/core"   # cleaned core layers (repo root)
+  # Contract layer name -> core file name inside paths.core_layers.
+  core_layer_files:
+    elevation: elevation.npy
+    slope: slope.npy
+    vegetation: fuel_density.npy
+    moisture: fuel_moisture.npy
+  core_resources: "../data/raw/core_reference/resources.csv"  # core unit table
+
+# Platform strategy name -> teammate (fireline / agents-role3) strategy name.
+# Used only by the real exporter step; mock generation does not use it.
+strategy_map:
+  none: noop
+  nearest: sim_fixture
+  risk: "+priority"
+  risk_firebreak: "+all"
 
 # Simulation player settings (Phase 2 dashboard).
 player:
@@ -116,13 +177,12 @@ player:
 
 # Numbers below are used by the mock generator only (Phase 1).
 mock:
-  base_spread_rate: 0.10         # base chance per step that fire spreads to one neighbour
+  base_spread_rate: 0.14         # base chance per step that fire spreads to one neighbour (mock ordering)
   weather_factor_at_end: 0.45    # spread multiplier at step 144 after the wind shift
   firebreak_half_length: 2       # firebreak line: 2*half_length + 1 cells, perpendicular to wind
   fire_jump_cells: 30            # new burning cells in one step that count as a fire_jump
   ignition: [8, 54]              # ignition cell (row, col), upwind of most of the map
   elevation_range_m: [350.0, 2450.0]
   wind_speed_noise: 0.10         # relative noise on wind speed
-  # Mock only: make each strategy visibly stronger than the one before.
-  capacity_by_strategy: {none: 0, nearest: 2, risk: 3, risk_firebreak: 5}
-  # All strategies use units.cooldown_steps (rest rule).
+  # Mock units use the per-unit rules in units.per_unit (same 6 units as core).
+  # Mock strategy ordering is constructed; mock numbers are not results.

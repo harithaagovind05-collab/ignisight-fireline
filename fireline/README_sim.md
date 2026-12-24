@@ -142,56 +142,115 @@ with `dist` 1 orthogonal, sqrt(2) diagonal;
 max_slope_factor)`. Uphill > 1, downhill < 1; one (64, 64) array per offset.
 
 **Weather.** `weather_at(t, cfg, rng=None) -> (wind_speed, wind_dir_deg,
-moisture_scale)`. With the real repo weather series it reads the series at
-step `t`. `weather.source` selects the source: `weather_10min` (default,
-existing windows in `weather_10min.npz`) or `scenario_npz`, which reads
-`data/processed/public/scenarios/<name>.npz` (wind_speed m/s,
-wind_direction FROM degrees, moisture 0..1) and loads the matching
-`outputs/<name>/risk_map.npy`, `vulnerability_map.npy` and mean
-`spread_prior_example_step.npy`; the moisture layer is set to 1.0 because
-the scenario moisture is absolute. `weather.scenario_aliases` maps fireline
-scenario names to platform names (`calm` -> `calm_baseline`, `windy_shift` ->
-`wind_shift`, `dry_multi_ignition` -> `windy_dry`); `apply_scenario` accepts
-either name. `weather.scenarios_real` holds named windows
+moisture_scale)`. `weather.source` selects the source:
+
+- `core_hourly` (default with `repo_data.source: core`): the SAME wind as the
+dashboard: `data/processed/core/wind_hourly.npz` (hourly domain-mean
+`wind_u`/`wind_v` in m/s, interpolated to 10-minute steps, returned as m/s
+and meteorological FROM degrees). The dashboard-facing scenarios
+`windy_shift`/`wind_shift`, `wind_shift_72`, `calm`, `dry_multi_ignition`
+and `hard_windy_dry` set `weather_source: core_hourly`. Moisture comes from
+the core `fuel_moisture` layer (`moisture_scale` = 1.0).
+- `weather_10min` windows: only used when `repo_data.source: legacy_public`
+(or `repo_data` is disabled). `weather.scenarios_real` holds named windows
 `{start_step, length}` (calm, windy, dry); `weather.window` selects one and
 the series index is `start_step + (t % length)` inside that window. A window
 with `start_step < 0`, `length <= 0` or `start_step + length > series
 length` raises `ValueError` (no silent clamping). Without a window the whole
-series wraps. Supports `wind_shifts`
-(`{t_step, new_dir_deg, optional new_speed}`), a daily moisture cycle
-(driest in the afternoon ~15:00, `moisture_daily_amplitude`), and optional
-seeded gusts (`weather.gust_std`, default 0).
+series wraps.
+- `core_packets`: the cleaned `data/core/weather_packets.csv` for
+`weather.scenario_id`, median across stations, packets filtered by
+`available_step <= t`; used by the official CAL01/BLIND01/BLIND02 scenarios.
+- `scenario_npz`: reads `data/processed/public/scenarios/<name>.npz`
+(wind_speed m/s, wind_direction FROM degrees, moisture 0..1) and loads the
+matching `outputs/<name>/risk_map.npy`, `vulnerability_map.npy` and mean
+`spread_prior_example_step.npy`; the moisture layer is set to 1.0 because
+the scenario moisture is absolute.
+
+`weather.scenario_aliases` maps fireline scenario names to platform names
+(`calm` -> `calm_baseline`, `windy_shift` -> `wind_shift`,
+`dry_multi_ignition` -> `windy_dry`); `apply_scenario` accepts either name.
+Supports `wind_shifts` (`{t_step, new_dir_deg, optional new_speed}`), a
+daily moisture cycle (driest in the afternoon ~15:00,
+`moisture_daily_amplitude`), and optional seeded gusts (`weather.gust_std`,
+default 0).
+
+## Data sources
+
+CORE data is mandatory for all demo and scoring runs. With the default
+`repo_data.source: "core"` the engine reads the same CORE files as the
+dashboard:
+
+- layers: `data/processed/core/{elevation,slope,fuel_density,fuel_moisture,burnable,land_cover_code}.npy`
+  (flipped with `np.flipud` from dataset row 0 = south to engine/dashboard
+  row 0 = north; `fuel_density` is the dashboard's vegetation layer and
+  `fuel_moisture` is its moisture layer);
+- wind: `data/processed/core/wind_hourly.npz` (hourly `wind_u`/`wind_v` in m/s,
+  converted to domain-mean u/v, interpolated to 10-minute steps with the last
+  value held when the series ends, and returned as m/s + meteorological FROM
+  direction, 0 = N, 90 = E). This is the same wind series the platform
+  dashboard builds in `platform/src/data/real_adapters.py` from the same file.
+  All dashboard-facing scenarios use it (`weather_source: core_hourly`); the
+  `weather_10min.npz` windows are only used under `repo_data.source:
+  legacy_public`.
+- units: `data/core/core_reference/resources.csv` (6 official units; speed
+  m/min -> cells per 10-minute step at 100 m cells, cooldown minutes -> steps
+  rounded up, `start_cell` -> engine row/col).
+
+`spread.model` defaults to `fitted` for CORE runs. `repo_data.source:
+"legacy_public"` keeps the old `data/processed/public/` layers and
+`weather_10min.npz` wind path as an explicit fallback only; it is not for
+demo or scoring runs. Each run prints a short data-source report with the
+layer, wind and unit files it uses.
 
 ## Config keys
 
 - Grid/time: `grid_size`, `cell_size_m`, `time_step_minutes`, `max_steps`,
   `ignition`, `rng_default_seed`, `layers`, `moisture_base` (0..1, used by
   `make_state` when no moisture layer is loaded).
-- `spread`: `base_prob`, `wind_strength`, `slope_strength`, `moisture_weight`,
-  `risk_alpha`, `prior_beta`, `wind_speed_ref`, `min_slope_factor`,
-  `max_slope_factor`.
-- `units`: list of `{id, speed_cells_per_step, capacity_cells,
-  cooldown_steps, start: [r, c]}`.
+- `spread`: `model` (`fitted` default, or `legacy`), `base_prob`,
+  `wind_strength`, `slope_strength`, `moisture_weight`, `risk_alpha`,
+  `prior_beta`, `wind_speed_ref`, `min_slope_factor`, `max_slope_factor`,
+  plus `fitted` coefficients.
+- `units`: mapping with `source` (`resources_csv` default, or `list`),
+  `resources_file`, `dispatch_after_step` (default 12), `active` (null = all
+  units, int N = first N units, or a list of unit ids filtered in
+  resources.csv order), `items`, or a plain
+  list of `{id, speed_cells_per_step, capacity_cells, cooldown_steps,
+  start: [r, c]}`. While step `t < units.dispatch_after_step`, strategies get
+  no orders and units stay at their start cells, so the fire runs unopposed.
 - `actions`: `suppress_radius`, `firebreak_length`,
   `firebreak_cooldown_extra`.
 - `layers_refresh`: `enabled`, `moisture_change_threshold`,
   `wind_change_threshold_deg`.
-- `weather`: `scenarios_real` (named `{start_step, length}` windows in the
-  repo weather series), `window` (window name to use, null = full series),
-  `wind_speed_base`, `wind_dir_base_deg` (FROM direction),
+- `weather`: `source` (`core_hourly` default = dashboard wind from
+  `wind_hourly.npz`; `weather_10min` windows only under
+  `repo_data.source: legacy_public`; `core_packets`; `scenario_npz`),
+  `scenarios_real` (named `{start_step, length}` windows in the legacy
+  10-minute weather series), `window` (window name to use, null = full
+  series; legacy_public only), `wind_speed_base`, `wind_dir_base_deg` (FROM direction),
   `wind_shifts_enabled` (false disables all shifts), `wind_shifts`,
   `moisture_daily_amplitude`, `gust_std`. The default shift at step 20
   rotates the wind by 90 degrees.
 - `fuel_table`: per class `{name, spread_factor, burn_steps}`.
-- `repo_data`: `enabled`, `root` (repo root, relative to config file),
-  `layers_dir`, `models_dir`, `weather` (use the real time series),
-  `weather_file`. When a scenario overrides wind or moisture, the config
-  overrides apply instead of the repo weather/moisture.
-- `scenarios`: name -> overrides for `weather_window`, `ignition`,
+- `repo_data`: `enabled`, `source` (`core` default, or `legacy_public`),
+  `root` (repo root, relative to config file), `core_layers_dir`,
+  `core_weather_file`, `layers_dir`, `models_dir`, `weather` (use the real
+  time series), `weather_file`, `scenarios_dir`, `outputs_dir`. When a
+  scenario overrides wind or moisture, the config overrides apply instead of
+  the repo weather/moisture.
+- `scenarios`: name -> overrides for `weather_window`, `weather_source`,
+  `weather_scenario_id`, `available_step_cutoff`, `ignition`,
   `wind_dir_base_deg`, `wind_speed_base`, `wind_shifts`, `moisture`,
-  `num_units`. Shipped scenarios: `calm`, `windy_shift`,
-  `dry_multi_ignition`; each picks a real weather window, and explicit wind
-  or moisture overrides still replace the real window.
+  `active_units`, `num_units`, and optional `n_steps` (72 or 144; overrides
+  `max_steps` for that scenario only). Shipped scenarios: `calm`,
+  `windy_shift` (demo_wind_shift: our own what-if scenario, NOT an organiser
+  scenario; full `max_steps`, 144 steps), `wind_shift_72` (same fire, 72
+  steps), `dry_multi_ignition`, `hard_windy_dry` (dry weather, two ignition
+  cells) and the official organiser scenarios `CAL01`, `BLIND01`, `BLIND02`
+  (ignition C2015 -> engine (32,31), 72 steps, `core_packets` weather
+  filtered by `available_step <= t`). Explicit wind or moisture overrides
+  still replace the real weather window.
   `sim.config.apply_scenario(cfg, name)` returns a copy of the config with
   the overrides applied (`name=None` returns a plain copy).
 
@@ -230,3 +289,21 @@ seeded gusts (`weather.gust_std`, default 0).
   `slow`).
 - `pytest -m slow` — run the full set, including the heavy real-data and
   multi-seed simulation tests.
+
+## Final export notes
+
+- `platform/results/leaderboard.csv` uses 5 seeds.
+- `platform/results/sensitivity.csv` and `sensitivity_runs.csv` use 30 seeds (seeds 7, 13, 21, 42, 99, 100-124).
+- A copy of the 30-seed sensitivity files is in `fireline/outputs/sensitivity_30seeds/`.
+- `platform/results/sensitivity_containment.csv` (written by `export_contract.py --containment-out FILE`) uses this definition: contained = no burning cell at some step t>=1 within the 144-step run; not contained = fire still burning at step 144.
+- Official risk map: `platform/data/processed/risk_map.npy`
+  (SHA-256 `db4c1243ce6f6c1523a356a740096f3533b8038f58d141fcf1b65499e7f0b249`).
+- 30-seed table (`fireline/outputs/leaderboard_30seeds.csv`, windy_shift, 144 steps,
+  dispatch 12, 6 units):
+
+| strategy | n_seeds | burned_cells_mean | burned_cells_std | share_not_contained |
+|---|---:|---:|---:|---:|
+| none | 30 | 3556.83 | 61.02 | 0.200 |
+| nearest | 30 | 2839.17 | 482.20 | 0.567 |
+| risk | 30 | 2944.87 | 774.99 | 0.033 |
+| risk_firebreak | 30 | 2944.93 | 775.01 | 0.033 |

@@ -18,6 +18,8 @@ from .state import (
 from .units import execute_units
 from .weather import weather_at
 
+_PRINTED_DATA_SOURCES: set[str] = set()
+
 
 def _fuel_value_lookup(cfg: dict, key: str) -> np.ndarray:
     """Return array indexed by fuel class -> value (e.g. burn_steps)."""
@@ -27,6 +29,23 @@ def _fuel_value_lookup(cfg: dict, key: str) -> np.ndarray:
     for cls, row in table.items():
         lookup[int(cls)] = int(row.get(key, 0))
     return lookup
+
+
+def fitted_burn_steps_at(cfg: dict, t: int) -> int | None:
+    """Burn duration for the fitted model at step ``t``.
+
+    Returns ``burn_steps + burn_steps_slope * t`` rounded, at least 1, or
+    ``None`` when the fitted model / burn_steps is not configured.
+    """
+    spread_cfg = cfg.get("spread", {}) or {}
+    if str(spread_cfg.get("model", "legacy")).strip().lower() != "fitted":
+        return None
+    fitted_cfg = spread_cfg.get("fitted") or {}
+    base = fitted_cfg.get("burn_steps")
+    if base is None:
+        return None
+    slope = float(fitted_cfg.get("burn_steps_slope", 0.0))
+    return max(1, int(round(float(base) + slope * float(t))))
 
 
 def _weather_changed(last: dict | None, cur: dict, rcfg: dict) -> bool:
@@ -49,7 +68,8 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         1. update weather (and write it to state["weather"])
         2. optional layer refresh (``refresh_layers``) when enabled and the
            weather changed beyond thresholds
-        3. ``strategy.act(state_copy, t)``
+        3. ``strategy.act(state_copy, t)`` (skipped while ``t`` is before
+           ``units.dispatch_after_step``)
         4. units move / act / cooldown (and legacy direct-cell keys)
         5. fire spreads (probabilistic, seeded)
         6. age burning cells (burn_timer -= 1; at 0 -> fire_state = 2)
@@ -79,6 +99,14 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         runtime_seconds.
     """
     t_wall = time.perf_counter()
+    rd = cfg.get("repo_data") or {}
+    if rd.get("enabled", False):
+        from .realdata import data_source_report
+
+        report = data_source_report(cfg)
+        if report not in _PRINTED_DATA_SOURCES:
+            print(report)
+            _PRINTED_DATA_SOURCES.add(report)
     if seed is None:
         seed = int(cfg.get("rng_default_seed", 0))
     rng = np.random.default_rng(seed)
@@ -90,6 +118,14 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
 
     if "units" not in st:
         st["units"] = make_units(cfg)
+    raw_units = cfg.get("units")
+    if isinstance(raw_units, dict):
+        raw_dispatch = raw_units.get("dispatch_after_step", 0)
+    else:
+        raw_dispatch = (cfg.get("units_options") or {}).get(
+            "dispatch_after_step", cfg.get("units_dispatch_after_step", 0)
+        )
+    dispatch_after_step = max(0, int(raw_dispatch or 0))
     if "weather" not in st:
         ws, wd, ms = weather_at(start_t, cfg)
         st["weather"] = {
@@ -100,6 +136,18 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         }
 
     burn_steps_lookup = _fuel_value_lookup(cfg, "burn_steps")
+    # The fitted core model uses one global burn duration when configured.
+    # Optional time-varying duration: K(t) = burn_steps + burn_steps_slope * t.
+    spread_cfg = cfg.get("spread", {}) or {}
+    fitted_cfg = spread_cfg.get("fitted") or {}
+    fitted_burn_slope = 0.0
+    if str(spread_cfg.get("model", "legacy")).strip().lower() == "fitted":
+        fitted_burn = fitted_cfg.get("burn_steps")
+        fitted_burn_slope = float(fitted_cfg.get("burn_steps_slope", 0.0))
+        if fitted_burn is not None:
+            burn_steps_lookup = np.full_like(
+                burn_steps_lookup, max(1, int(fitted_burn))
+            )
 
     # Initial ignition at t=0 before the first step.
     if start_t == 0:
@@ -178,10 +226,13 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
                         st[key] = arr.copy()
             last_refresh_weather = dict(weather)
 
-        # 3. Strategy
-        action = strategy.act(copy_state(st), t)
-        if not isinstance(action, dict):
-            action = {}
+        # 3. Strategy (no orders and all units stay before dispatch_after_step)
+        if t < dispatch_after_step:
+            action = {"orders": []}
+        else:
+            action = strategy.act(copy_state(st), t)
+            if not isinstance(action, dict):
+                action = {}
 
         # 4. Units (plus legacy direct-cell keys for old fixtures)
         for key in ("suppress", "firebreaks"):
@@ -205,7 +256,10 @@ def simulate(state: dict, strategy, seed, cfg: dict, refresh_layers=None,
         newly_burning = (new_fire == BURNING) & (old_fire == UNBURNT)
         if newly_burning.any():
             fuel = np.clip(st["vegetation"], 0, len(burn_steps_lookup) - 1)
-            st["burn_timer"][newly_burning] = burn_steps_lookup[fuel][newly_burning]
+            if fitted_burn_slope != 0.0:
+                st["burn_timer"][newly_burning] = fitted_burn_steps_at(cfg, t)
+            else:
+                st["burn_timer"][newly_burning] = burn_steps_lookup[fuel][newly_burning]
         st["fire_state"] = new_fire
 
         # 6. Age burning cells

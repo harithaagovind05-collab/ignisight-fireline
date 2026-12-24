@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -174,13 +175,13 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
     n_steps = int(cfg["time"]["n_steps"])
     ucfg = cfg["units"]
     n_units = int(ucfg["n_units"] if n_units is None else n_units)
-    speed = float(ucfg["speed_cells_per_step"])
-    step_budget = int(math.floor(speed + 1e-9))
-    # Mock only: each mock strategy is stronger than the one before it.
-    # Phase 3 replaces this with the real agent engine.
-    capacity = int(cfg["mock"]["capacity_by_strategy"][strategy])
-    # Every mock strategy uses the same rest rule from config.yaml -> units.
-    cooldown = int(ucfg["cooldown_steps"])
+    # Per-unit speed, capacity and cooldown from config.yaml -> units.per_unit.
+    # The mock uses the same units as the core resource table (not tuned).
+    from check_contract import unit_rules
+    rules = unit_rules(cfg, n_units)
+    step_budgets = [int(math.floor(r["speed_cells_per_step"] + 1e-9)) for r in rules]
+    capacities = [int(r["capacity_cells_per_step"]) for r in rules]
+    cooldowns = [int(r["cooldown_steps"]) for r in rules]
     base_rate = float(cfg["mock"]["base_spread_rate"])
     fb_half = int(cfg["mock"]["firebreak_half_length"])
     jump_cells = int(cfg["mock"]["fire_jump_cells"])
@@ -296,10 +297,12 @@ def simulate(layers: dict, wind: np.ndarray, cfg: dict, strategy: str, seed: int
                     act, target = ("suppress" if cheb <= 1 else "move"), (tr, tc)
 
                 tr, tc = target
+                capacity = capacities[k]
+                cooldown = cooldowns[k]
                 if act == "move":
-                    # Contract decision: at most floor(speed) cell steps in 8 directions;
+                    # Contract decision: at most floor(speed_k) cell steps in 8 directions;
                     # distance is the octile cell-step cost (1 orthogonal, sqrt(2) diagonal).
-                    nr, nc = step_toward((ur, uc), (tr, tc), step_budget, size)
+                    nr, nc = step_toward((ur, uc), (tr, tc), step_budgets[k], size)
                     moved = move_distance_cells((ur, uc), (nr, nc))
                     units[k] = (nr, nc)
                     actions.append({
@@ -444,15 +447,17 @@ def object_array(items: list) -> np.ndarray:
     return arr
 
 
-def save_run(path: Path, res: dict) -> None:
-    np.savez(
-        path,
-        fire_state=res["fire_state"].astype(np.int8),
-        unit_positions=res["unit_positions"].astype(np.int16),
-        unit_actions=object_array(res["unit_actions"]),
-        replan_events=object_array(res["replan_events"]),
-        metrics=np.array(res["metrics"], dtype=object),
-    )
+def save_run(path: Path, res: dict, wind: np.ndarray | None = None) -> None:
+    payload = {
+        "fire_state": res["fire_state"].astype(np.int8),
+        "unit_positions": res["unit_positions"].astype(np.int16),
+        "unit_actions": object_array(res["unit_actions"]),
+        "replan_events": object_array(res["replan_events"]),
+        "metrics": np.array(res["metrics"], dtype=object),
+    }
+    if wind is not None:
+        payload["wind_schedule"] = np.asarray(wind, dtype=np.float32)
+    np.savez(path, **payload)
 
 
 def metrics_from_confusion_matrix(confusion_matrix) -> dict:
@@ -508,8 +513,9 @@ def summarize_runs(runs: dict[str, list[dict]]) -> pd.DataFrame:
 def build_all(root: Path = ROOT) -> dict:
     root = Path(root)
     cfg = load_config(root)
-    proc = root / "data" / "processed"
-    results = root / "results"
+    paths = cfg.get("paths") or {}
+    proc = root / str(paths.get("mock_processed", "data_mock/processed")).replace("/", os.sep)
+    results = root / str(paths.get("mock_results", "results_mock")).replace("/", os.sep)
     proc.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
 
@@ -543,7 +549,7 @@ def build_all(root: Path = ROOT) -> dict:
     for strategy in STRATEGIES:
         for seed in seeds:
             res = simulate(layers, wind, cfg, strategy, seed, record=True)
-            save_run(results / f"{strategy}_{seed}.npz", res)
+            save_run(results / f"{strategy}_{seed}.npz", res, wind=wind)
             runs[strategy].append(res)
     leaderboard = summarize_runs(runs)
     leaderboard.to_csv(results / "leaderboard.csv", index=False)

@@ -20,8 +20,10 @@ from export_contract import (  # noqa: E402
     export_burn_prob,
     export_leaderboard,
     export_run,
+    export_sensitivity,
     export_wind_schedule,
     normalize_strategy_name,
+    sensitivity_seeds,
 )
 from sim.config import apply_scenario, load_config  # noqa: E402
 from sim.engine import simulate  # noqa: E402
@@ -52,11 +54,27 @@ class FixedOrdersStrategy:
         ]}
 
 
+def _load_default_cfg():
+    from sim import coredata
+
+    if not coredata.resolve_core_reference_file("resources.csv").exists():
+        pytest.skip(coredata.MISSING_CORE_DATA_MSG)
+    return load_config(ROOT / "config.yaml")
+
+
 def _cfg(steps=20, units=None, ignition=None):
-    cfg = load_config(ROOT / "config.yaml")
+    cfg = _load_default_cfg()
     cfg = copy.deepcopy(cfg)
     cfg["max_steps"] = int(steps)
     cfg["repo_data"]["enabled"] = False  # synthetic, fast, no repo files
+    cfg["spread"]["model"] = "legacy"  # legacy formula is the regression target
+    cfg.setdefault("units_options", {})["dispatch_after_step"] = 0  # old regression: dispatch at step 0
+    cfg["units"] = [  # old 4-unit baseline for the history hash regression
+        {"id": "u1", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [0, 0]},
+        {"id": "u2", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [0, 63]},
+        {"id": "u3", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [63, 0]},
+        {"id": "u4", "speed_cells_per_step": 3.0, "capacity_cells": 1, "cooldown_steps": 6, "start": [63, 63]},
+    ]
     cfg["weather"]["wind_speed_base"] = 0.0
     cfg["weather"]["wind_dir_base_deg"] = 90.0
     cfg["weather"]["wind_shifts"] = []
@@ -118,8 +136,22 @@ def test_export_run_shapes_dtypes_frames_and_ids(tmp_path):
     path = export_run(result, cfg, "NoOp", 3, tmp_path)  # name maps to none
     assert path == tmp_path / "results" / "none_3.npz"
     data = _load(path)
-    assert set(data) == {"fire_state", "unit_positions", "unit_actions",
+    assert set(data) >= {"fire_state", "unit_positions", "unit_actions",
                          "replan_events", "metrics"}
+    # Run metadata keys are written for every exported run.
+    assert set(data) >= {"wind_schedule", "data_sources", "scenario_id",
+                         "n_steps", "ignited_cells", "ignited_cell_ids"}
+    assert data["wind_schedule"].shape == (10, 2)
+    assert data["wind_schedule"].dtype == np.float32
+    assert str(data["scenario_id"].item()) == ""
+    assert int(data["n_steps"].item()) == 10
+    assert data["ignited_cells"].shape == (1, 2)
+    assert data["ignited_cells"].tolist() == [[32, 32]]
+    assert data["ignited_cell_ids"].tolist() == ["C2016"]
+    ds = data["data_sources"].item()
+    assert ds["layers"] == "core" and ds["weather"] == "core" and ds["units"] == "core"
+    assert ds["spread_model"].startswith("legacy")
+    assert len(ds["config_hash"]) == 64
     fs = data["fire_state"]
     up = data["unit_positions"]
     assert fs.shape == (11, 64, 64)
@@ -271,7 +303,7 @@ def test_leaderboard_columns_means_and_std(tmp_path):
 
 def test_export_145_frames_default_config(tmp_path):
     """Default config run exports 145 frames and int unit ids over a full run."""
-    cfg = load_config(ROOT / "config.yaml")
+    cfg = _load_default_cfg()
     state = make_state(cfg, seed=0)
     result = simulate(state, NearestBurningStrategy(), seed=0, cfg=cfg)
     path = export_run(result, cfg, "NearestBurning", 0, tmp_path)
@@ -287,8 +319,111 @@ def test_export_145_frames_default_config(tmp_path):
                for a in actions)
 
 
+def test_export_run_metadata_for_cal01(tmp_path):
+    """Official scenario run records scenario id, n_steps, ignition id C2015."""
+    base = _load_default_cfg()
+    cfg = apply_scenario(base, "CAL01")
+    state = make_state(cfg, seed=7)
+    result = simulate(state, NoOpStrategy(), seed=7, cfg=cfg, max_steps=2)
+    path = export_run(result, cfg, "none", 7, tmp_path)
+    data = _load(path)
+    assert str(data["scenario_id"].item()) == "CAL01"
+    assert int(data["n_steps"].item()) == 72
+    assert data["ignited_cells"].tolist() == [[32, 31]]
+    assert data["ignited_cell_ids"].tolist() == ["C2015"]
+    assert data["wind_schedule"].shape == (72, 2)
+    ds = data["data_sources"].item()
+    assert ds["layers"] == "core" and ds["weather"] == "core"
+    assert ds["spread_model"].startswith("fitted")
+    assert len(ds["config_hash"]) == 64
+
+
+def test_sensitivity_uses_engine_matches_runs_and_varies(tmp_path):
+    """Sensitivity metric is contract burned_cells from the FIRELINE engine."""
+    import csv as _csv
+
+    base = _load_default_cfg()
+    plat = {
+        "runs": {"seeds": [7, 13]},
+        "sensitivity": {"n_units": [1, 6], "seeds": 2, "confidence": 0.95},
+        "paths": {"scenario": "wind_shift_72"},
+    }
+    out = tmp_path / "base"
+    export_sensitivity(plat, out, strategies=["none"], fireline_cfg=base)
+    with open(out / "results" / "sensitivity_runs.csv", newline="", encoding="utf-8") as f:
+        raw = {(r["strategy"], int(r["n_units"]), int(r["seed"])): int(r["burned_cells"])
+               for r in _csv.DictReader(f)}
+    with open(out / "results" / "sensitivity.csv", newline="", encoding="utf-8") as f:
+        rows = {int(r["n_units"]): r for r in _csv.DictReader(f)}
+    # none: unit count does not change the fire, mean equals raw mean.
+    assert raw[("none", 1, 7)] == raw[("none", 6, 7)]
+    assert raw[("none", 1, 13)] == raw[("none", 6, 13)]
+    mean6 = (raw[("none", 6, 7)] + raw[("none", 6, 13)]) / 2.0
+    assert float(rows[6]["mean_burned"]) == pytest.approx(mean6)
+    assert float(rows[6]["ci_low"]) <= mean6 <= float(rows[6]["ci_high"])
+    # Baseline row matches the same-seed run file exported by export_run.
+    cfg = apply_scenario(base, "wind_shift_72")
+    state = make_state(cfg, seed=7)
+    result = simulate(state, NoOpStrategy(), seed=7, cfg=cfg)
+    p = export_run(result, cfg, "none", 7, tmp_path / "runs")
+    mt = _load(p)["metrics"].item()
+    assert raw[("none", 6, 7)] == mt["burned_cells"]
+    # Wind and moisture parameters reach the engine (none is not constant).
+    wet = copy.deepcopy(base)
+    wet["scenarios"]["wind_shift_72"]["moisture"] = 0.95
+    out_wet = tmp_path / "wet"
+    export_sensitivity(plat, out_wet, strategies=["none"], fireline_cfg=wet)
+    with open(out_wet / "results" / "sensitivity_runs.csv", newline="", encoding="utf-8") as f:
+        raw_wet = {(int(r["n_units"]), int(r["seed"])): int(r["burned_cells"])
+                   for r in _csv.DictReader(f)}
+    calm = copy.deepcopy(base)
+    calm["scenarios"]["wind_shift_72"].update(
+        {"wind_speed_base": 0.0, "wind_shifts": [], "wind_shifts_enabled": False})
+    out_calm = tmp_path / "calm"
+    export_sensitivity(plat, out_calm, strategies=["none"], fireline_cfg=calm)
+    with open(out_calm / "results" / "sensitivity_runs.csv", newline="", encoding="utf-8") as f:
+        raw_calm = {(int(r["n_units"]), int(r["seed"])): int(r["burned_cells"])
+                    for r in _csv.DictReader(f)}
+    assert raw_wet[(6, 7)] != raw[("none", 6, 7)]
+    assert raw_calm[(6, 7)] != raw[("none", 6, 7)]
+
+
+def test_sensitivity_extra_seeds_match_runs_and_seed_count(tmp_path):
+    pytest.importorskip("scipy")
+    """Requested seeds per setting; config seeds match exported run files."""
+    import csv as _csv
+    import yaml
+
+    base = load_config(ROOT / "config.yaml")
+    with open(ROOT.parent / "platform" / "config.yaml", encoding="utf-8") as f:
+        plat = yaml.safe_load(f)
+    cfg_seeds = [int(s) for s in plat["runs"]["seeds"]]
+    assert cfg_seeds == [7, 13, 21, 42, 99]
+    assert sensitivity_seeds(plat, 20) == cfg_seeds + list(range(100, 115))
+    assert sensitivity_seeds(plat) == cfg_seeds
+
+    plat = copy.deepcopy(plat)
+    plat["sensitivity"]["n_units"] = [1, 6]
+    out = tmp_path / "sens"
+    export_sensitivity(plat, out, strategies=list(STRATEGY_ORDER),
+                       fireline_cfg=base, n_seeds=6)
+    with open(out / "results" / "sensitivity_runs.csv", newline="", encoding="utf-8") as f:
+        raw = {(r["strategy"], int(r["n_units"]), int(r["seed"])): int(r["burned_cells"])
+               for r in _csv.DictReader(f)}
+    expected_seeds = sorted(cfg_seeds + [100])
+    for strategy in STRATEGY_ORDER:
+        for nu in (1, 6):
+            got = sorted(seed for (s, n, seed) in raw if s == strategy and n == nu)
+            assert got == expected_seeds
+        for seed in cfg_seeds:
+            path = ROOT.parent / "platform" / "results" / f"{strategy}_{seed}.npz"
+            with np.load(path, allow_pickle=True) as z:
+                burned = int(z["metrics"].item()["burned_cells"])
+            assert raw[(strategy, 6, seed)] == burned
+
+
 def test_scenario_npz_source_and_aliases():
-    cfg = load_config(ROOT / "config.yaml")
+    cfg = _load_default_cfg()
     cfg["weather"]["source"] = "scenario_npz"
     for platform_name, fireline_name in (
         ("calm_baseline", "calm"),
@@ -297,6 +432,10 @@ def test_scenario_npz_source_and_aliases():
     ):
         run_a = apply_scenario(cfg, platform_name)
         run_b = apply_scenario(cfg, fireline_name)
+        # Scenario overrides set their own weather source; select scenario_npz
+        # after apply_scenario to exercise the opt-in platform weather path.
+        run_a["weather"]["source"] = "scenario_npz"
+        run_b["weather"]["source"] = "scenario_npz"
         assert run_a["ignition"] == run_b["ignition"]
         st = make_state(run_a, seed=0)
         r1 = simulate(st, NoOpStrategy(), seed=0, cfg=run_a, max_steps=4)
@@ -308,3 +447,19 @@ def test_scenario_npz_source_and_aliases():
         rmap = np.load(ROOT.parent / "data" / "processed" / "public" /
                        "outputs" / platform_name / "risk_map.npy")
         assert np.array_equal(st["risk_map"], rmap.astype(np.float32))
+
+
+def test_export_run_records_provenance(tmp_path):
+    cfg = _cfg(steps=10, units=[_unit("u1", [32, 10])])
+    state = make_controlled_state(cfg, fuel=1, moisture=0.35)
+    state["fire_state"][32, 32] = 1
+    state["burn_timer"][32, 32] = 1000
+    result = simulate(state, FixedOrdersStrategy(), seed=3, cfg=cfg)
+    path = export_run(result, cfg, "NoOp", 3, tmp_path)
+    ds = _load(path)["data_sources"].item()
+    assert isinstance(ds["git_commit"], str) and len(ds["git_commit"]) == 40
+    assert all(c in "0123456789abcdef" for c in ds["git_commit"])
+    assert ds["python_version"]
+    assert ds["numpy_version"] == np.__version__
+    assert isinstance(ds["git_dirty"], bool)
+    assert ds["exported_at"]

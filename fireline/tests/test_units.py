@@ -28,6 +28,10 @@ from sim.weather import weather_at  # noqa: E402
 
 @pytest.fixture(scope="module")
 def base_cfg():
+    from sim import coredata
+
+    if not coredata.resolve_core_reference_file("resources.csv").exists():
+        pytest.skip(coredata.MISSING_CORE_DATA_MSG)
     return load_config(ROOT / "config.yaml")
 
 
@@ -53,6 +57,7 @@ def _cfg(base_cfg, max_steps=25, units=None, ignition=None):
     cfg["spread"]["risk_alpha"] = 0.0
     cfg["spread"]["risk_weight_alpha"] = 0.0
     cfg["spread"]["prior_beta"] = 0.0
+    cfg.setdefault("units_options", {})["dispatch_after_step"] = 0
     if units is not None:
         cfg["units"] = units
     return cfg
@@ -131,6 +136,33 @@ def test_distance_travelled_matches_positions(base_cfg):
     assert total > 0.0
     assert total == pytest.approx(res["distance_travelled_per_unit"]["u1"], abs=1e-9)
     assert total == pytest.approx(res["distance_travelled_total"], abs=1e-9)
+
+
+def test_firebreak_order_sets_state3_and_changes_result(base_cfg):
+    cfg = _cfg(base_cfg, max_steps=4, units=[_unit("u1", [32, 11], speed=3,
+                                                   capacity=9, cooldown=1)],
+               ignition=[])
+    state = make_controlled_state(cfg, fuel=1, moisture=0.35)
+    state["fire_state"][0, 0] = BURNING
+    state["burn_timer"][0, 0] = 1000
+
+    class HoldStrategy:
+        def act(self, s, t):
+            return {"orders": [{"unit_id": "u1", "target": (32, 11), "action": "hold"}]}
+
+    class FirebreakStrategy:
+        def act(self, s, t):
+            return {"orders": [{"unit_id": "u1", "target": (32, 11), "action": "firebreak"}]}
+
+    r_hold = simulate(state, HoldStrategy(), seed=0, cfg=cfg)
+    r_fb = simulate(state, FirebreakStrategy(), seed=0, cfg=cfg)
+    assert int((r_hold["fire_history"][-1] == 3).sum()) == 0
+    fb_cells = int((r_fb["fire_history"][-1] == 3).sum())
+    assert fb_cells > 0, "firebreak order did not set any cell to fire_state 3"
+    fb_events = [e for e in r_fb["unit_events"] if e["kind"] == "firebreak"]
+    assert fb_events and fb_events[0]["cells_treated"] == fb_cells
+    assert r_fb["resources_used_total"] == fb_cells
+    assert not np.array_equal(r_fb["fire_history"], r_hold["fire_history"])
 
 
 def test_invalid_orders_do_not_crash_and_are_logged(base_cfg):

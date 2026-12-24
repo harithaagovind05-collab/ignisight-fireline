@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-23",
+  "python": "3.11.16",
+  "numpy": "1.26.0",
+  "scikit-learn": "1.5.0",
+  "joblib": "1.4.2",
+  "runtime_models": [
+    "models/spread_model.joblib",
+    "models/sensor_reliability.joblib",
+    "models/sensor_reliability_affected.joblib",
+    "models/state_estimator_burning.joblib",
+    "models/state_estimator_affected.joblib"
+  ],
+  "comparison_only_models": [
+    {
+      "path": "models/state_estimator_burning_hgb.joblib",
+      "saved_with": {
+        "scikit-learn": "1.9.0",
+        "numpy": "2.x"
+      },
+      "note": "comparison only, not loadable under NumPy 1.26, need Python 3.13"
+    },
+    {
+      "path": "models/state_estimator_affected_hgb.joblib",
+      "saved_with": {
+        "scikit-learn": "1.9.0",
+        "numpy": "2.x"
+      },
+      "note": "comparison only, not loadable under NumPy 1.26, need Python 3.13"
+    }
+  ]
+}

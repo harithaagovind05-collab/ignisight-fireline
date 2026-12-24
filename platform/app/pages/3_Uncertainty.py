@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_data  # noqa: E402
+from src.viz import player, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
@@ -44,13 +44,18 @@ def snapshot_index(steps: np.ndarray, step: int) -> int:
     return idx
 
 
-st.set_page_config(page_title="Uncertainty", page_icon="🔥", layout="wide")
-st.title("Uncertainty")
+st.set_page_config(page_title="Ignisight — Uncertainty", page_icon=":material/analytics:", layout="wide")
+player.render_sidebar_nav()
+theme.render_page_header(
+    "Uncertainty",
+    "Monte Carlo burn probability with 25%, 50%, and 75% contours over time.",
+)
 
 _mock_data_banner()
 
 cfg = player_data.load_config(str(ROOT))
 n_steps = int(cfg["time"]["n_steps"])
+st.caption(player.scenario_caption(cfg, player.profile_scenario_id(ROOT, cfg)))
 step_minutes = int(cfg["time"]["step_minutes"])
 snap_every = int(cfg["monte_carlo"]["snapshot_every"])
 snapshot_steps = list(range(0, n_steps + 1, snap_every))
@@ -81,7 +86,8 @@ snap_steps = bp_data["snapshot_steps"]
 hour_steps = sorted(set(int(s) for s in snap_steps))
 hour_labels = [f"Step {s} ({player.step_to_clock(s, step_minutes)})" for s in hour_steps]
 
-selected_step = st.slider("Time step", min_value=0, max_value=n_steps, value=0, step=1)
+_default_u_step = 0 if player.data_profile(cfg) == "mock" else min(48, max(0, n_steps // 3))
+selected_step = st.slider("Time step", min_value=0, max_value=n_steps, value=_default_u_step, step=1)
 idx = snapshot_index(snap_steps, selected_step)
 
 bp_slice = burn_prob[idx]
@@ -116,10 +122,12 @@ for level in (0.25, 0.50, 0.75):
 fig.update_layout(
     height=600,
     margin=dict(l=10, r=10, t=30, b=10),
-    paper_bgcolor="white",
-    plot_bgcolor="white",
-    xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-    yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
+    paper_bgcolor=theme.CARD_BG,
+    plot_bgcolor=theme.CARD_BG,
+    font=dict(color=theme.TEXT, size=13),
+    xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, constrain="domain"),
+    yaxis=dict(showgrid=False, zeroline=False, showticklabels=False,
+               scaleanchor="x", scaleratio=1, constrain="domain"),
 )
 st.plotly_chart(fig, use_container_width=True)
 

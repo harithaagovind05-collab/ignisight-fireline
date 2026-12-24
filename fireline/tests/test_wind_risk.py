@@ -21,11 +21,21 @@ from sim.strategy import NoOpStrategy  # noqa: E402
 
 @pytest.fixture(scope="module")
 def base_cfg():
+    from sim import coredata
+
+    if not coredata.resolve_core_reference_file("resources.csv").exists():
+        pytest.skip(coredata.MISSING_CORE_DATA_MSG)
     return load_config(ROOT / "config.yaml")
 
 
 def _windy_cfg(base_cfg):
     cfg = apply_scenario(base_cfg, "windy_shift")
+    # This test pins the legacy public-window wind and legacy spread formula.
+    cfg["repo_data"]["source"] = "legacy_public"
+    cfg["spread"]["model"] = "legacy"
+    # This fixture pins the old 144-step scenario length and dispatch at step 0.
+    cfg["max_steps"] = 144
+    cfg.setdefault("units_options", {})["dispatch_after_step"] = 0
     return cfg
 
 

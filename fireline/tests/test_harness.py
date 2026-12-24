@@ -21,6 +21,10 @@ from sim.strategy import NearestBurningStrategy, NoOpStrategy  # noqa: E402
 
 @pytest.fixture(scope="module")
 def base_cfg():
+    from sim import coredata
+
+    if not coredata.resolve_core_reference_file("resources.csv").exists():
+        pytest.skip(coredata.MISSING_CORE_DATA_MSG)
     return load_config(ROOT / "config.yaml")
 
 

@@ -124,6 +124,120 @@ def _fuel_spread_lookup(cfg: dict) -> np.ndarray:
 def step_fire(state: dict, cfg: dict, rng: np.random.Generator, t: int) -> np.ndarray:
     """Run one spread step and return the new fire_state array.
 
+    Dispatches on ``cfg["spread"]["model"]``:
+      * ``"fitted"`` -> :func:`step_fire_fitted` (core logistic model)
+      * anything else (default ``"legacy"``) -> :func:`step_fire_legacy`
+
+    Both backends share this signature: they do not modify ``state``, use
+    the weather in ``state["weather"]`` when present (else
+    :func:`weather_at`), and draw from ``rng`` so results are deterministic.
+    """
+    model = str((cfg.get("spread") or {}).get("model", "legacy")).strip().lower()
+    if model == "fitted":
+        return step_fire_fitted(state, cfg, rng, t)
+    return step_fire_legacy(state, cfg, rng, t)
+
+
+def _wind_at_state(state: dict, cfg: dict, t: int) -> tuple[float, float]:
+    """(wind_speed, wind_dir_from_deg) from state['weather'] or weather_at."""
+    weather = state.get("weather")
+    if isinstance(weather, dict) and "wind_speed" in weather:
+        return float(weather["wind_speed"]), float(weather["wind_dir_deg"])
+    ws, wd, _ms = weather_at(t, cfg)
+    return float(ws), float(wd)
+
+
+def _noisy_or(p: np.ndarray, burning_nbr: np.ndarray, survival: np.ndarray) -> np.ndarray:
+    """Multiply ``survival`` by (1 - p) where the neighbour is burning."""
+    return survival * np.where(burning_nbr, 1.0 - p, 1.0)
+
+
+def step_fire_fitted(state: dict, cfg: dict, rng: np.random.Generator, t: int) -> np.ndarray:
+    """Data-driven logistic spread backend (fit on CORE historical transitions).
+
+    For each of the 8 neighbour offsets (source at ``(r+dr, c+dc)``, target at
+    ``(r, c)``) it computes:
+
+      * ``wind_toward_target_ms``: wind speed (m/s) projected on the
+        source-to-target direction. ``wind_dir_deg`` is the meteorological
+        FROM direction; the wind blows TOWARD ``(wind_dir_deg + 180) % 360``
+        and the grid vector is ``(row, col) = (-cos, sin)``.
+      * ``slope_deg``: ``degrees(arctan2(elev[target] - elev[source], dist))``,
+        uphill positive.
+      * ``distance_m``: 100 for orthogonal, 141.42 for diagonal offsets.
+
+    Neighbour probabilities combine as ``1 - prod(1 - p_i)``. The model
+    uses ``state["fuel_density"]`` (continuous) and ``state["moisture"]``;
+    ``cfg["spread"]["fitted"]`` holds the coefficients. A global
+    ``logit_offset`` is added to the logit.
+    """
+    fire_state = state["fire_state"]
+    n = fire_state.shape[0]
+    burning = fire_state == BURNING
+    vegetation = np.asarray(state["vegetation"])
+    if "fuel_density" not in state:
+        raise ValueError(
+            "spread.model='fitted' needs state['fuel_density'] (use "
+            "sim.coredata.load_terrain for CORE states)"
+        )
+    fuel_density = np.asarray(state["fuel_density"], dtype=np.float64)
+    moisture = np.asarray(state["moisture"], dtype=np.float64)
+    elevation = np.asarray(state["elevation"], dtype=np.float64)
+
+    fitted = (cfg.get("spread") or {}).get("fitted") or {}
+    intercept = float(fitted.get("intercept", 0.0))
+    offset = float(fitted.get("logit_offset", 0.0))
+    wind_scale = float(fitted.get("wind_speed_scale", 1.0))
+    c_fuel = float(fitted.get("fuel_density", 0.0))
+    c_moist = float(fitted.get("moisture", 0.0))
+    c_slope = float(fitted.get("slope_deg", 0.0))
+    c_wind = float(fitted.get("wind_toward_target_ms", 0.0))
+    c_dist = float(fitted.get("distance_m", 0.0))
+
+    wind_speed, wind_dir_from = _wind_at_state(state, cfg, t)
+    wind_speed = wind_speed * wind_scale
+    toward_rad = math.radians((wind_dir_from + 180.0) % 360.0)
+    w_row = -math.cos(toward_rad)
+    w_col = math.sin(toward_rad)
+
+    survival = np.ones((n, n), dtype=np.float64)
+    for dr, dc in NEIGHBOUR_OFFSETS:
+        nb_burning = _shift(burning, dr, dc)
+        if not nb_burning.any():
+            continue
+        source_elev = _shift_edge(elevation, dr, dc)
+        diagonal = dr != 0 and dc != 0
+        dist_m = 141.42 if diagonal else 100.0
+        slope_deg = np.degrees(np.arctan2(elevation - source_elev, dist_m))
+        norm = math.hypot(dr, dc)
+        unit_r = -dr / norm  # source -> target spread direction (row, col)
+        unit_c = -dc / norm
+        wind_toward = wind_speed * (w_row * unit_r + w_col * unit_c)
+        logit = (
+            intercept
+            + c_fuel * fuel_density
+            + c_moist * moisture
+            + c_slope * slope_deg
+            + c_wind * wind_toward
+            + c_dist * dist_m
+            + offset
+        )
+        logit = np.clip(logit, -60.0, 60.0)
+        p = 1.0 / (1.0 + np.exp(-logit))
+        survival = _noisy_or(p, nb_burning, survival)
+
+    ignite_prob = 1.0 - survival
+    eligible = (fire_state == UNBURNT) & (vegetation != 0)
+    roll = rng.random((n, n))
+    ignited = eligible & (roll < ignite_prob)
+    new_fire = fire_state.copy()
+    new_fire[ignited] = BURNING
+    return new_fire
+
+
+def step_fire_legacy(state: dict, cfg: dict, rng: np.random.Generator, t: int) -> np.ndarray:
+    """Original config-driven spread rule (see module docstring).
+
     Does not modify ``state``. Uses vectors from ``state`` and the weather in
     ``state["weather"]`` when present (else :func:`weather_at`). Draws from
     ``rng`` so results are deterministic.

@@ -74,8 +74,54 @@ def test_broadcast_shapes():
 
 
 def test_cv_no_leakage():
+    from pathlib import Path
+    import pytest
+
+    root = Path(__file__).resolve().parents[1]
+    if not (
+        (root / "data" / "raw" / "core_reference" / "historical_transitions.csv").exists()
+        or (root / "data" / "core" / "core_reference" / "historical_transitions.csv").exists()
+    ):
+        pytest.skip("organizer data not in repo; put it in data/raw/")
     X, y, groups, _ = prepare_training_data()
     cv = cross_validate(X, y, groups)
     for m in cv["models"].values():
         assert m["roc_auc_mean"] < 0.95
     assert choose_model(cv) == "logistic_regression"
+
+
+def test_platform_wind_importance_matches_scaled_coef():
+    import json
+    from pathlib import Path
+
+    import joblib
+
+    root = Path(__file__).resolve().parents[1]
+    metrics = json.loads(
+        (root / "platform" / "data" / "processed" / "model_metrics.json").read_text(encoding="utf-8")
+    )
+    model = joblib.load(root / "models" / "spread_model.joblib")
+    lr = model.named_steps["model"]
+    idx = FEATURE_NAMES.index("wind_toward_target_ms")
+    expected = abs(float(lr.coef_[0][idx]))
+    got = float(metrics["feature_importance"]["wind_toward_target_ms"])
+    assert got == pytest.approx(expected, rel=1e-6)
+
+
+def test_standardised_importance_single_scaling():
+    import json
+    from pathlib import Path
+
+    import joblib
+
+    root = Path(__file__).resolve().parents[1]
+    metrics = json.loads(
+        (root / "platform" / "data" / "processed" / "model_metrics.json").read_text(encoding="utf-8")
+    )
+    model = joblib.load(root / "models" / "spread_model.joblib")
+    std = model.named_steps["scaler"].scale_
+    raw = model.named_steps["model"].coef_[0] / std
+    for i, name in enumerate(FEATURE_NAMES):
+        expected = abs(float(raw[i])) * float(std[i])
+        got = float(metrics["feature_importance_standardised"][name])
+        assert got == pytest.approx(expected, rel=1e-6)

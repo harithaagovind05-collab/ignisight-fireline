@@ -215,6 +215,8 @@ def test_checker_catches_step_budget_violation(tmp_path, mock_project):
     assert not clean_fails(mock_project)
     cfg = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))
     cfg["units"]["speed_cells_per_step"] = 0.5
+    for entry in cfg["units"].get("per_unit") or []:
+        entry["speed_cells_per_step"] = 0.5
     (root / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     fails = failed(root)
     assert any("risk_7.npz" in name and "speed" in detail.lower()
@@ -273,9 +275,13 @@ def test_checker_catches_unit_teleport_and_speed_violation(tmp_path, mock_projec
     def teleport(root):
         run = load_run(root)
         up = run["unit_positions"].copy()
+        cfg = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))
+        from src.data.core_units import unit_rules
+        step_cells = int(step_budget(unit_rules(cfg, 1)[0]["speed_cells_per_step"])) + 1
         size = run["fire_state"].shape[1]
-        pos = int(up[10, 0, 1])
-        up[10, 0, 1] = pos + 4 if pos + 4 <= size - 1 else pos - 4
+        step_cells = min(step_cells, size - 1)
+        up[10, 0] = [0, 0]
+        up[11, 0] = [0, step_cells]
         run["unit_positions"] = up
         save_run(root, run)
 

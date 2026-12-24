@@ -38,6 +38,13 @@ HALF_TURN_DEG = 180.0
 FULL_TURN_DEG = 360.0
 MAX_WIND_KMH = 120.0
 REAL_LAYERS = ("elevation", "slope", "vegetation", "moisture")
+DEFAULT_CORE_LAYER_FILES = {
+    "elevation": "elevation.npy",
+    "slope": "slope.npy",
+    "vegetation": "fuel_density.npy",
+    "moisture": "fuel_moisture.npy",
+}
+CORE_WIND_FILE = "wind_hourly.npz"
 LAYER_RANGES = {
     "elevation": (0.0, 6000.0),
     "slope": (0.0, 90.0),
@@ -97,6 +104,41 @@ def wind_schedule_from_scenario(scenario_path: Path) -> np.ndarray:
         return wind_schedule_from_sources(z["wind_speed"], z["wind_direction"])
 
 
+def wind_schedule_from_core_hourly(npz_path: Path, n_steps: int,
+                                    step_minutes: int = 10) -> np.ndarray:
+    """Contract wind schedule from core wind_hourly.npz (hourly, 24 h).
+
+    wind_u / wind_v are in m/s and are averaged over the grid to one series.
+    The hourly series is interpolated linearly to 10-minute steps. Steps after
+    the last hour (23) hold the last hourly value. Direction in the file is
+    meteorological FROM; the contract wants TOWARD and km/h.
+    """
+    npz_path = Path(npz_path)
+    if not npz_path.exists():
+        raise FileNotFoundError(f"core wind file missing: {npz_path}")
+    with np.load(npz_path, allow_pickle=False) as z:
+        for key in ("hours", "wind_u", "wind_v"):
+            if key not in z.files:
+                raise ValueError(f"{npz_path.name} has no key {key!r}")
+        hours = np.asarray(z["hours"], dtype=np.float64).reshape(-1)
+        u = np.asarray(z["wind_u"], dtype=np.float64)
+        v = np.asarray(z["wind_v"], dtype=np.float64)
+    if u.ndim != 3 or v.ndim != 3 or u.shape != v.shape or u.shape[0] != hours.size:
+        raise ValueError(f"core wind shapes u={u.shape}, v={v.shape}, hours={hours.shape} do not match")
+    if hours.size < 24 or hours[0] != 0 or hours[-1] < 23 or not np.allclose(np.diff(hours), 1.0):
+        raise ValueError(f"core wind hours {hours.tolist()[:3]}..{hours.tolist()[-1:]} do not cover 24 hourly values")
+    if not (np.isfinite(u).all() and np.isfinite(v).all()):
+        raise ValueError("core wind contains NaN or inf")
+    u_hourly = u.mean(axis=(1, 2))
+    v_hourly = v.mean(axis=(1, 2))
+    t_hours = np.arange(n_steps, dtype=np.float64) * float(step_minutes) / 60.0
+    u_step = np.interp(t_hours, hours, u_hourly)
+    v_step = np.interp(t_hours, hours, v_hourly)
+    speed_ms = np.hypot(u_step, v_step)
+    direction_from = (np.degrees(np.arctan2(-u_step, -v_step))) % FULL_TURN_DEG
+    return wind_schedule_from_sources(speed_ms, direction_from)
+
+
 def validate_layer(name: str, arr, size: int) -> np.ndarray:
     """Check shape (size, size), dtype float32, finite values and contract range."""
     if name not in LAYER_RANGES:
@@ -116,11 +158,56 @@ def validate_layer(name: str, arr, size: int) -> np.ndarray:
 
 
 def risk_map_from_scenario(output_dir: Path, size: int) -> np.ndarray:
-    """Risk map (heuristic) from outputs/<scenario>/risk_map.npy."""
+    """Risk map from outputs/<scenario>/risk_map.npy (Monte Carlo of the calibrated fire simulator, ML lead; no ground truth)."""
     path = Path(output_dir) / "risk_map.npy"
     if not path.exists():
         raise FileNotFoundError(f"scenario risk map missing: {path}")
     return validate_layer("risk_map", np.load(path, allow_pickle=False), size)
+
+
+def select_layers(cfg: dict, platform_root: Path | str, size: int) -> tuple[dict, str, list[str]]:
+    """Pick the four fire layers from core (default) or public.
+
+    paths.layer_source = core | public. With core, all four layers must exist
+    in paths.core_layers with the contract shape/dtype/range. If any is missing
+    or invalid, all four come from public and the missing names are returned.
+    Returns (layers, layer_source, core_layers_missing).
+    """
+    root = Path(platform_root)
+    cfg = cfg or {}
+    paths = cfg.get("paths") or {}
+    requested = str(paths.get("layer_source", "core")).lower()
+    if requested not in ("core", "public"):
+        raise ValueError(f"paths.layer_source={requested!r} must be 'core' or 'public'")
+    repo_root = root.parent
+    public = repo_root / "data" / "processed" / "public"
+    core_dir = root / str(paths.get("core_layers", "../data/processed/core"))
+    layer_files = {**DEFAULT_CORE_LAYER_FILES, **dict(paths.get("core_layer_files") or {})}
+
+    core_missing: list[str] = []
+    if requested == "core":
+        core_layers: dict[str, np.ndarray] = {}
+        for name in REAL_LAYERS:
+            src = core_dir / str(layer_files[name])
+            if not src.exists():
+                core_missing.append(name)
+                continue
+            try:
+                core_layers[name] = validate_layer(name, np.load(src, allow_pickle=False), size)
+            except Exception:  # noqa: BLE001 - bad core layer means missing for selection
+                core_missing.append(name)
+        if not core_missing:
+            return core_layers, "core", []
+
+    if not public.exists():
+        raise FileNotFoundError(f"teammate public data folder missing: {public}")
+    layers: dict[str, np.ndarray] = {}
+    for name in REAL_LAYERS:
+        source = public / f"{name}.npy"
+        if not source.exists():
+            raise FileNotFoundError(f"teammate layer missing: {source}")
+        layers[name] = validate_layer(name, np.load(source, allow_pickle=False), size)
+    return layers, "public", core_missing
 
 
 def cleaning_log_text(source_log: Path) -> str:
@@ -155,18 +242,33 @@ def build_real(platform_root: Path | str | None = None) -> dict:
     proc_out.mkdir(parents=True, exist_ok=True)
     real_results.mkdir(parents=True, exist_ok=True)
 
+    layers, layer_source, core_missing = select_layers(cfg, root, size)
+    core_dir = root / str(paths.get("core_layers", "../data/processed/core"))
     for name in REAL_LAYERS:
-        source = public / f"{name}.npy"
-        if not source.exists():
-            raise FileNotFoundError(f"teammate layer missing: {source}")
-        arr = validate_layer(name, np.load(source, allow_pickle=False), size)
-        np.save(proc_out / f"{name}.npy", arr.astype(np.float32, copy=False))
+        np.save(proc_out / f"{name}.npy", layers[name].astype(np.float32, copy=False))
 
     risk = risk_map_from_scenario(public / "outputs" / scenario, size)
     np.save(proc_out / "risk_map.npy", risk.astype(np.float32, copy=False))
 
     scenario_path = public / "scenarios" / f"{scenario}.npz"
-    wind = wind_schedule_from_scenario(scenario_path)
+    core_wind_path = core_dir / CORE_WIND_FILE
+    core_wind_rel = f"data/processed/core/{CORE_WIND_FILE}"
+    weather_info: dict = {}
+    wind = None
+    if core_wind_path.exists():
+        try:
+            wind = wind_schedule_from_core_hourly(
+                core_wind_path, n_steps, int(cfg["time"].get("step_minutes", 10)))
+            weather_info = {"source": "core", "file": core_wind_rel}
+        except Exception as exc:  # noqa: BLE001 - bad core wind falls back to public
+            weather_info = {"source": "public",
+                            "file": f"data/processed/public/scenarios/{scenario}.npz",
+                            "note": f"core wind not used: {exc}"}
+    if wind is None:
+        wind = wind_schedule_from_scenario(scenario_path)
+        if not weather_info:
+            weather_info = {"source": "public",
+                            "file": f"data/processed/public/scenarios/{scenario}.npz"}
     if wind.shape != (n_steps, 2):
         raise ValueError(f"wind_schedule shape {wind.shape} != {(n_steps, 2)}")
     np.save(proc_out / "wind_schedule.npy", wind.astype(np.float32, copy=False))
@@ -176,11 +278,46 @@ def build_real(platform_root: Path | str | None = None) -> dict:
     log_text = cleaning_log_text(repo_root / "docs" / "data_issues_log.md")
     (docs_out / "cleaning_log.md").write_text(log_text, encoding="utf-8")
 
+    # Units from core_reference/resources.csv -> {real_root}/units.json.
+    from src.data import core_units
+    from src.viz import player as _player
+
+    try:
+        units_info = core_units.build_units_json(root, cfg)
+    except (_player.MissingFileError, ValueError) as exc:
+        rel = core_units.resources_rel(cfg)
+        owner = _player.owner_for(cfg, rel)
+        if isinstance(exc, _player.MissingFileError):
+            message = str(exc)
+            missing_rel = exc.rel_path
+        else:
+            message = f"file invalid: {rel} (owner: {owner}): {exc}"
+            missing_rel = rel
+        units_info = {
+            "source": "core_resources",
+            "found": False,
+            "file": f"{real_root.name}/units.json",
+            "missing": missing_rel,
+            "owner": owner,
+            "message": message,
+        }
+
     from src.data import coverage
 
     rows = coverage.coverage_rows(root, cfg, profile="real")
     missing = coverage.missing_items(rows)
-    payload = {"source": "real", "missing": missing}
+    layer_names = {name: layer_source for name in REAL_LAYERS}
+    risk_source = "core" if (layer_source == "core" and (root / "data" / "processed" / "risk_map.npy").exists()) else "public"
+    payload = {
+        "source": "real",
+        "layer_source": layer_source,
+        "core_layers_missing": core_missing,
+        "layers": layer_names,
+        "risk_map": {"source": risk_source},
+        "weather": weather_info,
+        "units": {k: v for k, v in units_info.items() if k != "units"},
+        "missing": missing,
+    }
     (real_root / "data_source.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return {
         "rows": rows,
@@ -188,4 +325,9 @@ def build_real(platform_root: Path | str | None = None) -> dict:
         "real_root": real_root,
         "real_results": real_results,
         "scenario": scenario,
+        "layer_source": layer_source,
+        "core_layers_missing": core_missing,
+        "core_layer_files": {k: str(v) for k, v in ({**DEFAULT_CORE_LAYER_FILES, **dict(paths.get("core_layer_files") or {})}).items() if k in REAL_LAYERS},
+        "weather": weather_info,
+        "units": units_info,
     }

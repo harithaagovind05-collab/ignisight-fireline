@@ -28,6 +28,10 @@ from sim.strategy import BaseStrategy, NoOpStrategy  # noqa: E402
 
 @pytest.fixture()
 def cfg():
+    from sim import coredata
+
+    if not coredata.resolve_core_reference_file("resources.csv").exists():
+        pytest.skip(coredata.MISSING_CORE_DATA_MSG)
     return load_config(ROOT / "config.yaml")
 
 
@@ -54,6 +58,8 @@ class RingFirebreakStrategy(BaseStrategy):
 def _short_cfg(cfg, steps=25):
     c = copy.deepcopy(cfg)
     c["max_steps"] = steps
+    # These engine tests pin orders at step 0 (before dispatch_after_step=12).
+    c.setdefault("units_options", {})["dispatch_after_step"] = 0
     return c
 
 

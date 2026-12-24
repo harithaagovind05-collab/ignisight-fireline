@@ -22,13 +22,13 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.viz import player, player_chart, player_data  # noqa: E402
+from src.viz import player, player_chart, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
 
-def _figure_from_array(arr: np.ndarray, title: str) -> go.Figure:
-    """Create a plotly heatmap figure from a 2D numpy array."""
+def _figure_from_array(arr: np.ndarray, title: str, height: int = 300) -> go.Figure:
+    """Create a square plotly heatmap figure from a 2D numpy array."""
     size = int(arr.shape[0])
     coords = list(range(size))
     fig = go.Figure(data=go.Heatmap(
@@ -40,12 +40,14 @@ def _figure_from_array(arr: np.ndarray, title: str) -> go.Figure:
         hoverinfo="skip",
     ))
     fig.update_layout(
-        height=400,
-        margin=dict(l=10, r=10, t=30, b=10),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
-        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
+        height=height,
+        margin=dict(l=8, r=8, t=34, b=8),
+        paper_bgcolor=theme.CARD_BG,
+        plot_bgcolor=theme.CARD_BG,
+        font=dict(color=theme.TEXT, size=12),
+        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, constrain="domain"),
+        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False,
+                   scaleanchor="x", scaleratio=1, constrain="domain"),
     )
     fig.update_layout(title=title)
     return fig
@@ -55,6 +57,9 @@ def _mock_data_banner() -> None:
     notice = player.data_source_notice(ROOT)
     if notice:
         st.warning(notice)
+    layer_notice = player.layer_source_notice(ROOT)
+    if layer_notice:
+        st.warning(layer_notice)
 
 
 cfg = player_data.load_config(str(ROOT))
@@ -66,8 +71,12 @@ def _owner_message(rel: str) -> None:
     st.error(f"file missing: {rel} (owner: {owner})")
 
 
-st.set_page_config(page_title="Data and Risk", page_icon="📊", layout="wide")
-st.title("Data and Risk")
+st.set_page_config(page_title="Ignisight — Data and Risk", page_icon=":material/map:", layout="wide")
+player.render_sidebar_nav()
+theme.render_page_header(
+    "Data and Risk",
+    "Terrain inputs, 6-hour Monte Carlo burn risk map, and spread-model checks on CORE data.",
+)
 
 _mock_data_banner()
 
@@ -99,14 +108,16 @@ for i, name in enumerate(("elevation", "slope", "vegetation", "moisture")):
 
 # Risk heatmap
 st.header("Risk heatmap")
+_risk_rel = player.processed_rel(cfg, "risk_map.npy")
 try:
     risk = player_data.load_layer(str(ROOT), "risk_map")
 except (player.MissingFileError, player.InvalidFileError) as exc:
     st.error(str(exc))
 else:
-    st.caption(f"risk_map: shape {risk.shape}, range [{float(risk.min()):.3f}, {float(risk.max()):.3f}]")
+    st.caption(f"{_risk_rel}: shape {risk.shape}, range [{float(risk.min()):.3f}, {float(risk.max()):.3f}]")
+    st.caption(player.risk_map_comparison_caption(ROOT, cfg))
     st.plotly_chart(
-        _figure_from_array(risk, "Risk map"),
+        _figure_from_array(risk, "Risk map (6-hour Monte Carlo burn probability)", height=460),
         use_container_width=True,
     )
 
@@ -129,11 +140,23 @@ else:
     c1.metric("ROC-AUC", f"{metrics.get('roc_auc', 0):.3f}")
     c2.metric("Precision", f"{metrics.get('precision', 0):.3f}")
     c3.metric("Recall", f"{metrics.get('recall', 0):.3f}")
+    if metrics.get("pr_auc") is not None or metrics.get("brier") is not None:
+        c4, c5, _c6 = st.columns(3)
+        if metrics.get("pr_auc") is not None:
+            c4.metric("PR-AUC", f"{float(metrics['pr_auc']):.3f}")
+        if metrics.get("brier") is not None:
+            c5.metric("Brier", f"{float(metrics['brier']):.3f}")
+    st.caption(player.MODEL_METRICS_SOURCE_SENTENCE)
 
     cm = metrics.get("confusion_matrix", [])
     if cm and len(cm) == 2 and len(cm[0]) == 2:
         st.subheader("Confusion matrix")
-        st.text(str([[str(cm[r][c]) for c in range(len(cm[0]))] for r in range(len(cm))]))
+        cm_df = pd.DataFrame(
+            [[int(cm[0][0]), int(cm[0][1])], [int(cm[1][0]), int(cm[1][1])]],
+            index=["Actual: no ignition", "Actual: ignition"],
+            columns=["Predicted: no ignition", "Predicted: ignition"],
+        )
+        st.dataframe(cm_df, use_container_width=True)
 
     fi = metrics.get("feature_importance", {})
     if fi:
@@ -142,19 +165,37 @@ else:
         if fig is not None:
             st.plotly_chart(fig, use_container_width=True)
 
-# "What we cleaned" panel (real profile: data_real/docs/cleaning_log.md)
+# "What we cleaned" panel (core log visible; legacy raw logs collapsed in Audit logs)
 st.header("What we cleaned")
-cl_rel = player.profile_rel(cfg, "docs/cleaning_log.md")
-cl_invalid = False
+st.subheader("Core data cleaning")
+_core_log_rel = "docs/cleaning_log_core.md"
 try:
-    text = player_data.load_text(str(ROOT), cl_rel)
+    _core_log_text = player_data.load_text(str(ROOT), _core_log_rel)
 except player.InvalidFileError as exc:
     st.error(str(exc))
-    text = None
-    cl_invalid = True
-if cl_invalid:
-    pass
-elif not text or not text.strip():
-    _owner_message(cl_rel)
+    _core_log_text = None
+if not _core_log_text or not _core_log_text.strip():
+    _owner_message(_core_log_rel)
 else:
-    st.markdown(text)
+    # Drop duplicate leading H1 if present so the section heading appears once.
+    _lines = _core_log_text.splitlines()
+    if _lines and _lines[0].strip().lower() == "# core data cleaning":
+        _core_log_text = "\n".join(_lines[1:]).lstrip()
+    st.markdown(_core_log_text)
+
+with st.expander("Audit logs (raw logs & legacy synthetic demo notes)", expanded=False):
+    st.subheader("Earlier synthetic demo (not used for the dashboard results)")
+    cl_rel = player.profile_rel(cfg, "docs/cleaning_log.md")
+    cl_invalid = False
+    try:
+        text = player_data.load_text(str(ROOT), cl_rel)
+    except player.InvalidFileError as exc:
+        st.error(str(exc))
+        text = None
+        cl_invalid = True
+    if cl_invalid:
+        pass
+    elif not text or not text.strip():
+        _owner_message(cl_rel)
+    else:
+        st.markdown(text)

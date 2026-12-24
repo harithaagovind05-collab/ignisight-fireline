@@ -1,5 +1,8 @@
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+import pytest
 
 from src.blackout.clean_packets import clean_thermal_packets
 from src.blackout.state_estimator import (
@@ -7,6 +10,13 @@ from src.blackout.state_estimator import (
     estimate_at_checkpoint,
     future_packet_no_influence,
     leakage_test,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+_HAS_RAW = (ROOT / "data/raw/weather_packets.csv").exists() and (ROOT / "data/raw/thermal_packets.csv").exists()
+pytestmark = pytest.mark.skipif(
+    not _HAS_RAW,
+    reason="organizer data not in repo; put it in data/raw/",
 )
 
 

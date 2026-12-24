@@ -1,32 +1,37 @@
+"""Ignisight root entry point — points to the platform dashboard and real outputs."""
+from pathlib import Path
+
+import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Summit Expedition", page_icon="🔥", layout="wide")
+ROOT = Path(__file__).resolve().parent
 
-st.title("Summit Expedition — Hackathon Demo")
+st.set_page_config(page_title="Ignisight — The Fireline", page_icon="🔥", layout="wide")
+st.title("Ignisight — Mission 01: The Fireline & The Blackout")
+st.caption("Autonomous wildfire simulation, partial-observability forecasting, and containment intelligence (offline).")
+
 st.markdown(
-    "Placeholder app for **(1) forest-fire risk & spread** and "
-    "**(2) wildlife detection (image + audio)**. "
-    "Upload a file, then run the placeholder model."
+    "Launch the full 9-page dashboard (including **Data & Risk**, **Simulation**, **Leaderboard**, "
+    "**Methods**, and **The Blackout**):"
 )
+st.code("streamlit run platform/app/Home.py", language="powershell")
 
-st.header("Upload")
-uploaded = st.file_uploader(
-    "Upload an image, audio file, or data file",
-    type=["png", "jpg", "jpeg", "wav", "mp3", "csv", "tif", "tiff"],
-)
+st.subheader("Verified output files")
+items = [
+    ("BLIND01 forecasts", ROOT / "outputs" / "blackout" / "BLIND01.csv"),
+    ("BLIND02 forecasts", ROOT / "outputs" / "blackout" / "BLIND02.csv"),
+    ("Blackout containment plan", ROOT / "outputs" / "blackout" / "containment_plan.csv"),
+    ("CAL01 calibration summary", ROOT / "platform" / "data" / "processed" / "validation_cal01.json"),
+    ("Spread model metrics", ROOT / "platform" / "data" / "processed" / "model_metrics.json"),
+]
+rows = []
+for label, path in items:
+    exists = path.exists()
+    detail = "missing"
+    if exists and path.suffix == ".csv":
+        detail = f"{len(pd.read_csv(path)):,} rows"
+    elif exists:
+        detail = f"{path.stat().st_size:,} bytes"
+    rows.append({"artifact": label, "path": str(path.relative_to(ROOT)), "status": "present" if exists else "missing", "detail": detail})
 
-if uploaded is not None:
-    st.success(f"Received: `{uploaded.name}` ({uploaded.size:,} bytes)")
-
-    if uploaded.type.startswith("image/"):
-        st.image(uploaded, caption=uploaded.name, use_container_width=True)
-    elif uploaded.type.startswith("audio/"):
-        st.audio(uploaded)
-
-st.header("Run model")
-if st.button("Run model", type="primary"):
-    if uploaded is None:
-        st.warning("Upload a file first — this is a placeholder, no model is wired up yet.")
-    else:
-        st.info(f"Placeholder: would run model on `{uploaded.name}` here.")
-        st.balloons()
+st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)

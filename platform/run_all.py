@@ -117,12 +117,33 @@ def main(argv: list[str] | None = None) -> int:
         info = run_real_adapters(ROOT)
         rows = info.get("rows", []) if isinstance(info, dict) else []
         print_coverage(rows)
+        if isinstance(info, dict) and "layer_source" in info:
+            line = f"[run_all] layer_source: {info['layer_source']}"
+            missing_layers = info.get("core_layers_missing") or []
+            if missing_layers:
+                line += " (core layers missing: " + ", ".join(str(m) for m in missing_layers) + ")"
+            print(line)
+            files = info.get("core_layer_files") or {}
+            if files:
+                print("[run_all] core layer files: " + ", ".join(
+                    f"{k}={v}" for k, v in files.items()))
+        if isinstance(info, dict) and isinstance(info.get("weather"), dict):
+            w = info["weather"]
+            print(f"[run_all] weather: {w.get('source')} ({w.get('file')})")
+        if isinstance(info, dict) and isinstance(info.get("units"), dict):
+            units_info = info["units"]
+            if units_info.get("found"):
+                print(f"[run_all] units: {units_info.get('count')} from core_resources -> {units_info.get('file')}")
+            else:
+                print(f"[run_all] units missing: {units_info.get('message')}")
         missing = [r["item"] for r in rows
                    if not r.get("found") and not str(r.get("item", "")).startswith("outcome:")]
         if args.skip_check:
             return 2 if missing else 0
         from check_contract import main as real_check_main
-        check_code = int(real_check_main(["--root", str(ROOT), "--partial", "--profile", "real"]))
+        generated_known_issues = ROOT / "results_generated" / "known_issues_generated.md"
+        check_code = int(real_check_main(["--root", str(ROOT), "--partial", "--profile", "real",
+                                     "--write-known-issues", str(generated_known_issues)]))
         if missing:
             print(f"[run_all] real data incomplete: {len(missing)} missing item(s); "
                   "see the coverage table and owner roles above")
@@ -133,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         print("[run_all] real adapters and partial contract checks passed")
         return 0
 
+    saved: dict[str, bytes] = {}
     if args.mock:
         from mock.make_mock import build_all
         build_all(ROOT)
@@ -151,14 +173,24 @@ def main(argv: list[str] | None = None) -> int:
             print("[run_all] use --mock for the Phase 1 data set or --real for the real-data adapters.")
             return 2
 
+    def restore_saved() -> None:
+        if saved:
+            proc = ROOT / "data" / "processed"
+            for name, data in saved.items():
+                (proc / name).write_bytes(data)
+
     if args.skip_check:
+        restore_saved()
         return 0
 
     from check_contract import main as check_main
     check_args = ["--root", str(ROOT)]
     if args.mock:
-        check_args.append("--mock")
+        check_args.extend(["--mock", "--profile", "mock"])
     check_code = int(check_main(check_args))
+    # Restore tracked teammate layers before pytest: tests/test_risk_map.py
+    # checks the exported real risk map in data/processed, not the mock one.
+    restore_saved()
 
     # The full-size test builds the mock again, so run it here; plain pytest skips it.
     # FIRELINE_IN_TEST=1 stops recursion when run_all is started from a pytest test.

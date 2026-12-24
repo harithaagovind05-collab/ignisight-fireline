@@ -148,11 +148,14 @@ def make_state(cfg: dict, seed: int | None = None) -> dict:
         "vulnerability_map": _smooth_field(n, rng),
     }
     ws, wd, ms = weather_at(0, cfg)
+    veg = terrain["vegetation"].astype(np.int32)
+    fuel_density_lookup = np.array([0.0, 0.55, 0.85, 0.65, 0.45], dtype=np.float32)
     state = {
         "elevation": terrain["elevation"],
         "slope": terrain["slope"],
         "aspect": terrain["aspect"],
-        "vegetation": terrain["vegetation"].astype(np.int32),
+        "vegetation": veg,
+        "fuel_density": fuel_density_lookup[np.clip(veg, 0, 4)],
         "moisture": np.full((n, n), float(cfg.get("moisture_base", 0.35)), dtype=np.float32),
         "risk_map": dry_state["risk_map"],
         "vulnerability_map": dry_state["vulnerability_map"],
@@ -186,7 +189,11 @@ def make_state(cfg: dict, seed: int | None = None) -> dict:
     real = load_repo_layers(cfg)
     if real is not None:
         for key, arr in real.items():
-            state[key] = arr.astype(state[key].dtype)
+            arr = np.asarray(arr)
+            if key in state:
+                state[key] = arr.astype(state[key].dtype)
+            else:
+                state[key] = arr
 
     # Platform scenario layers and absolute moisture (weather.source='scenario_npz').
     from .realdata import load_scenario_layers
@@ -247,6 +254,7 @@ def make_controlled_state(
         "slope": np.zeros((n, n), dtype=np.float32),
         "aspect": np.zeros((n, n), dtype=np.float32),
         "vegetation": np.full((n, n), int(fuel), dtype=np.int32),
+        "fuel_density": np.full((n, n), 0.55, dtype=np.float32),
         "moisture": np.full((n, n), float(moisture), dtype=np.float32),
         "risk_map": risk,
         "vulnerability_map": np.zeros((n, n), dtype=np.float32),

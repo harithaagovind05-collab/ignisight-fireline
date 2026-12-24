@@ -40,6 +40,8 @@ def _cfg_for(base_cfg, wind_speed=0.0, wind_dir=270.0, wind_strength=None,
     n = int(cfg["grid_size"])
     cfg["ignition"] = [[n // 2, n // 2]]
     cfg["max_steps"] = HORIZON
+    cfg["spread"]["model"] = "legacy"  # pins the legacy wind/slope/risk/prior formula
+    cfg.setdefault("units_options", {})["dispatch_after_step"] = 0
     cfg["weather"]["wind_speed_base"] = float(wind_speed)
     cfg["weather"]["wind_dir_base_deg"] = float(wind_dir)
     cfg["weather"]["wind_shifts"] = []

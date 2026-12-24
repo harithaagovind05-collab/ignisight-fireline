@@ -9,7 +9,7 @@ max_steps: 144                # 144 steps x 10 min = 24 hours
 
 # Ignition cells [row, col]. Fire starts here at step 0.
 ignition:
-  - [32, 32]
+  - [32, 31]
   - [40, 33]
 
 # Real data from the summit-expedition repo (Nilgiris 64x64 layers).
@@ -20,13 +20,26 @@ ignition:
 #   weather:      use the real 10-minute weather time series
 repo_data:
   enabled: true
+  source: "core"                 # core (default) | legacy_public (explicit fallback)
   root: ".."
+  # CORE data (default): same files the dashboard reads
+  core_layers_dir: "data/processed/core"
+  core_weather_file: "data/processed/core/wind_hourly.npz"
+  # Legacy public supplemental data (fallback only; set source: legacy_public)
   layers_dir: "data/processed/public"
   models_dir: "models"
+  platform_risk_file: "platform/data/processed/risk_map.npy"
   weather: true
   weather_file: "data/processed/public/weather_10min.npz"
   scenarios_dir: "data/processed/public/scenarios"
   outputs_dir: "data/processed/public/outputs"
+
+# Risk map used by real-data runs. "platform" (default) points at the official
+# platform map (relative to the repo root, loaded with no flip). "models_legacy"
+# keeps the old models/risk_map.npy path selectable.
+risk_map:
+  path: "platform/data/processed/risk_map.npy"
+  source: "platform"
 
 # Fuel classes. 0 = bare rock: never burns.
 #   spread_factor: multiplier on ignition probability (0..~1.5)
@@ -58,6 +71,9 @@ fuel_table:
 #       * (1 - moisture_weight * moisture_effective) * (1 + risk_alpha * risk_map)
 #       * (1 + prior_beta * spread_prior)
 spread:
+  # Spread backend: "fitted" (default; core logistic model from calibration)
+  # or "legacy" (formula below, kept selectable for tests/fallback).
+  model: "fitted"
   base_prob: 0.054            # base ignition probability per neighbour per step
   wind_strength: 0.35         # strength of wind effect (used by wind_factor)
   slope_strength: 0.5         # strength of slope effect (used by slope_factor)
@@ -69,6 +85,34 @@ spread:
                               #  push while NoOp burnable fraction stays 0.20-0.45)
   min_slope_factor: 0.25      # lower clamp for slope_factor (steep downhill)
   max_slope_factor: 4.0       # upper clamp for slope_factor (steep uphill)
+
+  # Fitted core model (spread.model: "fitted"). Fit with numpy logistic
+  # regression on data/core/core_reference/historical_transitions.csv
+  # (12,000 rows after dropping 120 exact duplicates; 300 missing moisture
+  # values imputed with the 0.277 training median; 20% random hold-out,
+  # seed 42). Hold-out ROC-AUC 0.827, log-loss 0.363, Brier 0.115.
+  # Signs checked: slope_deg + (uphill raises ignition), wind_toward_target_ms
+  # + (wind toward the target raises ignition), moisture - (lowers ignition).
+  # logit = intercept + sum(coef * feature) + logit_offset
+  # Neighbour offsets use distance 100 m (orthogonal) or 141.42 m (diagonal).
+  # burn_steps=4 and logit_offset=0.0 were tuned on CAL01 cutoffs 18/30/42.
+  # Two extra parameters fix the late undershoot (CAL01, 12 seeds):
+  #   wind_speed_scale: 0.9       multiplier on wind speed
+  #   burn_steps_slope: 0.015     K(t) = round(burn_steps + burn_steps_slope * t)
+  # They were first fit on cutoffs 18/30/42, checked on held-out 54/66, then
+  # refit on all cutoffs (same values selected: 0.9 and 0.015).
+  fitted:
+    intercept: -1.128282
+    fuel_density: 3.168858          # fuel_density (0..1), positive
+    moisture: -5.329644             # fuel moisture (0..1), negative
+    slope_deg: 0.046680             # uphill positive, degrees
+    wind_toward_target_ms: 0.122893 # wind projected on target direction, m/s
+    distance_m: -0.008826           # 100 or 141.42 m, negative
+    moisture_fill: 0.277            # training median used for missing moisture
+    burn_steps: 4                   # base burn duration (steps) at t=0
+    logit_offset: 0.0               # global offset
+    wind_speed_scale: 0.9           # extra parameter 1: wind speed multiplier
+    burn_steps_slope: 0.015         # extra parameter 2: burn duration grows with t
 
 # Firefighting units. The strategy only decides orders; the engine executes.
 #   speed_cells_per_step: max path cells moved per step (3 cells = 300 m per 10 min)
@@ -82,11 +126,30 @@ spread:
 #   So one unit treats 1 * 6 / (cooldown_steps + 1) = 6 / 7 = 0.86 cells/hour.
 #   With 2 units: ~1.7 cells/hour. With 4 units: ~3.4 cells/hour.
 #   Movement: 3 cells/step = 18 cells/hour.
+# Units source:
+#   source: "list"          use the items below (default)
+#   source: "resources_csv" load the official core_reference/resources.csv
+#                           (speed m/min -> cells/step at 100 m / 10 min,
+#                            cooldown min -> steps rounded up, start_cell -> row/col)
+# The resource path is relative to this config file. Rows are flipped to the
+# engine orientation (row 0 = north) because the CORE start cells use row 0 =
+# south. The loader normalises cfg["units"] to a list in both cases.
 units:
-  - {id: u1, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 0]}
-  - {id: u2, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 63]}
-  - {id: u3, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [63, 0]}
-  - {id: u4, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [63, 63]}
+  source: "resources_csv"
+  resources_file: "../data/core/core_reference/resources.csv"
+  # Delay before units get orders, in 10-minute steps. While t <
+  # dispatch_after_step, strategies get no orders and units stay at their
+  # start cells, so the fire runs unopposed. 0 = dispatch at step 0.
+  # Recommended default from the 30-seed sweep (was 0 before the sweep).
+  dispatch_after_step: 12
+  # Active units: null = all units, an int N = first N units, or a list of
+  # unit ids (filtered in resources.csv order). Lets sweeps use 1..6 units.
+  active: null
+  items:
+    - {id: u1, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 0]}
+    - {id: u2, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [0, 63]}
+    - {id: u3, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [63, 0]}
+    - {id: u4, speed_cells_per_step: 3.0, capacity_cells: 1, cooldown_steps: 6, start: [63, 63]}
 
 # Unit action parameters
 actions:
@@ -117,11 +180,20 @@ weather:
     windy: {start_step: 10507, length: 144}
     dry: {start_step: 9453, length: 144}
   window: null                # default: full real series from step 0
-  source: "weather_10min"     # default: weather_10min windows; "scenario_npz" loads
-                              # data/processed/public/scenarios/<name>.npz and the
-                              # matching outputs/<name>/ risk, vulnerability, prior
+  # Wind source. With repo_data.source: core the dashboard-facing scenarios
+  # use the SAME wind as the dashboard: data/processed/core/wind_hourly.npz
+  # (domain-mean hourly u/v in m/s -> 10-minute steps -> m/s + FROM degrees).
+  # "weather_10min" windows (scenarios_real/window) are kept only under
+  # repo_data.source: legacy_public (or when repo_data is disabled).
+  # "core_packets" uses data/core/weather_packets.csv (official CAL01/
+  # BLIND01/BLIND02). "scenario_npz" loads
+  # data/processed/public/scenarios/<name>.npz and the matching
+  # outputs/<name>/ risk, vulnerability, prior.
+  source: "core_hourly"
   scenario_aliases:           # fireline scenario -> platform scenario file name
     calm: calm_baseline
+    # demo_wind_shift: our own what-if scenario, NOT an organiser scenario.
+    # It is the platform wind_shift demo (ignition [8,54], windy weather window).
     windy_shift: wind_shift
     dry_multi_ignition: windy_dry
   wind_speed_base: 3.0        # m/s
@@ -145,19 +217,59 @@ moisture_base: 0.35
 #   wind_shifts:         list of wind shifts (empty list = no shifts)
 #   moisture:            base moisture value (0..1)
 #   num_units:           use only the first N units from units above
+#   n_steps:             optional scenario length in steps (72 or 144);
+#                        overrides max_steps for this scenario only
 scenarios:
+  # Dashboard-facing scenarios use weather_source: core_hourly, i.e. the
+  # SAME wind as the dashboard (core wind_hourly.npz). weather_window stays
+  # only as the fallback for repo_data.source: legacy_public.
   calm:
     weather_window: calm
-    ignition: [[32, 32]]
+    weather_source: core_hourly
+    ignition: [[32, 31]]      # C2015 in engine orientation (row 0 = north)
     num_units: 2
   windy_shift:
     weather_window: windy
-    ignition: [[32, 32]]
-    num_units: 2
+    weather_source: core_hourly
+    ignition: [[8, 54]]      # platform dashboard wind_shift scenario (mock.ignition)
+    num_units: 6             # official 6 units from core_reference/resources.csv
+    # Contract runs use the full max_steps (144 = 145 frames). For the
+    # 72-step sweep-style runs use the separate scenario wind_shift_72.
+  wind_shift_72:
+    weather_window: windy
+    weather_source: core_hourly
+    ignition: [[8, 54]]      # same fire as wind_shift, 72-step length
+    num_units: 6
+    n_steps: 72              # recommended length for official-style 72-step runs
   dry_multi_ignition:
     weather_window: dry
+    weather_source: core_hourly
     ignition: [[28, 28], [36, 34], [44, 30]]
     num_units: 4
+  # Official organiser scenarios (data/core/scenario_catalog.csv): C2015 ->
+  # core (31,31) -> engine (32,31), 72 steps, cleaned weather_packets.csv per
+  # scenario (availability filtered: packets with available_step <= t).
+  CAL01:
+    ignition: [[32, 31]]
+    n_steps: 72
+    weather_source: core_packets
+    weather_scenario_id: CAL01
+  BLIND01:
+    ignition: [[32, 31]]
+    n_steps: 72
+    weather_source: core_packets
+    weather_scenario_id: BLIND01
+  BLIND02:
+    ignition: [[32, 31]]
+    n_steps: 72
+    weather_source: core_packets
+    weather_scenario_id: BLIND02
+  # Harder our-own stress scenario: dry (windy_dry) weather, two ignitions.
+  hard_windy_dry:
+    weather_window: dry
+    weather_source: core_hourly
+    ignition: [[28, 28], [36, 34]]
+    num_units: 6
 
 # Default seed for make_state() and simulate() when none is given
 rng_default_seed: 42

@@ -37,12 +37,35 @@ def weather_at(t: int, cfg: dict, rng=None) -> tuple[float, float, float]:
 
         return scenario_weather_at(t, scenario_npz_path(cfg))
 
-    # Real 10-minute weather series from the repo (off when the wind settings
-    # differ from the defaults, e.g. a scenario or test override).
+    # CORE weather packets (opt-in: weather.source='core_packets').
+    # Speed is m/s, direction is the FROM direction; moisture scale is 1.0
+    # because core moisture is absolute fuel moisture.
+    if str(w.get("source", "weather_10min")) == "core_packets" and not cfg.get("_wind_override", False):
+        from .coredata import weather_for_config
+
+        ws, wd = weather_for_config(cfg, t)
+        return float(ws), float(wd), 1.0
+
+    # Repo weather (off when the wind settings differ from the defaults,
+    # e.g. a scenario or test override).
+    # With repo_data.source: core, the dashboard-facing scenarios use the
+    # SAME wind as the dashboard: core wind_hourly.npz (weather.source
+    # 'core_hourly'; 'weather_10min' is also routed to core here because the
+    # 10-minute windows are only for repo_data.source: legacy_public).
+    # Under legacy_public the weather_10min.npz series/window is used.
     snap = cfg.get("_weather_snapshot")
     if snap is not None and not cfg.get("_wind_override", False):
         unchanged = all(w.get(k) == v for k, v in snap.items())
         if unchanged:
+            rd = cfg.get("repo_data") or {}
+            source = str(rd.get("source", "core")).strip().lower()
+            wsource = str(w.get("source", "core_hourly")).strip().lower()
+            if (rd.get("enabled", False) and source == "core"
+                    and wsource in ("weather_10min", "core_hourly")):
+                from .realdata import core_weather_at
+
+                ws, wd = core_weather_at(t, cfg)
+                return float(ws), float(wd), 1.0
             from .realdata import series_weather_at, weather_series_path
 
             series = weather_series_path(cfg)

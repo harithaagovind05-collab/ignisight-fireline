@@ -1,4 +1,4 @@
-# Data sources — summit-expedition practice samples
+# Data sources — Ignisight practice samples
 
 All samples are **small practice subsets** downloaded 2026-12-15 for local
 experimentation only. Total downloaded size: **~22 MB** (well under the

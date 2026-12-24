@@ -22,6 +22,7 @@ import hashlib
 import json
 import math
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -79,6 +80,7 @@ class Report:
     def __init__(self, partial: bool = False) -> None:
         self.rows: list[tuple[str, str, str]] = []
         self.partial = bool(partial)
+        self.meta: dict = {}
 
     def add(self, name: str, fn) -> None:
         try:
@@ -113,6 +115,8 @@ class Report:
         print("-" * (name_w + 8 + 60))
         print(f"TOTAL: {len(self.rows)} checks, {n_pass} passed, {n_warn} warnings, "
               f"{n_fail} failed, {n_missing} missing")
+        if self.meta.get("sensitivity_seeds") is not None:
+            print(f"Seeds per cell in sensitivity_runs.csv: {self.meta['sensitivity_seeds']}")
 
 
 def expect(cond: bool, msg: str) -> None:
@@ -164,17 +168,34 @@ def profile_data_dirs(cfg: dict | None) -> tuple[str, str]:
     paths = cfg.get("paths") or {}
     profile = str(cfg.get("data_profile", "mock")).lower()
     if profile == "real":
-        real_root = _norm_rel(paths.get("real_root", "data_real")).strip("/")
-        real_results = _norm_rel(paths.get("real_results", "results_real")).strip("/")
-        return f"{real_root}/processed", real_results
-    processed = _norm_rel(paths.get("processed", "data/processed")).strip("/")
-    results = _norm_rel(paths.get("results", "results")).strip("/")
-    return processed, results
+        real_processed = _norm_rel(paths.get("real_processed", "data/processed")).strip("/")
+        real_results = _norm_rel(paths.get("real_results_profile", "results")).strip("/")
+        return real_processed, real_results
+    mock_processed = _norm_rel(paths.get("mock_processed", "data_mock/processed")).strip("/")
+    mock_results = _norm_rel(paths.get("mock_results", "results_mock")).strip("/")
+    return mock_processed, mock_results
 
 
 def step_budget(speed) -> int:
     """Max cell steps a unit may move in one step: floor(speed_cells_per_step)."""
     return int(math.floor(float(speed) + 1e-9))
+
+
+def unit_rules(cfg: dict, n_units: int | None = None) -> list[dict]:
+    """Per-unit speed, capacity and cooldown (units.per_unit, scalar fallback)."""
+    ucfg = cfg.get("units") or {}
+    n = int(ucfg.get("n_units", 1) if n_units is None else n_units)
+    per = ucfg.get("per_unit") or []
+    out: list[dict] = []
+    for k in range(n):
+        entry = per[k] if k < len(per) and isinstance(per[k], dict) else {}
+        out.append({
+            "unit_id": k,
+            "speed_cells_per_step": float(entry.get("speed_cells_per_step", ucfg["speed_cells_per_step"])),
+            "capacity_cells_per_step": int(entry.get("capacity_cells_per_step", ucfg["capacity_cells_per_step"])),
+            "cooldown_steps": int(entry.get("cooldown_steps", ucfg["cooldown_steps"])),
+        })
+    return out
 
 
 def chebyshev_cells(a, b) -> int:
@@ -254,6 +275,36 @@ def check_config(cfg: dict) -> str:
     for key in ("processed", "results", "scenario", "real_root", "real_results"):
         val = (cfg.get("paths") or {}).get(key)
         expect(isinstance(val, str) and len(val.strip()) > 0, f"paths.{key}={val!r} must be a non-empty string")
+    layer_source = str((cfg.get("paths") or {}).get("layer_source", "core")).lower()
+    expect(layer_source in ("core", "public"),
+           f"paths.layer_source={layer_source!r} must be 'core' or 'public'")
+    unit_source = cfg["units"].get("source")
+    expect(isinstance(unit_source, str) and unit_source.strip() != "",
+           "units.source must be a non-empty string (for example core_resources)")
+    per_unit = cfg["units"].get("per_unit")
+    if per_unit is not None:
+        expect(isinstance(per_unit, list), "units.per_unit must be a list of per-unit rule dicts")
+        for i, entry in enumerate(per_unit):
+            expect(isinstance(entry, dict), f"units.per_unit[{i}] must be a dict")
+            if "speed_cells_per_step" in entry:
+                v = entry["speed_cells_per_step"]
+                expect(_is_num(v) and float(v) > 0.0,
+                       f"units.per_unit[{i}].speed_cells_per_step={v!r} must be positive")
+            if "capacity_cells_per_step" in entry:
+                v = entry["capacity_cells_per_step"]
+                expect(_is_int(v) and int(v) >= 0,
+                       f"units.per_unit[{i}].capacity_cells_per_step={v!r} must be a non-negative int")
+            if "cooldown_steps" in entry:
+                v = entry["cooldown_steps"]
+                expect(_is_int(v) and int(v) >= 0,
+                       f"units.per_unit[{i}].cooldown_steps={v!r} must be a non-negative int")
+    strategy_map = cfg.get("strategy_map")
+    if strategy_map is not None:
+        expect(isinstance(strategy_map, dict), "strategy_map must be a mapping")
+        expect(set(STRATEGIES) <= set(strategy_map),
+               f"strategy_map must map all strategies {STRATEGIES}, got {sorted(strategy_map)}")
+        expect(all(isinstance(strategy_map[s], str) and strategy_map[s].strip() for s in STRATEGIES),
+               "strategy_map values must be non-empty strings")
     sp = cfg["units"]["start_position"]
     expect(isinstance(sp, list) and len(sp) > 0, "units.start_position must be a non-empty list")
     if isinstance(sp[0], (list, tuple)):
@@ -336,7 +387,7 @@ def check_model_metrics(proc: Path, cfg: dict, base_rel: str = "data/processed")
 
 
 def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, n_units: int, cfg: dict,
-              base_rel: str = "results"):
+              base_rel: str = "results", proc: Path | None = None, proc_rel: str = "data/processed"):
     def run() -> str:
         rel = f"{base_rel}/{strategy}_{seed}.npz"
         p = results / f"{strategy}_{seed}.npz"
@@ -350,8 +401,43 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
             raw_actions = z["unit_actions"]
             raw_events = z["replan_events"]
             raw_metrics = z["metrics"]
+            _keys = set(z.files)
+            _run_wind = z["wind_schedule"] if "wind_schedule" in _keys else None
+            _run_data_sources = None
+            if "data_sources" in _keys:
+                try:
+                    _run_data_sources = z["data_sources"]
+                    if isinstance(_run_data_sources, np.ndarray):
+                        _run_data_sources = (_run_data_sources.item()
+                                            if _run_data_sources.shape == ()
+                                            else _run_data_sources.tolist())
+                except Exception:  # noqa: BLE001
+                    _run_data_sources = None
+            _run_layer_source = None
+            if "layer_source" in _keys:
+                try:
+                    v = z["layer_source"]
+                    _run_layer_source = v.item() if isinstance(v, np.ndarray) and v.shape == () else (v.tolist() if isinstance(v, np.ndarray) else v)
+                except Exception:  # noqa: BLE001
+                    _run_layer_source = None
+            _run_layer_hash = None
+            if "layer_hash" in _keys:
+                try:
+                    v = z["layer_hash"]
+                    _run_layer_hash = v.item() if isinstance(v, np.ndarray) and v.shape == () else (v.tolist() if isinstance(v, np.ndarray) else v)
+                except Exception:  # noqa: BLE001
+                    _run_layer_hash = None
+            _run_layers = None
+            if "layers" in _keys:
+                try:
+                    v = z["layers"]
+                    _run_layers = v.item() if isinstance(v, np.ndarray) and v.shape == () else (v.tolist() if isinstance(v, np.ndarray) else v)
+                except Exception:  # noqa: BLE001
+                    _run_layers = None
 
-        speed = float(cfg["units"]["speed_cells_per_step"])
+        rules = unit_rules(cfg, n_units)
+        speeds = [float(r["speed_cells_per_step"]) for r in rules]
+        cooldowns = [int(r["cooldown_steps"]) for r in rules]
         cell_m = float(cfg["grid"]["cell_size_m"])
         dist_tol = float(cfg["checks"]["distance_tolerance_m"])
 
@@ -370,15 +456,19 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
         expect(np.issubdtype(up.dtype, np.integer), f"unit_positions dtype {up.dtype} is not integer")
         expect(up.min() >= 0 and up.max() < size, f"unit_positions range [{up.min()}, {up.max()}] outside 0..{size - 1}")
 
-        # unit speed: at most floor(speed) cell steps per step (8 directions, Chebyshev)
+        # unit speed: each unit k moves at most floor(speed_k) cell steps per step
         up_i = up.astype(np.int64)
         step_d = np.abs(np.diff(up_i, axis=0))  # (n_steps, n_units, 2)
         step_cells = step_d.max(axis=2)  # (n_steps, n_units) Chebyshev cells moved
-        budget = step_budget(speed)
-        worst_t, worst_k = np.unravel_index(int(np.argmax(step_cells)), step_cells.shape)
-        expect(int(step_cells.max()) <= budget,
-               f"unit speed: unit {int(worst_k)} moves {int(step_cells[worst_t, worst_k])} cells in one step "
-               f"at step {int(worst_t)} > floor(speed) {budget} cells (units.speed_cells_per_step)")
+        budgets = np.array([step_budget(s) for s in speeds], dtype=np.int64)
+        over = step_cells > budgets[None, :]
+        if bool(over.any()):
+            cand = np.argwhere(over)
+            worst_t, worst_k = max(cand.tolist(), key=lambda p: int(step_cells[p[0], p[1]] - budgets[p[1]]))
+            expect(False,
+                   f"unit speed: unit {int(worst_k)} moves {int(step_cells[worst_t, worst_k])} cells in one step "
+                   f"at step {int(worst_t)} > floor(speed) {int(budgets[worst_k])} cells "
+                   f"(units.per_unit[{int(worst_k)}].speed_cells_per_step={speeds[worst_k]})")
 
         # unit_actions
         expect(isinstance(raw_actions, np.ndarray) and raw_actions.dtype == object, "unit_actions must be an object array")
@@ -403,7 +493,7 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
             after = [int(v) for v in up[t_int + 1, k_int]]
             if a["action"] == "move":
                 target = [int(v) for v in tgt]
-                violation = move_rule_violation(before, after, target, speed)
+                violation = move_rule_violation(before, after, target, speeds[k_int])
                 expect(violation is None,
                        f"move action {i} (step {t_int}, unit {k_int}): {violation}")
                 moved = move_distance_cells(before, after)
@@ -420,6 +510,19 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
         for t_int, k_int in zip(*np.nonzero(step_cells > 0)):
             expect((int(t_int), int(k_int)) in move_keys,
                    f"unit {int(k_int)} changed position at step {int(t_int)} without a move action")
+        # per-unit cooldown: suppress/firebreak actions of unit k are more than
+        # cooldown_steps[k] steps apart (units.per_unit[k].cooldown_steps)
+        act_times = sorted((int(a["step"]), int(a["unit_id"])) for a in actions
+                           if a["action"] in ("suppress", "firebreak"))
+        last_by_unit: dict[int, int] = {}
+        for t_int, k_int in act_times:
+            cd = cooldowns[k_int]
+            if k_int in last_by_unit:
+                gap = t_int - last_by_unit[k_int]
+                expect(gap > cd,
+                       f"cooldown: unit {k_int} acted at steps {last_by_unit[k_int]} and {t_int} "
+                       f"with cooldown {cd} steps (units.per_unit[{k_int}].cooldown_steps)")
+            last_by_unit[k_int] = t_int
         if strategy == "none":
             expect(len(actions) == 0, f"strategy none must have no actions, found {len(actions)}")
 
@@ -459,6 +562,132 @@ def check_run(results: Path, strategy: str, seed: int, n_steps: int, size: int, 
                f"distance={mt['distance']} != sum of action distances {total_dist:.1f}")
         if strategy == "none":
             expect(int(mt["units_used"]) == 0 and float(mt["distance"]) == 0.0, "strategy none must not use units")
+
+        # Optional consistency: run unit starts must equal units.json (real profile).
+        _real_root_rel = _norm_rel((cfg.get("paths") or {}).get("real_root", "data_real")).strip("/")
+        _units_json_path = Path(results).parent / _real_root_rel / "units.json"
+        if _units_json_path.exists() and str(cfg.get("data_profile", "")).lower() == "real":
+            try:
+                _uj = json.loads(_units_json_path.read_text(encoding="utf-8"))
+                _expected_starts = [tuple(int(v) for v in u.get("start", []))
+                                    for u in (_uj.get("units") or [])]
+            except Exception:  # noqa: BLE001
+                _expected_starts = None
+            if _expected_starts is not None and len(_expected_starts) == n_units:
+                _run_starts = [tuple(int(v) for v in row) for row in up[0].tolist()]
+                expect(_run_starts == [tuple(int(v) for v in s) for s in _expected_starts],
+                       f"unit starts { _run_starts} != units.json {_expected_starts}")
+
+        # Optional consistency: scenario id and ignition cell.
+                # Re-read scenario_id from the already-opened run (z is closed); use _keys.
+        _scenario_value = None
+        if "scenario_id" in _keys:
+            try:
+                with np.load(p, allow_pickle=True) as _z2:
+                    _sv = _z2["scenario_id"]
+                    _scenario_value = _sv.item() if isinstance(_sv, np.ndarray) and _sv.shape == () else (
+                        _sv.tolist() if isinstance(_sv, np.ndarray) else _sv)
+            except Exception:  # noqa: BLE001
+                _scenario_value = None
+        if _scenario_value is not None:
+            _catalog = Path(results).parent.parent / "real dataset" / "scenario_catalog.csv"
+            _expected_ign = None
+            if _catalog.exists():
+                try:
+                    import csv as _csv
+                    with _catalog.open(newline="", encoding="utf-8") as _fh:
+                        for _row in _csv.DictReader(_fh):
+                            if str(_row.get("scenario_id")) == str(_scenario_value):
+                                cell = str(_row.get("initial_ignition_cell", "")).strip()
+                                if cell.startswith("C") and cell[1:].isdigit():
+                                    _idx = int(cell[1:])
+                                    _expected_ign = {(size - 1 - (_idx // size), _idx % size)}
+                                break
+                except Exception:  # noqa: BLE001
+                    _expected_ign = None
+            if _expected_ign is not None:
+                _actual_ign = {(int(r), int(c)) for r, c in np.argwhere(fs[0] == 1).tolist()}
+                expect(_actual_ign == _expected_ign,
+                       f"scenario {_scenario_value}: ignition {_actual_ign} != {_expected_ign}")
+        else:
+            if "scenario_id" not in keys:
+                raise OutcomeWarning("run does not record its scenario")
+
+        # Optional consistency: wind_schedule vs dashboard wind.
+        wind_tol = float((cfg.get("checks") or {}).get("wind_tolerance", 0.1))
+        recorded_wind = _run_wind if '_run_wind' in locals() else None
+        if recorded_wind is not None:
+            rw = np.asarray(recorded_wind)
+            expect(rw.shape == (n_steps, 2), f"wind_schedule shape {rw.shape} != {(n_steps, 2)}")
+            expect(rw.dtype in (np.float32, np.float64), f"wind_schedule dtype {rw.dtype} not float")
+            expect(bool(np.isfinite(rw).all()), "wind_schedule contains NaN or inf")
+            dash_wind = None
+            if proc is not None:
+                dw_path = Path(proc) / "wind_schedule.npy"
+                if dw_path.exists():
+                    dash_wind = np.load(dw_path, allow_pickle=False)
+            if dash_wind is not None:
+                expect(np.asarray(dash_wind).shape == rw.shape,
+                       f"wind_schedule shape {rw.shape} != dashboard {np.asarray(dash_wind).shape}")
+                if not np.allclose(rw, np.asarray(dash_wind), atol=wind_tol, rtol=0.0):
+                    raise AssertionError("run used different wind than dashboard")
+        else:
+            # only warn if the run file has no wind_schedule key at all
+            if "wind_schedule" not in keys:
+                raise OutcomeWarning("run does not record its wind")
+
+        # Optional consistency: layers (source name or hash).
+        dash_layer_source = None
+        if proc is not None:
+            # try data_source.json next to processed parent
+            try:
+                ds_path = Path(proc).parent / "data_source.json"
+                if ds_path.exists():
+                    _p = json.loads(ds_path.read_text(encoding="utf-8"))
+                    if isinstance(_p, dict) and "layer_source" in _p:
+                        dash_layer_source = str(_p["layer_source"])
+            except Exception:  # noqa: BLE001
+                dash_layer_source = None
+        if dash_layer_source is None:
+            dash_layer_source = str((cfg.get("paths") or {}).get("layer_source", "core")).lower()
+
+        recorded_layer = None
+        if isinstance(_run_data_sources, dict) and "layers" in _run_data_sources:
+            recorded_layer = _run_data_sources.get("layers")
+        elif _run_layer_source is not None:
+            recorded_layer = _run_layer_source
+        elif _run_layers is not None:
+            recorded_layer = _run_layers
+
+        if recorded_layer is not None:
+            # normalise dict->value if needed
+            if isinstance(recorded_layer, dict):
+                # use first value if all same, else the dict itself
+                vals = list(recorded_layer.values())
+                if vals and all(v == vals[0] for v in vals):
+                    recorded_layer = vals[0]
+            if isinstance(recorded_layer, str):
+                if recorded_layer.lower() in ("core", "public"):
+                    if recorded_layer.lower() != str(dash_layer_source).lower():
+                        raise AssertionError("run used different layers than dashboard")
+            # layer hash comparison
+            if _run_layer_hash is not None and proc is not None:
+                try:
+                    import hashlib as _hl
+                    h = _hl.sha256()
+                    for name in ("elevation", "slope", "vegetation", "moisture"):
+                        lp = Path(proc) / f"{name}.npy"
+                        if lp.exists():
+                            h.update(np.load(lp, allow_pickle=False).tobytes())
+                    if str(_run_layer_hash) != h.hexdigest():
+                        raise AssertionError("run used different layers than dashboard")
+                except AssertionError:
+                    raise
+                except Exception:  # noqa: BLE001
+                    pass
+        else:
+            if not (isinstance(_run_data_sources, dict) and "layers" in (_run_data_sources or {})):
+                raise OutcomeWarning("run does not record its layers")
 
         return (f"burned={mt['burned_cells']}, contained@{mt['containment_step']}, "
                 f"actions={len(actions)}, events={len(events)}")
@@ -558,12 +787,41 @@ def _load_sensitivity_raw(root: Path, cfg: dict, proc_rel: str = "data/processed
                f"sensitivity_runs.csv columns {list(rdf.columns)} != {SENSITIVITY_RUNS_COLS}")
         got_pairs = set(zip(rdf["strategy"], rdf["n_units"].astype(int)))
         expect(got_pairs == expected_pairs, "sensitivity_runs.csv rows do not match strategy x sensitivity.n_units")
+        dup_mask = rdf.duplicated(["strategy", "n_units", "seed"], keep=False)
+        if bool(dup_mask.any()):
+            dups = rdf[dup_mask].sort_values(["strategy", "n_units", "seed"])
+            names = sorted({f"{r.strategy} n_units={int(r.n_units)} seed={int(r.seed)}"
+                            for r in dups.itertuples(index=False)})
+            raise AssertionError("sensitivity_runs.csv duplicate (strategy, n_units, seed) rows: "
+                                 + ", ".join(names))
         raw = {}
+        seed_sets = {}
         for (strategy, nu), g in rdf.groupby(["strategy", "n_units"]):
-            got_seeds = sorted(g["seed"].astype(int).tolist())
-            expect(got_seeds == sorted(sens_seeds),
-                   f"sensitivity_runs.csv {strategy} n_units={int(nu)}: seeds {got_seeds} != {sorted(sens_seeds)}")
-            raw[(str(strategy), int(nu))] = g["burned_cells"].to_numpy(dtype=float)
+            key = (str(strategy), int(nu))
+            raw[key] = g["burned_cells"].to_numpy(dtype=float)
+            seed_sets[key] = set(g["seed"].astype(int).tolist())
+        from collections import Counter
+        set_counts = Counter(frozenset(s) for s in seed_sets.values())
+        ref_set = set(max(set_counts.items(), key=lambda kv: (kv[1], sorted(kv[0])))[0])
+        for key in sorted(seed_sets):
+            got = seed_sets[key]
+            if got != ref_set:
+                missing = sorted(ref_set - got)
+                extra = sorted(got - ref_set)
+                parts = []
+                if missing:
+                    parts.append(f"missing seeds {missing}")
+                if extra:
+                    parts.append(f"extra seeds {extra}")
+                raise AssertionError(
+                    f"sensitivity_runs.csv {key[0]} n_units={key[1]}: seed set differs from other cells "
+                    f"({'; '.join(parts)})")
+        required = sorted(set(sens_seeds))
+        for key in sorted(seed_sets):
+            missing_cfg = sorted(set(required) - seed_sets[key])
+            if missing_cfg:
+                raise AssertionError(
+                    f"sensitivity_runs.csv {key[0]} n_units={key[1]}: missing config seeds {missing_cfg}")
         return raw
 
     size = int(cfg["grid"]["size"])
@@ -649,17 +907,20 @@ def check_sensitivity(results: Path, cfg: dict, root: Path | None = None,
         confidence = float(cfg["sensitivity"]["confidence"])
         base_root = results.parent if root is None else root
         raw = _load_sensitivity_raw(base_root, cfg, proc_rel, results_rel)
+        seed_counts = sorted({len(raw[key]) for key in raw})
+        n_seeds = seed_counts[0] if len(seed_counts) == 1 else seed_counts
         for row in df.itertuples(index=False):
             key = (str(row.strategy), int(row.n_units))
             expect(key in raw, f"sensitivity: no raw runs for strategy={key[0]}, n_units={key[1]}")
             mean, lo, hi = _sensitivity_stats(raw[key], confidence)
             expect(abs(float(row.mean_burned) - mean) <= tol,
-                   f"sensitivity {key}: mean_burned={row.mean_burned} != recomputed {mean:.3f}")
+                   f"sensitivity {key}: mean_burned={row.mean_burned} != recomputed {mean:.3f} over all rows")
             expect(abs(float(row.ci_low) - lo) <= tol,
-                   f"sensitivity {key}: ci_low={row.ci_low} != recomputed {lo:.3f}")
+                   f"sensitivity {key}: ci_low={row.ci_low} != recomputed {lo:.3f} over all rows")
             expect(abs(float(row.ci_high) - hi) <= tol,
-                   f"sensitivity {key}: ci_high={row.ci_high} != recomputed {hi:.3f}")
-        return f"{len(df)} rows, {len(cfg['sensitivity']['n_units'])} unit counts x {len(STRATEGIES)} strategies"
+                   f"sensitivity {key}: ci_high={row.ci_high} != recomputed {hi:.3f} over all rows")
+        return (f"{len(df)} rows, {len(cfg['sensitivity']['n_units'])} unit counts x {len(STRATEGIES)} strategies, "
+                f"{n_seeds} seeds per cell")
     return run
 
 
@@ -751,7 +1012,8 @@ def build_report(root: Path = ROOT, mock: bool = True, partial: bool = False,
     for strategy in STRATEGIES:
         for seed in seeds:
             rep.add(f"{results_rel}/{strategy}_{seed}.npz",
-                    check_run(results, strategy, seed, n_steps, size, n_units, cfg, base_rel=results_rel))
+                    check_run(results, strategy, seed, n_steps, size, n_units, cfg,
+                             base_rel=results_rel, proc=proc, proc_rel=proc_rel))
     for strategy in STRATEGIES:
         rep.add(f"{results_rel}/burn_prob_{strategy}.npz",
                 check_burn_prob(results, strategy, n_steps, size, every, cfg, base_rel=results_rel))
@@ -759,6 +1021,16 @@ def build_report(root: Path = ROOT, mock: bool = True, partial: bool = False,
     rep.add(f"{results_rel}/leaderboard.csv", check_leaderboard(results, seeds, cfg, base_rel=results_rel))
     rep.add(f"{results_rel}/sensitivity.csv",
             check_sensitivity(results, cfg, root, proc_rel, results_rel))
+    raw_sens = results / "sensitivity_runs.csv"
+    if raw_sens.exists():
+        try:
+            _rdf = pd.read_csv(raw_sens)
+            _counts = sorted(set(int(v) for v in _rdf.groupby(["strategy", "n_units"])["seed"].nunique()))
+            rep.meta["sensitivity_seeds"] = _counts[0] if len(_counts) == 1 else None
+        except Exception:  # noqa: BLE001
+            rep.meta["sensitivity_seeds"] = None
+    elif str(cfg.get("data_profile", "mock")).lower() != "real":
+        rep.meta["sensitivity_seeds"] = int(cfg["sensitivity"]["seeds"])
     rep.add("outcome: strategy ordering (burned area)",
             check_outcome_ordering(results, cfg, mock, base_rel=results_rel))
     rep.add("outcome: sensitivity falls as n_units rises",
@@ -775,9 +1047,27 @@ def main(argv: list[str] | None = None) -> int:
                     help="check only items that exist; list missing items as MISSING and exit 2")
     ap.add_argument("--profile", choices=["mock", "real"], default=None,
                     help="override data_profile from config.yaml (default: read config)")
+    ap.add_argument("--write-known-issues", default=None,
+                    help="write current FAIL/WARN lines to this path")
     args = ap.parse_args(argv)
     rep = build_report(Path(args.root), mock=args.mock, partial=args.partial, profile=args.profile)
     rep.print()
+    if args.write_known_issues:
+        out = Path(args.write_known_issues)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        issue_rows = [row for row in rep.rows if row[1] in ("FAIL", "WARN")]
+        generated_at = datetime.now().astimezone().isoformat(timespec="seconds")
+        lines = ["# Known issues (generated)", "",
+                 f"Generated at: {generated_at}", ""]
+        seed_count = rep.meta.get("sensitivity_seeds")
+        if seed_count is not None:
+            lines += [f"Seeds per cell in sensitivity_runs.csv: {seed_count}", ""]
+        if issue_rows:
+            for name, status, detail in issue_rows:
+                lines.append(f"- {status}: {name}: {detail}")
+        else:
+            lines.append("No FAIL or WARN lines in the last checker run.")
+        out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     if not rep.ok:
         return 1
     if args.partial and not rep.complete:
