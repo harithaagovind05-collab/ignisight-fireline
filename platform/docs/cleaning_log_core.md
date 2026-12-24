@@ -14,5 +14,5 @@ Counts copied from `docs/core_cleaning_log.md` (ML lead, Harithaa G).
 
 Full row-by-row table (including sentinel `-999` breakdowns): `platform/docs/core_cleaning_log.md`.
 
-- **`thermal_packets.csv`:** 60,533 raw → 1,354 exact duplicates dropped (59,179) → 3,972 missing/`-999` dropped (`DRONE_A` 920, `DRONE_B` 877, `GROUND_A` 1,232, `SAT_A` 943) → **55,207 cleaned**; 27,162 `pct` rows divided by 100; 32,017 rows already `fraction` (source: `docs/core_cleaning_log.md:28`); 1,040 out-of-range clipped to `[0, 1]` and flagged `out_of_range`.
+- **`thermal_packets.csv`:** 60,533 raw → 1,354 exact duplicates dropped (59,179) → 3,972 missing/`-999` dropped (`DRONE_A` 920, `DRONE_B` 877, `GROUND_A` 1,232, `SAT_A` 943) → **55,207 cleaned**; 27,162 `pct` rows divided by 100; 32,017 rows already `fraction` (source: `platform/docs/core_cleaning_log.md:28`); 1,040 out-of-range clipped to `[0, 1]` and flagged `out_of_range`.
 - **`weather_packets.csv`:** 4,087 raw → 171 exact duplicates dropped → **3,916 cleaned**; 1,972 `km/h` rows converted to `m/s`; out-of-range and sentinel values set to `NaN` (not dropped): `wind_speed > 30 m/s` (78) and `-999` (52), `wind_from_deg` outside `[0, 360]` (186, incl. 57 `-999`), `humidity_pct` outside `[0, 100]` (156, incl. 61 `-999`), `temp_c == -999` (56; plus 192 pre-existing `NaN`).

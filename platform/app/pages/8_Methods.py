@@ -58,6 +58,21 @@ except player.MissingFileError as exc:
     st.error(str(exc))
     st.stop()
 
+# 0. Key limits (short lines from limitations.md; seed counts from data files)
+_key_limits = player.key_limits_lines(ROOT, cfg)
+if _key_limits:
+    st.header("Key limits")
+    for _limit in _key_limits:
+        st.markdown(f"- {_limit}")
+
+# 1. Pipeline diagram (text, offline)
+_PAGES_DIR = Path(__file__).resolve().parent
+_n_pages = player.page_count(_PAGES_DIR)
+st.header("Pipeline")
+st.code(player.pipeline_text(_n_pages), language=None)
+with st.expander("Technical details: files", expanded=False):
+    st.code(player.pipeline_files_text(_n_pages), language=None)
+
 # Data and cleaning summary
 st.header("Data and cleaning summary")
 st.subheader("Core data cleaning")
@@ -125,18 +140,34 @@ with st.expander("Show simulation rules and assumptions", expanded=False):
 
 # 5. Unit model and strategies
 st.header("Unit model and strategies")
-ucfg = cfg.get("units", {})
-st.markdown(f"- Units: **{ucfg.get('n_units')}** (source: `{ucfg.get('source', 'config')}`)")
-st.markdown(f"- Speed: **{ucfg.get('speed_cells_per_step')}** cells per step (Chebyshev distance)")
-st.markdown(f"- Capacity: **{ucfg.get('capacity_cells_per_step')}** burning cells per suppress action")
-st.markdown(f"- Cooldown: **{ucfg.get('cooldown_steps')}** steps between suppress and firebreak actions")
-st.markdown(f"- Start position (row, col): **{ucfg.get('start_position')}**")
+_units = player.units_table(ROOT, cfg)
+if _units["rows"]:
+    _ut = [
+        "| Unit | Start (row, col, north-up) | Speed (cells per step) | Capacity | Cooldown (steps) |",
+        "|---|---|---|---|---|",
+    ]
+    for _u in _units["rows"]:
+        _start = f"({_u['start'][0]}, {_u['start'][1]})" if _u["start"] else "n/a"
+        _ut.append(f"| {_u['unit_id']} | {_start} | {_u['speed']:g} | {_u['capacity']} | {_u['cooldown']} |")
+    st.markdown("\n".join(_ut))
+    st.caption(f"Units file: `{_units['file']}` (source: `{_units['source']}`)")
+    for _w in _units["warnings"]:
+        st.warning(_w)
+else:
+    _owner_message(f"{player.real_root_rel(cfg)}/units.json")
+st.markdown(
+    "Rule: Per step a unit moves at most floor(speed) cells in 8 directions "
+    "and may stop next to its target."
+)
 st.markdown("- Strategies: " + ", ".join(f"`{strategy}`" for strategy in player.STRATEGIES))
 st.markdown(
     "`none` takes no action. `nearest` moves to the nearest burning cell. "
     "`risk` targets high-risk burning cells. `risk_firebreak` suppresses nearby "
     "fire or builds a firebreak ahead of the fire."
 )
+_note = player.strategy_equality_note(ROOT, cfg)
+if _note:
+    st.markdown(_note)
 
 # 6. Limitations
 st.header("Limitations")

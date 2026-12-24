@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -1250,6 +1251,349 @@ def explanation_sentence(action: dict | None, cell_size_m: float, unit_id=None, 
     return (
         f"{lead}: risk {risk:.2f}, wind alignment {alignment:.1f}, {cells} cells away."
     )
+
+
+# --------------------------------------------------------------------------
+# Methods page helpers (pipeline, unit table, strategy note, key limits)
+# --------------------------------------------------------------------------
+PIPELINE_STEP_NAMES = (
+    "Organizer data (core + supplementary)",
+    "Cleaning",
+    "Spread model (validated)",
+    "Fire simulation",
+    "Risk map (Monte Carlo of the simulation)",
+    "Units and strategies",
+)
+
+
+def page_count(pages_dir: Path | str | None = None) -> int:
+    """Count the numbered page files (1_*.py, 2_*.py, ...) in app/pages."""
+    if pages_dir is None:
+        pages_dir = Path(__file__).resolve().parents[2] / "app" / "pages"
+    try:
+        return len([p for p in Path(pages_dir).glob("*.py") if p.name[:1].isdigit()])
+    except OSError:
+        return 0
+
+
+def pipeline_steps(n_pages: int | None = None) -> list[str]:
+    """Pipeline steps in display order, without file names."""
+    if n_pages is None:
+        n_pages = page_count()
+    tail = f"Dashboard ({n_pages} page files, offline Streamlit)" if n_pages else "Dashboard (offline Streamlit)"
+    return list(PIPELINE_STEP_NAMES) + [tail]
+
+
+def pipeline_text(n_pages: int | None = None) -> str:
+    return "\n        |\n        v\n".join(pipeline_steps(n_pages))
+
+
+def pipeline_files_text(n_pages: int | None = None) -> str:
+    """Pipeline with file names, for the technical details expander."""
+    if n_pages is None:
+        n_pages = page_count()
+    files = (
+        "core_reference/*.csv, calibration_truth.csv, scenario_catalog.csv",
+        "data/processed/*.npy, model_metrics.json",
+        "model_metrics.json, feature importance",
+        "wind_schedule.npy, results/{strategy}_{seed}.npz",
+        "risk_map.npy",
+        "data_real/units.json, results/leaderboard.csv, results/sensitivity.csv",
+        f"app/pages/*.py ({n_pages} page files, offline Streamlit)",
+    )
+    names = list(PIPELINE_STEP_NAMES) + ["Dashboard"]
+    lines: list[str] = []
+    for i, (name, file_list) in enumerate(zip(names, files)):
+        if i:
+            lines.append("        |")
+            lines.append("        v")
+        lines.append(f"{name}  ->  {file_list}")
+    return "\n".join(lines)
+
+
+def _unit_rows_from_units_json(payload: dict) -> list[dict]:
+    rows: list[dict] = []
+    for u in payload.get("units") or []:
+        start = u.get("start")
+        start_pair = None
+        try:
+            if start is not None and len(start) >= 2:
+                start_pair = (int(start[0]), int(start[1]))
+        except (TypeError, ValueError):
+            start_pair = None
+        rows.append({
+            "unit_id": int(u.get("unit_id", len(rows))),
+            "start": start_pair,
+            "speed": float(u.get("speed_cells_per_step")),
+            "capacity": int(u.get("capacity_cells_per_step")),
+            "cooldown": int(u.get("cooldown_steps")),
+        })
+    return rows
+
+
+def _units_comparison_warnings(root_path: Path, cfg: dict, rows: list[dict],
+                               units_rel: str) -> list[str]:
+    warnings: list[str] = []
+    if not rows:
+        return warnings
+    try:
+        import check_contract
+        rules = check_contract.unit_rules(cfg, len(rows))
+    except Exception:  # noqa: BLE001
+        rules = []
+    for k, (row, rule) in enumerate(zip(rows, rules)):
+        rs = float(rule.get("speed_cells_per_step", 0.0))
+        rc = int(rule.get("cooldown_steps", 0))
+        if abs(float(row["speed"]) - rs) > 1e-9 or int(row["cooldown"]) != rc:
+            warnings.append(
+                f"Unit {k} speed/cooldown differ: {units_rel} has speed "
+                f"{row['speed']:g} cells/step and cooldown {row['cooldown']} steps; "
+                f"the checker (check_contract.unit_rules, config.yaml units.per_unit) has "
+                f"speed {rs:g} cells/step and cooldown {rc} steps."
+            )
+    seeds = [int(s) for s in ((cfg.get("runs") or {}).get("seeds") or [])]
+    for strategy in STRATEGIES:
+        for seed in seeds:
+            run_rel = results_rel(cfg, f"{strategy}_{seed}.npz")
+            path = root_path / run_rel
+            if not path.exists():
+                continue
+            try:
+                with np.load(path, allow_pickle=True) as z:
+                    up0 = np.asarray(z["unit_positions"])[0]
+            except Exception:  # noqa: BLE001
+                continue
+            run_starts = [(int(r[0]), int(r[1])) for r in up0.tolist()]
+            diffs: list[str] = []
+            for k, row in enumerate(rows):
+                if k >= len(run_starts):
+                    break
+                if row["start"] is not None and tuple(row["start"]) != run_starts[k]:
+                    diffs.append(
+                        f"unit {k}: {units_rel} has {tuple(row['start'])}, "
+                        f"{run_rel} unit_positions[0] has {run_starts[k]}"
+                    )
+            if diffs:
+                warnings.append("Start positions differ: " + "; ".join(diffs) + ".")
+    return warnings
+
+
+def units_table(root: Path | str | None = None, cfg: dict | None = None) -> dict:
+    """Per-unit table from the real profile units file (data_real/units.json).
+
+    Returns rows (unit_id, start, speed, capacity, cooldown), the source label,
+    the file path, and warnings when the file differs from the run files
+    (unit_positions[0]) or the checker's per-unit speed and cooldown.
+    """
+    root_path = Path(root) if root is not None else project_root()
+    if cfg is None:
+        cfg = load_config(root_path)
+    units_rel = f"{real_root_rel(cfg)}/units.json"
+    path = root_path / units_rel
+    rows: list[dict] = []
+    source = "core_resources/resources.csv"
+    file_note = units_rel
+    if path.exists():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            payload = None
+        if isinstance(payload, dict) and payload.get("units"):
+            try:
+                rows = _unit_rows_from_units_json(payload)
+            except Exception:  # noqa: BLE001
+                rows = []
+            resources_path = str(payload.get("resources_path") or "")
+            src = str(payload.get("source") or "core_resources")
+            if resources_path:
+                source = f"{src}/{Path(resources_path).name}"
+    if not rows:
+        ucfg = cfg.get("units") or {}
+        n_units = int(ucfg.get("n_units", 0) or 0)
+        sp = ucfg.get("start_position") or []
+        starts: list[tuple[int, int]] = []
+        if sp and isinstance(sp[0], (list, tuple)):
+            starts = [(int(p[0]), int(p[1])) for p in sp]
+        elif len(sp) >= 2:
+            starts = [(int(sp[0]), int(sp[1]) + k) for k in range(n_units)]
+        per = ucfg.get("per_unit") or []
+        for k in range(n_units):
+            entry = per[k] if k < len(per) and isinstance(per[k], dict) else {}
+            rows.append({
+                "unit_id": k,
+                "start": starts[k] if k < len(starts) else None,
+                "speed": float(entry.get("speed_cells_per_step", ucfg.get("speed_cells_per_step"))),
+                "capacity": int(entry.get("capacity_cells_per_step", ucfg.get("capacity_cells_per_step"))),
+                "cooldown": int(entry.get("cooldown_steps", ucfg.get("cooldown_steps"))),
+            })
+        file_note = "config.yaml"
+        source = f"{ucfg.get('source', 'config')}/config.yaml"
+    warnings = _units_comparison_warnings(root_path, cfg, rows, units_rel)
+    return {"rows": rows, "source": source, "file": file_note, "warnings": warnings}
+
+
+def _parse_firebreak_usage(path: Path, strategy: str, baseline: str):
+    """(S, N, K, M) from fireline/outputs/firebreak_usage.md, or None."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    equal = total = orders = None
+    section = None
+    header = None
+    for line in lines:
+        s = line.strip()
+        if s.startswith("## "):
+            section = s[3:].strip()
+            header = None
+            continue
+        if not s.startswith("|"):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if not cells or all(set(c) <= set("-: ") for c in cells):
+            continue
+        if header is None:
+            header = cells
+            continue
+        low_section = (section or "").lower()
+        if "engine orders" in low_section and cells and cells[0] == strategy:
+            for i, h in enumerate(header):
+                if h.lower() == "firebreak" and i < len(cells):
+                    try:
+                        orders = int(float(cells[i]))
+                    except ValueError:
+                        pass
+        if "30 seeds" in low_section and baseline in header and strategy in header:
+            try:
+                va = float(cells[header.index(baseline)])
+                vb = float(cells[header.index(strategy)])
+            except (ValueError, IndexError):
+                continue
+            total = (total or 0) + 1
+            if va == vb:
+                equal = (equal or 0) + 1
+    if equal is None or not total:
+        return None
+    return equal, total, orders, total
+
+
+def strategy_equality_note(root: Path | str | None = None, cfg: dict | None = None,
+                           strategy: str = "risk_firebreak", baseline: str = "risk") -> str | None:
+    """Computed note on how often two strategies give the same burned cells.
+
+    Uses fireline/outputs/firebreak_usage.md when present, else the run files.
+    """
+    root_path = Path(root) if root is not None else project_root()
+    if cfg is None:
+        cfg = load_config(root_path)
+    md = root_path.parent / "fireline" / "outputs" / "firebreak_usage.md"
+    if md.exists():
+        parsed = _parse_firebreak_usage(md, strategy, baseline)
+        if parsed is not None:
+            s_cnt, n_cnt, k_cnt, m_cnt = parsed
+            if k_cnt is None:
+                k_cnt = 0
+            return (f"{strategy} equals {baseline} in {s_cnt} of {n_cnt} seeds; "
+                    f"firebreak orders: {k_cnt} in {m_cnt} runs")
+    seeds = [int(s) for s in ((cfg.get("runs") or {}).get("seeds") or [])]
+    equal = total = 0
+    orders = 0
+    runs = 0
+    for seed in seeds:
+        m_a = _run_metrics(root_path, cfg, strategy, seed)
+        m_b = _run_metrics(root_path, cfg, baseline, seed)
+        if m_a is None or m_b is None:
+            continue
+        if "burned_cells" not in m_a or "burned_cells" not in m_b:
+            continue
+        total += 1
+        if int(m_a["burned_cells"]) == int(m_b["burned_cells"]):
+            equal += 1
+    run_rel_dir = results_dir(cfg)
+    for path in sorted((root_path / run_rel_dir).glob(f"{strategy}_*.npz")):
+        try:
+            with np.load(path, allow_pickle=True) as z:
+                actions = list(z["unit_actions"])
+        except Exception:  # noqa: BLE001
+            continue
+        runs += 1
+        orders += sum(1 for a in actions if isinstance(a, dict) and a.get("action") == "firebreak")
+    if total == 0:
+        return None
+    return (f"{strategy} equals {baseline} in {equal} of {total} seeds; "
+            f"firebreak orders: {orders} in {runs} runs")
+
+
+def _leaderboard_seed_count(root_path: Path, cfg: dict) -> int | None:
+    path = root_path / results_rel(cfg, "leaderboard.csv")
+    try:
+        import pandas as _pd
+        df = _pd.read_csv(path)
+        if "n_seeds" in df.columns and len(df) > 0:
+            return int(df["n_seeds"].iloc[0])
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        seeds = (cfg.get("runs") or {}).get("seeds") or []
+        return len(seeds) or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _sensitivity_seed_count(root_path: Path, cfg: dict) -> int | None:
+    path = root_path / results_rel(cfg, "sensitivity_runs.csv")
+    try:
+        import pandas as _pd
+        df = _pd.read_csv(path)
+        if "seed" in df.columns and len(df) > 0:
+            return int(df["seed"].nunique())
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        n = (cfg.get("sensitivity") or {}).get("seeds")
+        return int(n) if n else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def key_limits_lines(root: Path | str | None = None, cfg: dict | None = None) -> list[str]:
+    """Four short key-limit lines, read from docs/limitations.md and the data files."""
+    root_path = Path(root) if root is not None else project_root()
+    if cfg is None:
+        try:
+            cfg = load_config(root_path)
+        except Exception:  # noqa: BLE001
+            cfg = {}
+    rel = "docs/limitations.md"
+    try:
+        rel = profile_rel(cfg, rel)
+    except Exception:  # noqa: BLE001
+        pass
+    path = root_path / rel
+    if not path.exists():
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    low = text.lower()
+    lines: list[str] = []
+    if "demo scenario is our own" in low:
+        lines.append("Demo scenario is our own what-if scenario; it is not an organiser scenario.")
+    if "no wind shift" in low and "demo runs" in low:
+        lines.append("No wind shift in the demo runs; adaptability is not demonstrated.")
+    if "no ground truth" in low:
+        lines.append("Risk map has no ground truth to validate against.")
+    lb_seeds = _leaderboard_seed_count(root_path, cfg)
+    sens_seeds = _sensitivity_seed_count(root_path, cfg)
+    if lb_seeds is None or sens_seeds is None:
+        m = re.search(r"leaderboard uses (\d+) seeds;\s*sensitivity uses (\d+) seeds", low)
+        if m:
+            lb_seeds = lb_seeds if lb_seeds is not None else int(m.group(1))
+            sens_seeds = sens_seeds if sens_seeds is not None else int(m.group(2))
+    if lb_seeds is not None and sens_seeds is not None:
+        lines.append(f"Leaderboard uses {lb_seeds} seeds; sensitivity uses {sens_seeds} seeds.")
+    return lines
 
 
 NAV_PAGES: tuple[tuple[str, str, str], ...] = (
