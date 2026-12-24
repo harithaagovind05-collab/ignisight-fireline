@@ -909,7 +909,7 @@ def run_resource_sweep(
         raise KeyError(
             f"Unknown scenarios {unknown}; choose from {list(SCENARIOS)}"
         )
-    unit_counts = tuple(int(n) for n in n_units)
+    unit_counts = (1, 2, 3, 4, 5, 6) if n_units is None else tuple(int(n) for n in n_units)
     if not unit_counts:
         raise ValueError("n_units must be non-empty")
     if seeds is None:
@@ -944,7 +944,7 @@ def run_resource_sweep(
                         "scenario": scenario,
                         "seed": seed,
                         "burned_area_cells": int(res["burned_area_cells"]),
-                        "ended_naturally_or_contained": 100.0 if contained else 0.0,
+                        "ended_naturally_or_contained": 100 if contained else 0,
                     }
                 )
 
