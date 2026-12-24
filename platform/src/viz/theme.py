@@ -165,12 +165,51 @@ _CSS = f"""
   }}
 
   div[data-testid="stMarkdownContainer"] p,
-  div[data-testid="stMarkdownContainer"] li,
-  div[data-testid="stMarkdownContainer"] table {{
+  div[data-testid="stMarkdownContainer"] li {{
     font-size: 17px;
     font-weight: 450;
     color: var(--ign-text);
     line-height: 1.55;
+  }}
+
+  /* Markdown tables: legible 14px, wrap long paths, scroll horizontally if narrow */
+  div[data-testid="stMarkdownContainer"] table {{
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 14px;
+    font-weight: 450;
+    line-height: 1.45;
+    color: var(--ign-text);
+  }}
+  div[data-testid="stMarkdownContainer"] th,
+  div[data-testid="stMarkdownContainer"] td {{
+    padding: 8px 12px;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    min-width: 140px;
+  }}
+  div[data-testid="stMarkdownContainer"] table code {{
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    font-size: 0.92em !important;
+  }}
+
+  /* Code blocks (e.g. Methods pipeline diagram) legible, no striped line background */
+  pre,
+  div[data-testid="stCode"] pre,
+  div[data-testid="stCode"] code {{
+    font-size: 14.5px !important;
+    line-height: 1.5 !important;
+    color: var(--ign-text) !important;
+  }}
+  pre code,
+  div[data-testid="stCode"] code {{
+    background: transparent !important;
+    padding: 0 !important;
   }}
 
   /* Inline code in text and tables uses normal text colour and legible size */

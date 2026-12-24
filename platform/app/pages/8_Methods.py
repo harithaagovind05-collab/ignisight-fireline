@@ -19,24 +19,6 @@ from src.viz import player, player_chart, player_data, theme  # noqa: E402
 
 ROOT = player.project_root()
 
-PIPELINE_TEXT = """Raw data (core + supplementary)
-        |
-        v
-Cleaning and layers  ->  data/processed/*.npy, model_metrics.json
-        |
-        v
-Risk model  ->  risk_map.npy, feature importance
-        |
-        v
-Simulation engine  ->  wind_schedule.npy, results/{strategy}_{seed}.npz
-        |
-        v
-Agents and strategies  ->  results/leaderboard.csv, results/sensitivity.csv
-        |
-        v
-Dashboard  ->  pages 1-9 (offline Streamlit)
-"""
-
 
 def _owner_message(rel: str) -> None:
     cfg = player_data.load_config(str(ROOT))
@@ -60,7 +42,7 @@ st.set_page_config(page_title="Ignisight — Methods", page_icon=":material/menu
 player.render_sidebar_nav()
 theme.render_page_header(
     "Methods",
-    "Offline pipeline, cleaning summary, model checks, assumptions, and audit logs.",
+    "Cleaning summary, model checks, assumptions, and audit logs",
 )
 
 notice = player.data_source_notice(ROOT)
@@ -76,26 +58,26 @@ except player.MissingFileError as exc:
     st.error(str(exc))
     st.stop()
 
-# 1. Pipeline diagram (text, offline)
-st.header("Pipeline")
-st.code(PIPELINE_TEXT, language=None)
-
-# 2. Data and cleaning summary
+# Data and cleaning summary
 st.header("Data and cleaning summary")
 st.subheader("Core data cleaning")
-try:
-    _core_txt = player_data.load_text(str(ROOT), "docs/cleaning_log_core.md")
-except player.InvalidFileError as exc:
-    st.error(str(exc))
-    _core_txt = None
-if not _core_txt or not _core_txt.strip():
-    _owner_message("docs/cleaning_log_core.md")
-else:
-    # Drop duplicate leading H1 if present and keep a compact label.
-    _clines = _core_txt.splitlines()
-    if _clines and _clines[0].strip().lower() == "# core data cleaning":
-        _core_txt = "\n".join(_clines[1:]).lstrip()
-    st.markdown("**Core data cleaning summary:**\n\n" + _core_txt)
+st.caption(
+    "CORE terrain (4,096 cells), weather (1,536 rows), transitions (12,000 rows), "
+    "resources (6 units), and Blackout packets (55,207 thermal, 3,916 weather) — verified against data/raw/."
+)
+with st.expander("Show core & Blackout cleaning table", expanded=False):
+    try:
+        _core_txt = player_data.load_text(str(ROOT), "docs/cleaning_log_core.md")
+    except player.InvalidFileError as exc:
+        st.error(str(exc))
+        _core_txt = None
+    if not _core_txt or not _core_txt.strip():
+        _owner_message("docs/cleaning_log_core.md")
+    else:
+        _clines = _core_txt.splitlines()
+        if _clines and _clines[0].strip().lower() == "# core data cleaning":
+            _core_txt = "\n".join(_clines[1:]).lstrip()
+        st.markdown("**Core data cleaning summary:**\n\n" + _core_txt)
 with st.expander("Audit logs (raw logs & legacy synthetic demo notes)", expanded=False):
     st.subheader("Earlier synthetic demo (not used for the dashboard results)")
     _render_doc("docs/cleaning_log.md")
