@@ -204,14 +204,10 @@ def build_feature_importance_figure(metrics: dict | None) -> go.Figure | None:
     features = list(fi.keys())
     values = [float(fi[key]) for key in features]
     fig = go.Figure(go.Bar(x=features, y=values, marker_color=theme.ACCENT))
+    theme.style_plotly(fig, height=320, margin=dict(l=64, r=20, t=35, b=50))
     fig.update_layout(
-        height=320,
-        margin=dict(l=64, r=20, t=35, b=50),
-        paper_bgcolor=theme.CARD_BG,
-        plot_bgcolor=theme.CARD_BG,
-        font=dict(color=theme.TEXT, size=13),
-        xaxis=dict(title="Feature", gridcolor=theme.GRID_LINE, color=theme.MUTED),
-        yaxis=dict(title="Importance", gridcolor=theme.GRID_LINE, color=theme.MUTED),
+        xaxis_title="Feature",
+        yaxis_title="Importance",
     )
     return fig
 

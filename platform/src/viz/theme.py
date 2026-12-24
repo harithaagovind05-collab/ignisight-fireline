@@ -22,9 +22,9 @@ BORDER_STRONG = "rgba(237, 237, 237, 0.14)"
 ACCENT = "#F97316"
 ACCENT_SOFT = "#FB923C"
 ACCENT_DIM = "rgba(249, 115, 22, 0.12)"
-TEXT = "#EDEDED"
-TEXT_SECONDARY = "#A1A1A6"
-MUTED = "#8E929B"
+TEXT = "#F8FAFC"
+TEXT_SECONDARY = "#E2E8F0"
+MUTED = "#CBD5E1"
 GRID_LINE = "#252932"
 
 STRATEGY_COLORS: dict[str, str] = {
@@ -146,25 +146,41 @@ _CSS = f"""
     overflow-x: clip;
   }}
 
-  /* System font stack only — 100% offline */
-  html, body, [class*="css"] {{
+  /* One unified offline system font stack — tuned for high-visibility readability */
+  html, body, [class*="css"],
+  h1, h2, h3, h4, p, li, label, button,
+  div[data-testid="stMarkdownContainer"] p,
+  div[data-testid="stMarkdownContainer"] li,
+  div[data-testid="stMarkdownContainer"] table,
+  div[data-testid="stCaptionContainer"] p,
+  .ign-brand, .ign-hero, .ign-header, .ign-sim-bar {{
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }}
+
+  html, body, [class*="css"] {{
     font-size: 17px;
+    color: var(--ign-text);
   }}
 
   div[data-testid="stMarkdownContainer"] p,
   div[data-testid="stMarkdownContainer"] li,
   div[data-testid="stMarkdownContainer"] table {{
     font-size: 17px;
+    font-weight: 450;
+    color: var(--ign-text);
     line-height: 1.55;
   }}
 
-  /* Inline code in text and tables uses normal text colour */
+  /* Inline code in text and tables uses normal text colour and legible size */
   code,
   div[data-testid="stMarkdownContainer"] code,
   div[data-testid="stMarkdownContainer"] table code {{
     color: var(--ign-text) !important;
     background: var(--ign-raised) !important;
+    font-size: 0.96em !important;
+    font-weight: 500 !important;
   }}
 
   .block-container {{
@@ -208,15 +224,15 @@ _CSS = f"""
     flex-shrink: 0;
   }}
   .ign-brand-name {{
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 600;
     color: var(--ign-text);
     line-height: 1.2;
   }}
   .ign-brand-tag {{
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--ign-muted);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ign-text-2);
     margin-top: 2px;
     line-height: 1.3;
   }}
@@ -227,8 +243,8 @@ _CSS = f"""
     padding: 6px 10px;
     margin-bottom: 2px;
     color: var(--ign-text-2);
-    font-size: 14px;
-    font-weight: 400;
+    font-size: 15px;
+    font-weight: 500;
     transition: background-color 140ms var(--ign-ease), color 140ms var(--ign-ease);
   }}
   section[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:hover {{
@@ -284,8 +300,8 @@ _CSS = f"""
     line-height: 1.35;
   }}
   .ign-hero-pitch {{
-    font-size: 14px;
-    font-weight: 400;
+    font-size: 16px;
+    font-weight: 450;
     color: var(--ign-text-2);
     margin-top: 12px;
     max-width: 56ch;
@@ -311,31 +327,42 @@ _CSS = f"""
     border-bottom: 1px solid var(--ign-border);
   }}
   .ign-header-meta {{
-    font-size: 12px;
-    font-weight: 400;
+    font-size: 13px;
+    font-weight: 500;
     color: var(--ign-muted);
     margin-bottom: 4px;
   }}
   .ign-header-title {{
-    font-size: 28px;
-    font-weight: 500;
+    font-size: 32px;
+    font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--ign-text);
     margin: 0;
     line-height: 1.2;
   }}
   .ign-header-sub {{
-    font-size: 14px;
-    font-weight: 400;
+    font-size: 16px;
+    font-weight: 450;
     color: var(--ign-text-2);
     margin-top: 4px;
     line-height: 1.45;
   }}
 
-  /* Section titles */
-  h2, h3 {{
-    font-weight: 500 !important;
+  /* Section titles — explicit px scale so 17px body never inflates rem headings */
+  h2,
+  div[data-testid="stHeadingWithActionElements"] h2 {{
+    font-size: 23px !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
     letter-spacing: -0.01em;
+    color: var(--ign-text);
+  }}
+  h3,
+  div[data-testid="stHeadingWithActionElements"] h3 {{
+    font-size: 19px !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    letter-spacing: -0.005em;
     color: var(--ign-text);
   }}
 
@@ -347,20 +374,24 @@ _CSS = f"""
     padding: 16px 20px;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }}
-  div[data-testid="stMetric"] label {{
-    color: var(--ign-muted) !important;
-    font-size: 13px !important;
-    font-weight: 400 !important;
+  div[data-testid="stMetric"] label,
+  div[data-testid="stMetric"] label p {{
+    color: var(--ign-text-2) !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+    white-space: normal !important;
+    line-height: 1.25 !important;
   }}
   div[data-testid="stMetricValue"] {{
     color: var(--ign-text) !important;
-    font-size: 26px !important;
-    font-weight: 500 !important;
+    font-size: 28px !important;
+    font-weight: 600 !important;
     font-variant-numeric: tabular-nums !important;
     letter-spacing: -0.015em;
   }}
   div[data-testid="stMetricDelta"] {{
-    font-size: 13px !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
     font-variant-numeric: tabular-nums !important;
   }}
 
@@ -455,9 +486,9 @@ _CSS = f"""
     letter-spacing: -0.015em;
   }}
   .ign-clock-sub {{
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--ign-muted);
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ign-text-2);
     margin-top: 2px;
   }}
 
@@ -468,11 +499,20 @@ _CSS = f"""
     overflow: hidden;
   }}
 
+  /* Expander summaries clearly visible */
+  div[data-testid="stExpander"] summary,
+  div[data-testid="stExpander"] summary p {{
+    font-size: 15px !important;
+    font-weight: 500 !important;
+    color: var(--ign-text) !important;
+  }}
+
   /* Legible captions on all pages */
   div[data-testid="stCaptionContainer"] p {{
-    color: #CBD5E1 !important;
-    font-size: 14px !important;
-    line-height: 1.48 !important;
+    color: #E2E8F0 !important;
+    font-size: 14.5px !important;
+    font-weight: 450 !important;
+    line-height: 1.5 !important;
   }}
 
   @media (prefers-reduced-motion: reduce) {{
