@@ -85,24 +85,23 @@ enforced by `platform/tests/test_offline.py`.
 
 ## System Architecture
 
-```mermaid
-flowchart TD
-    A["Organiser core data<br/>core_reference CSV, packets"] --> B["Cleaning and layers<br/>src/core, src/blackout"]
-    B --> C["64x64 layers<br/>elevation, slope, fuel, moisture"]
-    C --> D["Spread model<br/>logistic regression"]
-    C --> E["Calibrated simulator<br/>src/core/fire_sim.py"]
-    D --> E
-    E --> F["Risk map<br/>Monte Carlo 200 x 20"]
-    B --> G["Blackout state estimator<br/>open-loop packet fusion"]
-    G --> H["Blind forecasts<br/>BLIND01, BLIND02"]
-    H --> I["Containment planner<br/>6 units, 5 checkpoints"]
-    F --> J["Firebreak engine<br/>fireline/"]
-    E --> J
-    J --> K["Leaderboard runs<br/>none, nearest, risk, risk_firebreak"]
-    F --> L["Dashboard<br/>platform/app, 9 pages"]
-    H --> L
-    I --> L
-    K --> L
+```text
+Organiser core data: core_reference CSV and packet files
+│
+├── Cleaning and layers (src/core, src/blackout)
+│   └── 64x64 layers: elevation, slope, vegetation, moisture
+│       ├── Spread model (logistic regression, 12,000 transitions)
+│       ├── Calibrated simulator (src/core/fire_sim.py)
+│       │   └── Risk map (200 ignitions x 20 seeds)
+│       └── fireline engine (dispatch strategies, seed sweeps)
+│           └── Leaderboard runs: none, nearest, risk, risk_firebreak
+│
+├── Blackout pipeline (src/blackout)
+│   ├── State estimator (open-loop packet fusion, no future packets)
+│   ├── BLIND01 / BLIND02 forecasts
+│   └── Containment planner (6 units, 5 checkpoints)
+│
+└── Dashboard (platform/app, 9 pages, offline)
 ```
 
 Three layers, kept separate on purpose:
