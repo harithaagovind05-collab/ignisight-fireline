@@ -133,7 +133,11 @@ def main(argv: list[str] | None = None) -> int:
         if isinstance(info, dict) and isinstance(info.get("units"), dict):
             units_info = info["units"]
             if units_info.get("found"):
-                print(f"[run_all] units: {units_info.get('count')} from core_resources -> {units_info.get('file')}")
+                src = units_info.get("source")
+                if src == "committed derived table (organizer file not in repo)":
+                    print(f"[run_all] units: {units_info.get('count')} from committed derived table -> {units_info.get('file')} (organizer file not in repo)")
+                else:
+                    print(f"[run_all] units: {units_info.get('count')} from core_resources -> {units_info.get('file')}")
             else:
                 print(f"[run_all] units missing: {units_info.get('message')}")
         missing = [r["item"] for r in rows

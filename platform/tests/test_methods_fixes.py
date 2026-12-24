@@ -94,7 +94,7 @@ def test_units_table_source_rows_and_no_warning(mock_project, monkeypatch, tmp_p
     _write_units_json(root, starts)
     cfg = player.load_config(root)
     table = player.units_table(root, cfg)
-    assert table["source"] == "core_resources/resources.csv"
+    assert table["source"] == "from core_reference/resources.csv"
     assert [r["start"] for r in table["rows"]] == starts
     assert table["warnings"] == [], table["warnings"]
 
@@ -102,7 +102,7 @@ def test_units_table_source_rows_and_no_warning(mock_project, monkeypatch, tmp_p
     md = " ".join(m.value for m in at.markdown)
     caps = " ".join(c.value for c in at.caption)
     assert "| Unit | Start (row, col, north-up) | Speed (cells per step) | Capacity | Cooldown (steps) |" in md
-    assert "core_resources/resources.csv" in caps
+    assert "from core_reference/resources.csv" in caps
     assert "data_real/units.json" in caps
     assert f"({starts[0][0]}, {starts[0][1]})" in md
 

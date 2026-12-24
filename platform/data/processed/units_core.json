@@ -1,0 +1,96 @@
+{
+  "source": "core_reference/resources.csv",
+  "resources_path": "../real dataset/core_reference/resources.csv",
+  "grid_size": 64,
+  "cell_size_m": 100.0,
+  "step_minutes": 10.0,
+  "assumption": "cooldown_steps = ceil(cooldown_min / step_minutes); organizer spec unclear",
+  "units": [
+    {
+      "unit_id": 0,
+      "name": "U1",
+      "start_cell": "C0000",
+      "start": [
+        63,
+        0
+      ],
+      "speed_m_per_min": 90.0,
+      "speed_cells_per_step": 9.0,
+      "capacity_cells_per_step": 8,
+      "cooldown_min": 30.0,
+      "cooldown_steps": 3
+    },
+    {
+      "unit_id": 1,
+      "name": "U2",
+      "start_cell": "C0063",
+      "start": [
+        63,
+        63
+      ],
+      "speed_m_per_min": 80.0,
+      "speed_cells_per_step": 8.0,
+      "capacity_cells_per_step": 10,
+      "cooldown_min": 40.0,
+      "cooldown_steps": 4
+    },
+    {
+      "unit_id": 2,
+      "name": "U3",
+      "start_cell": "C4032",
+      "start": [
+        0,
+        0
+      ],
+      "speed_m_per_min": 70.0,
+      "speed_cells_per_step": 7.0,
+      "capacity_cells_per_step": 12,
+      "cooldown_min": 45.0,
+      "cooldown_steps": 5
+    },
+    {
+      "unit_id": 3,
+      "name": "U4",
+      "start_cell": "C4095",
+      "start": [
+        0,
+        63
+      ],
+      "speed_m_per_min": 100.0,
+      "speed_cells_per_step": 10.0,
+      "capacity_cells_per_step": 6,
+      "cooldown_min": 25.0,
+      "cooldown_steps": 3
+    },
+    {
+      "unit_id": 4,
+      "name": "U5",
+      "start_cell": "C0032",
+      "start": [
+        63,
+        32
+      ],
+      "speed_m_per_min": 60.0,
+      "speed_cells_per_step": 6.0,
+      "capacity_cells_per_step": 14,
+      "cooldown_min": 50.0,
+      "cooldown_steps": 5
+    },
+    {
+      "unit_id": 5,
+      "name": "U6",
+      "start_cell": "C2048",
+      "start": [
+        31,
+        0
+      ],
+      "speed_m_per_min": 85.0,
+      "speed_cells_per_step": 8.5,
+      "capacity_cells_per_step": 9,
+      "cooldown_min": 35.0,
+      "cooldown_steps": 4
+    }
+  ],
+  "derived_by": "platform adapter",
+  "date": "2026-12-24"
+}

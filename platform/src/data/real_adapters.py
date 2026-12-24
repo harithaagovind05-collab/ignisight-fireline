@@ -287,20 +287,41 @@ def build_real(platform_root: Path | str | None = None) -> dict:
     except (_player.MissingFileError, ValueError) as exc:
         rel = core_units.resources_rel(cfg)
         owner = _player.owner_for(cfg, rel)
-        if isinstance(exc, _player.MissingFileError):
-            message = str(exc)
-            missing_rel = exc.rel_path
-        else:
-            message = f"file invalid: {rel} (owner: {owner}): {exc}"
-            missing_rel = rel
-        units_info = {
-            "source": "core_resources",
-            "found": False,
-            "file": f"{real_root.name}/units.json",
-            "missing": missing_rel,
-            "owner": owner,
-            "message": message,
-        }
+        units_core_path = root / "data" / "processed" / "units_core.json"
+        fallback_used = False
+        if isinstance(exc, _player.MissingFileError) and units_core_path.is_file():
+            try:
+                _payload = json.loads(units_core_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                _payload = None
+            if isinstance(_payload, dict) and isinstance(_payload.get("units"), list):
+                _payload["source"] = "committed derived table (organizer file not in repo)"
+                _payload.pop("resources_path", None)
+                real_root.mkdir(parents=True, exist_ok=True)
+                (real_root / "units.json").write_text(
+                    json.dumps(_payload, indent=2), encoding="utf-8")
+                units_info = {
+                    "source": "committed derived table (organizer file not in repo)",
+                    "found": True,
+                    "file": f"{real_root.name}/units.json",
+                    "count": len(_payload.get("units") or []),
+                }
+                fallback_used = True
+        if not fallback_used:
+            if isinstance(exc, _player.MissingFileError):
+                message = str(exc)
+                missing_rel = exc.rel_path
+            else:
+                message = f"file invalid: {rel} (owner: {owner}): {exc}"
+                missing_rel = rel
+            units_info = {
+                "source": "core_resources",
+                "found": False,
+                "file": f"{real_root.name}/units.json",
+                "missing": missing_rel,
+                "owner": owner,
+                "message": message,
+            }
 
     from src.data import coverage
 

@@ -966,6 +966,58 @@ def check_outcome_sensitivity_trend(results: Path, cfg: dict, strict: bool, base
 # --------------------------------------------------------------------------
 # Entry points
 # --------------------------------------------------------------------------
+
+def check_units_core_consistency(root: Path, cfg: dict) -> str:
+    """When resources.csv and units_core.json both exist, their unit tables must match."""
+    root = Path(root)
+    resources_rel = str((cfg.get("paths") or {}).get("core_resources",
+                         "../data/raw/core_reference/resources.csv"))
+    resources_path = root / resources_rel
+    units_core_path = root / "data" / "processed" / "units_core.json"
+    if not resources_path.exists() or not units_core_path.exists():
+        return "skipped"
+    from src.data import core_units
+    try:
+        derived = core_units.read_resources(cfg, root)
+    except Exception as exc:  # noqa: BLE001
+        raise AssertionError(f"resources.csv vs units_core.json: could not read resources.csv: {exc}")
+    try:
+        core_payload = json.loads(units_core_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise AssertionError(f"resources.csv vs units_core.json: could not read units_core.json: {exc}")
+    core_list = core_payload.get("units") if isinstance(core_payload, dict) else None
+    if not isinstance(core_list, list):
+        raise AssertionError("resources.csv vs units_core.json: units_core.json has no units list")
+    if len(derived) != len(core_list):
+        raise AssertionError(
+            f"resources.csv vs units_core.json: unit count differs "
+            f"({len(derived)} vs {len(core_list)})")
+    for i, (d, c) in enumerate(zip(derived, core_list)):
+        if not isinstance(c, dict):
+            raise AssertionError(f"resources.csv vs units_core.json: unit {i} is not an object")
+        if int(d["unit_id"]) != int(c.get("unit_id", i)):
+            raise AssertionError(
+                f"resources.csv vs units_core.json: unit {i} unit_id differs "
+                f"({d['unit_id']} vs {c.get('unit_id')})")
+        if list(d["start"]) != [int(x) for x in (c.get("start") or [])]:
+            raise AssertionError(
+                f"resources.csv vs units_core.json: unit {i} start differs "
+                f"({d['start']} vs {c.get('start')})")
+        if abs(float(d["speed_cells_per_step"]) - float(c.get("speed_cells_per_step", 0.0))) > 1e-9:
+            raise AssertionError(
+                f"resources.csv vs units_core.json: unit {i} speed_cells_per_step differs "
+                f"({d['speed_cells_per_step']} vs {c.get('speed_cells_per_step')})")
+        if int(d["capacity_cells_per_step"]) != int(c.get("capacity_cells_per_step", -1)):
+            raise AssertionError(
+                f"resources.csv vs units_core.json: unit {i} capacity_cells_per_step differs "
+                f"({d['capacity_cells_per_step']} vs {c.get('capacity_cells_per_step')})")
+        if int(d["cooldown_steps"]) != int(c.get("cooldown_steps", -1)):
+            raise AssertionError(
+                f"resources.csv vs units_core.json: unit {i} cooldown_steps differs "
+                f"({d['cooldown_steps']} vs {c.get('cooldown_steps')})")
+    return f"{len(derived)} units consistent"
+
+
 def build_report(root: Path = ROOT, mock: bool = True, partial: bool = False,
                  profile: str | None = None) -> Report:
     """Run all checks on the handover files under root.
@@ -1008,6 +1060,12 @@ def build_report(root: Path = ROOT, mock: bool = True, partial: bool = False,
         rep.add(f"{proc_rel}/{name}.npy", check_layer(proc, name, size, cfg, base_rel=proc_rel))
     rep.add(f"{proc_rel}/wind_schedule.npy", check_wind(proc, n_steps, cfg, base_rel=proc_rel))
     rep.add(f"{proc_rel}/model_metrics.json", check_model_metrics(proc, cfg, base_rel=proc_rel))
+
+    _units_core_path = root / "data" / "processed" / "units_core.json"
+    _resources_path = root / str((cfg.get("paths") or {}).get("core_resources", "../data/raw/core_reference/resources.csv"))
+    if _units_core_path.exists() and _resources_path.exists():
+        rep.add("data/processed/units_core.json vs core resources.csv",
+                lambda: check_units_core_consistency(root, cfg))
 
     for strategy in STRATEGIES:
         for seed in seeds:

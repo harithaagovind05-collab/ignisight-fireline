@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+from datetime import date
 from pathlib import Path
 
 from src.viz import player
@@ -116,5 +117,44 @@ def build_units_json(platform_root: Path | str, cfg: dict, rel: str | None = Non
         "units": units,
     }
     out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    # Also write the committed derived table so fresh clones (no organizer
+    # file) can recover the unit table. Derived from the csv via read_resources.
+    core_path = root / "data" / "processed" / "units_core.json"
+    core_path.parent.mkdir(parents=True, exist_ok=True)
+    core_payload = {
+        "source": "core_reference/resources.csv",
+        "resources_path": resources_rel(cfg),
+        "grid_size": int(cfg["grid"]["size"]),
+        "cell_size_m": float(cfg["grid"]["cell_size_m"]),
+        "step_minutes": float(cfg["time"]["step_minutes"]),
+        "assumption": "cooldown_steps = ceil(cooldown_min / step_minutes); organizer spec unclear",
+        "units": units,
+        "derived_by": "platform adapter",
+        "date": date.today().isoformat(),
+    }
+    core_path.write_text(json.dumps(core_payload, indent=2), encoding="utf-8")
+
     return {"source": "core_resources", "found": True, "file": out_rel,
             "count": len(units), "units": units}
+
+
+def build_units_core_json(platform_root: Path | str, cfg: dict) -> dict:
+    """Derive and write platform/data/processed/units_core.json from resources.csv."""
+    root = Path(platform_root)
+    units = read_resources(cfg, root)
+    core_path = root / "data" / "processed" / "units_core.json"
+    core_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "source": "core_reference/resources.csv",
+        "resources_path": resources_rel(cfg),
+        "grid_size": int(cfg["grid"]["size"]),
+        "cell_size_m": float(cfg["grid"]["cell_size_m"]),
+        "step_minutes": float(cfg["time"]["step_minutes"]),
+        "assumption": "cooldown_steps = ceil(cooldown_min / step_minutes); organizer spec unclear",
+        "units": units,
+        "derived_by": "platform adapter",
+        "date": date.today().isoformat(),
+    }
+    core_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return {"source": "core_reference/resources.csv", "found": True,
+            "file": "data/processed/units_core.json", "count": len(units)}

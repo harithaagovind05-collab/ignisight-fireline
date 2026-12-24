@@ -1404,9 +1404,12 @@ def units_table(root: Path | str | None = None, cfg: dict | None = None) -> dict
             except Exception:  # noqa: BLE001
                 rows = []
             resources_path = str(payload.get("resources_path") or "")
-            src = str(payload.get("source") or "core_resources")
-            if resources_path:
-                source = f"{src}/{Path(resources_path).name}"
+            src = str(payload.get("source") or "")
+            if "committed derived table" in src:
+                source = "committed derived table (organizer file not in repo)"
+            elif ("core_resources" in src or "resources.csv" in src
+                  or "core_reference" in src or resources_path):
+                source = "from core_reference/resources.csv"
     if not rows:
         ucfg = cfg.get("units") or {}
         n_units = int(ucfg.get("n_units", 0) or 0)

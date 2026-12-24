@@ -328,3 +328,46 @@ def test_core_wind_used_with_from_270_and_methods_shows_core(tmp_path, monkeypat
     md = " ".join(m.value for m in at.markdown)
     assert "| Weather (wind) | core | data/processed/core/wind_hourly.npz -> wind_schedule.npy" in md
     assert "| Layers | core |" in md
+
+
+# --------------------------------------------------------------------------
+# Committed derived table (units_core.json) for fresh clones
+# --------------------------------------------------------------------------
+def test_units_fallback_to_committed_table_when_resources_missing(tmp_path):
+    platform, info, _ = make_project(tmp_path, resources=True)
+    res = tmp_path / "repo" / "core_reference" / "resources.csv"
+    assert res.exists()
+    assert (platform / "data" / "processed" / "units_core.json").exists()
+    res.unlink()
+    info2 = real_adapters.build_real(platform)
+    units = info2["units"]
+    assert units["found"] is True
+    assert units["source"] == "committed derived table (organizer file not in repo)"
+    assert units["count"] == 6
+    data = json.loads((platform / "data_real" / "units.json").read_text(encoding="utf-8"))
+    assert data["source"] == "committed derived table (organizer file not in repo)"
+    assert len(data["units"]) == 6
+
+
+def test_units_core_consistency_passes_when_equal(tmp_path):
+    platform, info, _ = make_project(tmp_path, resources=True)
+    from check_contract import build_report
+    rep = build_report(platform, mock=False, partial=True, profile="real")
+    items = [r for r in rep.rows if "units_core.json vs core resources.csv" in r[0]]
+    assert items, "consistency check not registered"
+    assert items[0][1] == "PASS", items[0][2]
+
+
+def test_units_core_consistency_fails_when_different(tmp_path):
+    platform, info, _ = make_project(tmp_path, resources=True)
+    core_path = platform / "data" / "processed" / "units_core.json"
+    payload = json.loads(core_path.read_text(encoding="utf-8"))
+    payload["units"][0]["speed_cells_per_step"] = 999.0
+    core_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    from check_contract import build_report
+    rep = build_report(platform, mock=False, partial=True, profile="real")
+    items = [r for r in rep.rows if "units_core.json vs core resources.csv" in r[0]]
+    assert items, "consistency check not registered"
+    assert items[0][1] == "FAIL", items[0][2]
+    assert "resources.csv" in items[0][2] and "units_core.json" in items[0][2]
+    assert "speed_cells_per_step" in items[0][2]
