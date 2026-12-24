@@ -138,32 +138,6 @@ if isinstance(cal01, dict):
 else:
     k4.metric("Blackout leakage check", "n/a")
 
-st.markdown(
-    '<div class="ign-flow">'
-    '<div class="ign-flow-card">'
-    '<div class="ign-flow-step">01 Data</div>'
-    '<div class="ign-flow-title">Terrain and weather</div>'
-    '<div class="ign-flow-desc">Cleaned CORE terrain, fuel, moisture, and hourly wind on a 64×64 grid</div>'
-    '</div>'
-    '<div class="ign-flow-card">'
-    '<div class="ign-flow-step">02 Predict</div>'
-    '<div class="ign-flow-title">Spread and risk</div>'
-    '<div class="ign-flow-desc">Logistic spread model and 6-hour Monte Carlo burn probability map</div>'
-    '</div>'
-    '<div class="ign-flow-card">'
-    '<div class="ign-flow-step">03 Simulate</div>'
-    '<div class="ign-flow-title">Strategy runs</div>'
-    '<div class="ign-flow-desc">Step-by-step replay comparing none, nearest, risk, and risk_firebreak</div>'
-    '</div>'
-    '<div class="ign-flow-card">'
-    '<div class="ign-flow-step">04 Respond</div>'
-    '<div class="ign-flow-title">Blackout dispatch</div>'
-    '<div class="ign-flow-desc">Offline partial-observability forecasts and 6-unit containment plan</div>'
-    '</div>'
-    '</div>',
-    unsafe_allow_html=True,
-)
-
 # Quick-jump buttons to the main pages (quiet hairline style, monochrome bundled icons).
 st.subheader("Open a view")
 bcols = st.columns(5)
@@ -212,8 +186,7 @@ if lb30 is not None and not lb30.empty:
     st.dataframe(summary, use_container_width=True, hide_index=True)
     if vs_none_desc and vs_near_desc:
         st.caption(
-            f"Plain comparison (30 seeds, demo scenario, from `fireline/outputs/leaderboard_30seeds.csv`): "
-            f"`risk_firebreak` has **{vs_none_desc}**, and **{vs_near_desc}**."
+            f"Over 30 seeds (demo scenario), `risk_firebreak` has **{vs_none_desc}**, and **{vs_near_desc}**."
         )
         if rf_mean is not None and near_mean is not None and rf_mean > near_mean:
             st.caption("On mean burned cells over 30 seeds, `risk_firebreak` is worse than `nearest`.")

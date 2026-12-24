@@ -105,9 +105,7 @@ for _s in (strategy_a, strategy_b):
             _wind, shift_step, shift_angle):
         _shift_detected = True
         break
-if _shift_detected:
-    st.caption("injected wind shift")
-else:
+if not _shift_detected:
     st.info("This scenario has no wind shift, so adaptability is not demonstrated here")
 
 # Burned area over time curves

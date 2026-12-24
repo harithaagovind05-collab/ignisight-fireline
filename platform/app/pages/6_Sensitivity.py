@@ -60,7 +60,6 @@ if raw_path.exists():
     except Exception:  # noqa: BLE001
         raw_df = None
 if raw_df is not None and not raw_df.empty:
-    st.caption("Computed from results/sensitivity_runs.csv")
     try:
         _cell_counts = sorted(set(int(v) for v in raw_df.groupby(["strategy", "n_units"])["seed"].nunique()))
     except Exception:  # noqa: BLE001

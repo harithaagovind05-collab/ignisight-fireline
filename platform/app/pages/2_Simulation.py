@@ -231,30 +231,6 @@ def render_explainability(step: int) -> None:
         missing = [key for key in player.EXPLANATION_FIELDS if key not in action or action.get(key) is None]
         st.markdown("Missing fields: " + ", ".join(missing))
 
-    with st.expander("Feature importance (same chart as Data and Risk)"):
-        st.markdown("See the full model panel on the [Data and Risk page](Data_and_Risk).")
-        metrics_rel = player.processed_rel(cfg, "model_metrics.json")
-        try:
-            metrics = player_data.load_json(root_str, metrics_rel)
-        except player.InvalidFileError as exc:
-            st.error(str(exc))
-            metrics = None
-            metrics_invalid = True
-        else:
-            metrics_invalid = False
-        if not metrics_invalid and metrics is None:
-            owner = player.owner_for(cfg, metrics_rel)
-            st.error(f"file missing: {metrics_rel} (owner: {owner})")
-        elif not metrics_invalid:
-            fig_fi = player_chart.build_feature_importance_figure(metrics)
-            if fig_fi is None:
-                st.caption("No feature importance data in model_metrics.json.")
-            else:
-                st.plotly_chart(
-                    fig_fi, use_container_width=True,
-                    config={"displayModeBar": False}, key="sim_feature_importance",
-                )
-
 
 theme.render_page_header(
     "Simulation player",

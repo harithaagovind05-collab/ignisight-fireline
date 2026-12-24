@@ -101,15 +101,12 @@ if _caption:
 for _note in player.identical_strategy_notes(str(ROOT), seeds):
     st.info(_note)
 
-# Bars with error bars (drop flat Units used bar chart; note it in a caption)
+# Bars with error bars
 st.header("Strategy comparison")
 metrics_to_show = [
     ("burned_cells_mean", "burned_cells_std", "Burned cells"),
     ("distance_mean", "distance_std", "Distance (m)"),
 ]
-if "units_used_mean" in lb.columns:
-    _u_vals = [f"{r['strategy']}={float(r['units_used_mean']):.0f}" for _, r in lb.iterrows()]
-    st.caption("Units used (mean): " + ", ".join(_u_vals))
 
 for mean_col, std_col, label in metrics_to_show:
     st.subheader(label)
@@ -129,13 +126,13 @@ for mean_col, std_col, label in metrics_to_show:
     fig.update_layout(showlegend=False)
     st.plotly_chart(fig, use_container_width=True)
 
-# Ranked table (ever ignited computed by the dashboard from run files)
-st.header("Ranked table")
+# Ranked table (5-seed sample)
+st.header("Ranked table (5-seed sample)")
 ever_ignited = player.ever_ignited_by_strategy(str(ROOT), seeds)
 ranked = lb.drop(
     columns=[c for c in ("containment_step_mean", "containment_step_std") if c in lb.columns]
 ).copy()
-ranked["ever_ignited (computed by dashboard)"] = ranked["strategy"].map(
+ranked["ever_ignited"] = ranked["strategy"].map(
     lambda s: ever_ignited.get(str(s))
 )
 if "distance_mean" in ranked.columns:
@@ -143,17 +140,59 @@ if "distance_mean" in ranked.columns:
 if "distance_std" in ranked.columns:
     ranked["distance_km_std"] = (ranked["distance_std"] / 1000.0).round(2)
 ranked = ranked.drop(columns=[c for c in ("distance_mean", "distance_std") if c in ranked.columns])
-for _col in ("burned_cells_mean", "burned_cells_std", "ever_ignited (computed by dashboard)"):
+for _col in ("burned_cells_mean", "burned_cells_std", "ever_ignited"):
     if _col in ranked.columns:
         ranked[_col] = pd.to_numeric(ranked[_col], errors="coerce").round(1)
-st.caption("Ever ignited column computed by dashboard from run files.")
 st.dataframe(ranked, use_container_width=True, hide_index=True)
 
-# Containment summary computed from run files (no -1 in the mean step)
-st.header("Containment (computed by dashboard)")
+# 30-seed summary table read from fireline/outputs/leaderboard_30seeds.csv
+_lb30_path = ROOT.parent / "fireline" / "outputs" / "leaderboard_30seeds.csv"
+if _lb30_path.exists():
+    st.header("30-seed summary (demo scenario)")
+    try:
+        _lb30 = pd.read_csv(_lb30_path)
+    except Exception as exc:  # noqa: BLE001
+        st.error(str(exc))
+        _lb30 = pd.DataFrame()
+    if not _lb30.empty:
+        _cols30 = [
+            c for c in ("strategy", "n_seeds", "burned_cells_mean", "burned_cells_std", "share_not_contained")
+            if c in _lb30.columns
+        ]
+        _t30 = _lb30[_cols30].copy()
+        if "n_seeds" in _t30.columns:
+            _t30["n_seeds"] = pd.to_numeric(_t30["n_seeds"], errors="coerce").astype("Int64")
+        for _c in ("burned_cells_mean", "burned_cells_std"):
+            if _c in _t30.columns:
+                _t30[_c] = pd.to_numeric(_t30[_c], errors="coerce").round(1)
+        if "share_not_contained" in _t30.columns:
+            _t30["share_not_contained"] = (
+                pd.to_numeric(_t30["share_not_contained"], errors="coerce") * 100.0
+            ).round(1).map(lambda v: f"{v:.1f}%" if pd.notna(v) else "n/a")
+        _t30 = _t30.rename(columns={
+            "strategy": "Strategy",
+            "n_seeds": "Seeds",
+            "burned_cells_mean": "Mean burned cells",
+            "burned_cells_std": "Std dev (cells)",
+            "share_not_contained": "Not contained",
+        })
+        st.dataframe(_t30, use_container_width=True, hide_index=True)
+        try:
+            _near30 = float(_lb30[_lb30["strategy"] == "nearest"]["burned_cells_mean"].iloc[0])
+            _risk30 = float(_lb30[_lb30["strategy"] == "risk"]["burned_cells_mean"].iloc[0])
+            if _near30 < _risk30:
+                st.caption(
+                    f"Over 30 seeds, `nearest` burns fewer cells than `risk` "
+                    f"({_near30:,.1f} vs {_risk30:,.1f} mean burned cells)."
+                )
+        except Exception:  # noqa: BLE001
+            pass
+
+# Containment summary
+st.header("Containment")
 st.caption(
-    "Computed by dashboard from run files. Not contained runs (containment step -1) "
-    "are left out of the mean containment step."
+    "Not contained means the fire was still active at the final step; "
+    "those runs are excluded from the mean containment step."
 )
 containment = player.containment_by_strategy(str(ROOT), seeds)
 _cont_rows = []
@@ -181,36 +220,6 @@ for _strategy in player.STRATEGIES:
         "not contained": int(_c["not_contained"]),
     })
 st.dataframe(pd.DataFrame(_cont_rows), use_container_width=True, hide_index=True)
-
-# 30-seed block from sensitivity_runs.csv
-st.header("6 units, 30 seeds (from sensitivity_runs.csv)")
-sens_rel = player.results_rel(cfg, "sensitivity_runs.csv")
-sens_path = ROOT / sens_rel
-if not sens_path.exists():
-    _owner_message(sens_rel)
-else:
-    try:
-        sr = player_data.load_csv(str(ROOT), sens_rel)
-    except player.InvalidFileError as exc:
-        st.error(str(exc))
-        sr = pd.DataFrame()
-    _sens_lines = []
-    for _strategy in player.STRATEGIES:
-        if sr.empty or "n_units" not in sr.columns:
-            _sens_lines.append(f"{_strategy}  -  -  -")
-            continue
-        _g = sr[(sr["strategy"] == _strategy) & (sr["n_units"] == 6)]
-        if _g.empty:
-            _sens_lines.append(f"{_strategy}  -  -  -")
-            continue
-        _vals = _g["burned_cells"].astype(float)
-        _mean = float(_vals.mean())
-        _std = float(_vals.std(ddof=1)) if len(_vals) > 1 else 0.0
-        _sens_lines.append(
-            f"{_strategy}  mean={_mean:.1f}  std={_std:.1f}  seeds={len(_vals)}"
-        )
-    st.text("\n".join(_sens_lines))
-st.caption("leaderboard above uses 5 seeds.")
 
 # Burned-area-over-time curves with mean and band, computed from run files
 st.header("Burned area over time")

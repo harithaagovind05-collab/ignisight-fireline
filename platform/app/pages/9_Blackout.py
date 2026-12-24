@@ -169,11 +169,6 @@ with c4:
         ),
         use_container_width=True,
     )
-st.caption(
-    f"Colour scale note: top row (`p_burning_now`, `p_affected_now`) uses 0.00–1.00; "
-    f"bottom row (`p_new_30`, `p_new_60`) zooms to 0.00–{p_new_zmax:.2f} so the predicted spread ring is visible."
-)
-
 st.subheader("Offline containment dispatch plan")
 if not plan_path.exists():
     st.warning(f"Missing containment plan file: {plan_path}")
@@ -181,10 +176,8 @@ elif plan_slice.empty:
     st.info(f"No dispatch rows found for {scenario_id} at step {checkpoint_step}.")
 else:
     st.caption(
-        "Plan-quality dispatch using existing U1–U6 constraints from resources.csv "
-        "(linear_sum_assignment, no duplicate targets per checkpoint). "
-        "Open-loop decision support: plans were not simulated back through the fire engine; "
-        "straight-line Euclidean distance is used; current weights pick firebreak for all 30/30 assignments."
+        "U1–U6 dispatch from resources.csv (no duplicate targets per checkpoint). "
+        "Open-loop decision support: plans were not simulated back through the fire engine."
     )
     table_df = plan_slice.copy()
     if "distance_m" in table_df.columns:
@@ -254,7 +247,4 @@ else:
     with st.expander("Caveats & honest limitations", expanded=True):
         for note in cal.get("caveats", []):
             st.markdown(f"- {note}")
-        st.markdown(
-            "- Agent-simulated platform run files for CAL01, BLIND01 and BLIND02 are not in "
-            "`platform/results/`; this page displays the offline Blackout forecasts and dispatch plan."
-        )
+        st.markdown("- The agents' containment plan was not simulated for CAL01, BLIND01, or BLIND02.")
