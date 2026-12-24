@@ -28,5 +28,14 @@
       },
       "note": "comparison only, not loadable under NumPy 1.26, need Python 3.13"
     }
-  ]
+  ],
+  "risk_map": {
+    "path": "models/risk_map.npy",
+    "source": "platform/data/processed/risk_map.npy",
+    "sha256": "db4c1243ce6f6c1523a356a740096f3533b8038f58d141fcf1b65499e7f0b249",
+    "replaced_previous_sha256": "0d7de00ff4498f2cf37daad9da09055ed283afee1eda9727ae6d7311401c6335",
+    "orientation": "row 0 = north (engine orientation, rock = 0)",
+    "date_aligned": "2026-12-24",
+    "note": "Old models/risk_map.npy was a stale synthetic placeholder; replaced with a byte-for-byte identical copy of platform/data/processed/risk_map.npy."
+  }
 }

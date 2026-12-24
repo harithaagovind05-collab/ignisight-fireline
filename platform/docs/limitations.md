@@ -30,7 +30,7 @@
 - The demo results are means over 5 seeds, and the seed spread is large: `risk` burns 2492.4 +/- 1291.2 cells and `risk_firebreak` 2492.6 +/- 1291.3 (mean +/- std). Use the 30-seed table (`fireline/outputs/leaderboard_30seeds.csv`) for comparisons. Owner: Agents lead.
 - The demo runs have no wind shift: the run wind schedule does not turn at the shift step, so adaptability is not demonstrated in these runs. Owner: Simulation engineer.
 - On 5 seeds, `risk` (2492.4) and `risk_firebreak` (2492.6) are nearly tied (0.2 cells apart); over 30 seeds, `risk_firebreak` placed 6 firebreak orders and matched `risk` in 28 of 30 seeds. Owner: Agents lead. Source: `fireline/outputs/firebreak_usage.md`.
-- Official risk map: **`platform/data/processed/risk_map.npy`** (built from CORE layers and the calibrated simulator; checked via `risk_score` in run files). Demo strategies also reference `models/risk_map.npy` (legacy placeholder, not used). Owner: ML lead.
+- Official risk map: **`platform/data/processed/risk_map.npy`** (built from CORE layers and the calibrated simulator; checked via `risk_score` in run files; sha256 `db4c1243ce6f6c1523a356a740096f3533b8038f58d141fcf1b65499e7f0b249`). The old `models/risk_map.npy` was a synthetic placeholder and was replaced on 2026-12-24 with an identical copy of `platform/data/processed/risk_map.npy`. Owner: ML lead.
 - `risk` and `risk_firebreak` gave identical results in these runs (only distance differs). Owner: Agents lead (confirm whether the firebreak action is used).
 - Leaderboard uses 5 seeds; sensitivity uses 30 seeds. Owner: Agents lead.
 

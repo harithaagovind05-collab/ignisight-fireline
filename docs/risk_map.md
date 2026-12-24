@@ -71,6 +71,19 @@ Saved as `platform/data/processed/risk_map.npy`:
   to 144.0. float32, shape (64, 64), range [0, 144], p10 25.3, p50 51.6,
   p90 75.7. Saved in engine orientation.
 
+## Legacy path alignment
+
+- On 2026-12-24, `models/risk_map.npy` (previously a stale synthetic placeholder,
+  sha256 `0d7de00ff4498f2cf37daad9da09055ed283afee1eda9727ae6d7311401c6335`) was
+  replaced with a byte-for-byte identical copy of
+  `platform/data/processed/risk_map.npy` (sha256
+  `db4c1243ce6f6c1523a356a740096f3533b8038f58d141fcf1b65499e7f0b249`).
+- `platform/data/processed/risk_map.npy` itself was not modified.
+- Loader orientation audit: `fireline/sim/realdata.py`, `agents/layers.py`,
+  `src/ml/vulnerability.py`, `src/ml/plot_importance.py`, and
+  `src/data/export_for_fireline.py` do **not** flip or transpose the loaded
+  risk map; `src/blackout/` and `src/core/` do not read `models/risk_map.npy`.
+
 ## Test
 
 `platform/tests/test_risk_map.py` checks shape (64, 64), float32, finite
