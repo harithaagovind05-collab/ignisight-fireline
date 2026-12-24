@@ -43,7 +43,14 @@ except player.MissingFileError:
     cfg = None
 
 if cfg is not None:
-    st.caption(player.scenario_caption(cfg, player.profile_scenario_id(root, cfg)))
+    _sc_cap = player.scenario_caption(cfg, player.profile_scenario_id(root, cfg))
+    if "demo scenario" in _sc_cap.lower():
+        st.caption(
+            "Demo scenario (our own what-if), not an organiser scenario "
+            "(the organisers' scenarios are CAL01, BLIND01 and BLIND02)."
+        )
+    else:
+        st.caption(_sc_cap)
 
 # Read all summary numbers dynamically from exported files (never hard-coded).
 metrics = None
@@ -190,3 +197,7 @@ if lb30 is not None and not lb30.empty:
         )
         if rf_mean is not None and near_mean is not None and rf_mean > near_mean:
             st.caption("On mean burned cells over 30 seeds, `risk_firebreak` is worse than `nearest`.")
+    st.caption(
+        "Not contained = fire still burning at hour 24. This measures when the fire ends, "
+        "not how well it was fought: a strategy that slows the fire can show up as 'not contained' more often."
+    )

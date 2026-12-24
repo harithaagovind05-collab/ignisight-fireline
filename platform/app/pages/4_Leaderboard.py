@@ -52,7 +52,14 @@ _mock_data_banner()
 cfg = player_data.load_config(str(ROOT))
 seeds = [int(s) for s in cfg["runs"]["seeds"]]
 n_steps = int(cfg["time"]["n_steps"])
-st.caption(player.scenario_caption(cfg, player.profile_scenario_id(ROOT, cfg)))
+_sc_cap = player.scenario_caption(cfg, player.profile_scenario_id(ROOT, cfg))
+if "demo scenario" in _sc_cap.lower():
+    st.caption(
+        f"{_sc_cap} — our own what-if, not an organiser scenario "
+        "(the organisers' scenarios are CAL01, BLIND01 and BLIND02)."
+    )
+else:
+    st.caption(_sc_cap)
 cell_size_m = float(cfg["grid"]["cell_size_m"])
 
 # Load leaderboard for the active data_profile
@@ -180,10 +187,15 @@ if _lb30_path.exists():
         try:
             _near30 = float(_lb30[_lb30["strategy"] == "nearest"]["burned_cells_mean"].iloc[0])
             _risk30 = float(_lb30[_lb30["strategy"] == "risk"]["burned_cells_mean"].iloc[0])
+            _near_std = float(_lb30[_lb30["strategy"] == "nearest"]["burned_cells_std"].iloc[0])
+            _risk_std = float(_lb30[_lb30["strategy"] == "risk"]["burned_cells_std"].iloc[0])
+            _std_lo, _std_hi = sorted((_near_std, _risk_std))
             if _near30 < _risk30:
                 st.caption(
                     f"Over 30 seeds, `nearest` burns fewer cells than `risk` "
-                    f"({_near30:,.1f} vs {_risk30:,.1f} mean burned cells)."
+                    f"({_near30:,.1f} vs {_risk30:,.1f} mean burned cells; "
+                    f"the difference is within the seed-to-seed spread, std about "
+                    f"{_std_lo:.0f} to {_std_hi:.0f} cells)."
                 )
         except Exception:  # noqa: BLE001
             pass
@@ -192,7 +204,9 @@ if _lb30_path.exists():
 st.header("Containment")
 st.caption(
     "Not contained means the fire was still active at the final step; "
-    "those runs are excluded from the mean containment step."
+    "those runs are excluded from the mean containment step. "
+    "Not contained = fire still burning at hour 24. This measures when the fire ends, "
+    "not how well it was fought: a strategy that slows the fire can show up as 'not contained' more often."
 )
 containment = player.containment_by_strategy(str(ROOT), seeds)
 _cont_rows = []
