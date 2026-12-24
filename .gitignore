@@ -105,3 +105,6 @@ real dataset.zip
 
 # Local copy of the blackout core dataset (never commit)
 data/core/
+
+# Strategy selection outputs (whitelist CSVs)
+!fireline/outputs/strategy_selection_*.csv
