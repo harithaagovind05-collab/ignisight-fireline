@@ -45,7 +45,7 @@ def _heatmap(
             zmax=float(zmax),
             colorscale=colorscale,
             showscale=True,
-            colorbar=dict(title=colorbar_title, tickfont=dict(color=theme.MUTED), titlefont=dict(color=theme.TEXT)),
+            colorbar=dict(title=dict(text=colorbar_title, font=dict(color=theme.TEXT)), tickfont=dict(color=theme.MUTED)),
             hovertemplate="col=%{x}, row_plot=%{y}, p=%{z:.3f}<extra></extra>",
         )
     )
