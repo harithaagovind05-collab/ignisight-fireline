@@ -101,7 +101,7 @@ def test_units_table_source_rows_and_no_warning(mock_project, monkeypatch, tmp_p
     at = _run(root, monkeypatch)
     md = " ".join(m.value for m in at.markdown)
     caps = " ".join(c.value for c in at.caption)
-    assert "| Unit | Start (row, col, north-up) | Speed (cells per step) | Capacity | Cooldown (steps) |" in md
+    assert "| Unit | Start (row, col, north-up) | Configured speed (cells/step) | Capacity | Cooldown (steps) |" in md
     assert "from core_reference/resources.csv" in caps
     assert "data_real/units.json" in caps
     assert f"({starts[0][0]}, {starts[0][1]})" in md

@@ -143,14 +143,18 @@ st.header("Unit model and strategies")
 _units = player.units_table(ROOT, cfg)
 if _units["rows"]:
     _ut = [
-        "| Unit | Start (row, col, north-up) | Speed (cells per step) | Capacity | Cooldown (steps) |",
+        "| Unit | Start (row, col, north-up) | Configured speed (cells/step) | Capacity | Cooldown (steps) |",
         "|---|---|---|---|---|",
     ]
     for _u in _units["rows"]:
         _start = f"({_u['start'][0]}, {_u['start'][1]})" if _u["start"] else "n/a"
         _ut.append(f"| {_u['unit_id']} | {_start} | {_u['speed']:g} | {_u['capacity']} | {_u['cooldown']} |")
     st.markdown("\n".join(_ut))
-    st.caption(f"Units file: `{_units['file']}` (source: `{_units['source']}`)")
+    _cap = f"Units file: `{_units['file']}` (source: `{_units['source']}`)"
+    if _units.get("note"):
+        _cap += f" (note: {_units['note']})"
+    st.caption(_cap)
+    st.markdown("Movement budget per step is the floor of the configured speed.")
     for _w in _units["warnings"]:
         st.warning(_w)
 else:

@@ -1,96 +1,74 @@
 {
   "source": "core_reference/resources.csv",
-  "resources_path": "../real dataset/core_reference/resources.csv",
-  "grid_size": 64,
-  "cell_size_m": 100.0,
-  "step_minutes": 10.0,
-  "assumption": "cooldown_steps = ceil(cooldown_min / step_minutes); organizer spec unclear",
+  "derived_by": "platform adapter",
+  "date": "2026-12-24",
+  "note": "source resources.csv; speed x10/100, no rounding; cooldown ceil(min/10); starts flipped (row = 63 - core row)",
   "units": [
     {
-      "unit_id": 0,
-      "name": "U1",
-      "start_cell": "C0000",
-      "start": [
-        63,
-        0
-      ],
-      "speed_m_per_min": 90.0,
+      "id": "U1",
       "speed_cells_per_step": 9.0,
-      "capacity_cells_per_step": 8,
-      "cooldown_min": 30.0,
-      "cooldown_steps": 3
+      "capacity_cells": 8,
+      "cooldown_steps": 3,
+      "start": [
+        63,
+        0
+      ],
+      "source": "resources_csv"
     },
     {
-      "unit_id": 1,
-      "name": "U2",
-      "start_cell": "C0063",
+      "id": "U2",
+      "speed_cells_per_step": 8.0,
+      "capacity_cells": 10,
+      "cooldown_steps": 4,
       "start": [
         63,
         63
       ],
-      "speed_m_per_min": 80.0,
-      "speed_cells_per_step": 8.0,
-      "capacity_cells_per_step": 10,
-      "cooldown_min": 40.0,
-      "cooldown_steps": 4
+      "source": "resources_csv"
     },
     {
-      "unit_id": 2,
-      "name": "U3",
-      "start_cell": "C4032",
+      "id": "U3",
+      "speed_cells_per_step": 7.0,
+      "capacity_cells": 12,
+      "cooldown_steps": 5,
       "start": [
         0,
         0
       ],
-      "speed_m_per_min": 70.0,
-      "speed_cells_per_step": 7.0,
-      "capacity_cells_per_step": 12,
-      "cooldown_min": 45.0,
-      "cooldown_steps": 5
+      "source": "resources_csv"
     },
     {
-      "unit_id": 3,
-      "name": "U4",
-      "start_cell": "C4095",
+      "id": "U4",
+      "speed_cells_per_step": 10.0,
+      "capacity_cells": 6,
+      "cooldown_steps": 3,
       "start": [
         0,
         63
       ],
-      "speed_m_per_min": 100.0,
-      "speed_cells_per_step": 10.0,
-      "capacity_cells_per_step": 6,
-      "cooldown_min": 25.0,
-      "cooldown_steps": 3
+      "source": "resources_csv"
     },
     {
-      "unit_id": 4,
-      "name": "U5",
-      "start_cell": "C0032",
+      "id": "U5",
+      "speed_cells_per_step": 6.0,
+      "capacity_cells": 14,
+      "cooldown_steps": 5,
       "start": [
         63,
         32
       ],
-      "speed_m_per_min": 60.0,
-      "speed_cells_per_step": 6.0,
-      "capacity_cells_per_step": 14,
-      "cooldown_min": 50.0,
-      "cooldown_steps": 5
+      "source": "resources_csv"
     },
     {
-      "unit_id": 5,
-      "name": "U6",
-      "start_cell": "C2048",
+      "id": "U6",
+      "speed_cells_per_step": 8.5,
+      "capacity_cells": 9,
+      "cooldown_steps": 4,
       "start": [
         31,
         0
       ],
-      "speed_m_per_min": 85.0,
-      "speed_cells_per_step": 8.5,
-      "capacity_cells_per_step": 9,
-      "cooldown_min": 35.0,
-      "cooldown_steps": 4
+      "source": "resources_csv"
     }
-  ],
-  "derived_by": "platform adapter",
-  "date": "2026-12-24"
+  ]
 }

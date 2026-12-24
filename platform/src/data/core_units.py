@@ -19,8 +19,19 @@ from pathlib import Path
 
 from src.viz import player
 
+import sys
+from pathlib import Path as _Path
+_REPO_ROOT = _Path(__file__).resolve().parents[3]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 RESOURCE_COLUMNS = ("unit_id", "start_cell", "speed_m_per_min", "capacity_cells", "cooldown_min")
 DEFAULT_RESOURCES_REL = "../real dataset/core_reference/resources.csv"
+
+try:
+    from fireline.sim import coredata as _coredata
+except Exception:  # noqa: BLE001
+    _coredata = None
 
 
 # Per-unit rules are shared with the standalone checker so temp projects
@@ -30,7 +41,7 @@ from check_contract import unit_rules  # noqa: E402,F401
 
 def cooldown_steps(cooldown_min: float, step_minutes: float) -> int:
     """Steps between actions: ceil(cooldown_min / step_minutes)."""
-    return int(math.ceil(float(cooldown_min) / float(step_minutes) - 1e-9))
+    return int(math.ceil(float(cooldown_min) / float(step_minutes)))
 
 
 def parse_c_id(cell: str, size: int) -> tuple[int, int]:
@@ -118,19 +129,22 @@ def build_units_json(platform_root: Path | str, cfg: dict, rel: str | None = Non
     }
     out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     # Also write the committed derived table so fresh clones (no organizer
-    # file) can recover the unit table. Derived from the csv via read_resources.
+    # file) can recover the unit table. Derived from the csv via
+    # fireline/sim/coredata.units_from_resources (engine conversion).
+    step_min = float(cfg["time"]["step_minutes"])
+    cell_m = float(cfg["grid"]["cell_size_m"])
+    core_units = _coredata.units_from_resources(
+        str(root / resources_rel(cfg)), time_step_minutes=step_min,
+        cell_size_m=cell_m, orientation="engine")
     core_path = root / "data" / "processed" / "units_core.json"
     core_path.parent.mkdir(parents=True, exist_ok=True)
     core_payload = {
         "source": "core_reference/resources.csv",
-        "resources_path": resources_rel(cfg),
-        "grid_size": int(cfg["grid"]["size"]),
-        "cell_size_m": float(cfg["grid"]["cell_size_m"]),
-        "step_minutes": float(cfg["time"]["step_minutes"]),
-        "assumption": "cooldown_steps = ceil(cooldown_min / step_minutes); organizer spec unclear",
-        "units": units,
         "derived_by": "platform adapter",
         "date": date.today().isoformat(),
+        "note": ("source resources.csv; speed x10/100, no rounding; "
+                "cooldown ceil(min/10); starts flipped (row = 63 - core row)"),
+        "units": core_units,
     }
     core_path.write_text(json.dumps(core_payload, indent=2), encoding="utf-8")
 
@@ -141,19 +155,20 @@ def build_units_json(platform_root: Path | str, cfg: dict, rel: str | None = Non
 def build_units_core_json(platform_root: Path | str, cfg: dict) -> dict:
     """Derive and write platform/data/processed/units_core.json from resources.csv."""
     root = Path(platform_root)
-    units = read_resources(cfg, root)
+    step_min = float(cfg["time"]["step_minutes"])
+    cell_m = float(cfg["grid"]["cell_size_m"])
+    units = _coredata.units_from_resources(
+        str(root / resources_rel(cfg)), time_step_minutes=step_min,
+        cell_size_m=cell_m, orientation="engine")
     core_path = root / "data" / "processed" / "units_core.json"
     core_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "source": "core_reference/resources.csv",
-        "resources_path": resources_rel(cfg),
-        "grid_size": int(cfg["grid"]["size"]),
-        "cell_size_m": float(cfg["grid"]["cell_size_m"]),
-        "step_minutes": float(cfg["time"]["step_minutes"]),
-        "assumption": "cooldown_steps = ceil(cooldown_min / step_minutes); organizer spec unclear",
-        "units": units,
         "derived_by": "platform adapter",
         "date": date.today().isoformat(),
+        "note": ("source resources.csv; speed x10/100, no rounding; "
+                "cooldown ceil(min/10); starts flipped (row = 63 - core row)"),
+        "units": units,
     }
     core_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return {"source": "core_reference/resources.csv", "found": True,

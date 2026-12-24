@@ -1322,10 +1322,10 @@ def _unit_rows_from_units_json(payload: dict) -> list[dict]:
         except (TypeError, ValueError):
             start_pair = None
         rows.append({
-            "unit_id": int(u.get("unit_id", len(rows))),
+            "unit_id": int(u.get("unit_id", u.get("id", len(rows)))),
             "start": start_pair,
             "speed": float(u.get("speed_cells_per_step")),
-            "capacity": int(u.get("capacity_cells_per_step")),
+            "capacity": int(u.get("capacity_cells_per_step", u.get("capacity_cells", 0))),
             "cooldown": int(u.get("cooldown_steps")),
         })
     return rows
@@ -1393,6 +1393,7 @@ def units_table(root: Path | str | None = None, cfg: dict | None = None) -> dict
     rows: list[dict] = []
     source = "core_resources/resources.csv"
     file_note = units_rel
+    note = None
     if path.exists():
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
@@ -1405,6 +1406,7 @@ def units_table(root: Path | str | None = None, cfg: dict | None = None) -> dict
                 rows = []
             resources_path = str(payload.get("resources_path") or "")
             src = str(payload.get("source") or "")
+            note = payload.get("note") or payload.get("assumption")
             if "committed derived table" in src:
                 source = "committed derived table (organizer file not in repo)"
             elif ("core_resources" in src or "resources.csv" in src
@@ -1432,7 +1434,7 @@ def units_table(root: Path | str | None = None, cfg: dict | None = None) -> dict
         file_note = "config.yaml"
         source = f"{ucfg.get('source', 'config')}/config.yaml"
     warnings = _units_comparison_warnings(root_path, cfg, rows, units_rel)
-    return {"rows": rows, "source": source, "file": file_note, "warnings": warnings}
+    return {"rows": rows, "source": source, "file": file_note, "note": note, "warnings": warnings}
 
 
 def _parse_firebreak_usage(path: Path, strategy: str, baseline: str):

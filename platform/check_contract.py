@@ -976,9 +976,21 @@ def check_units_core_consistency(root: Path, cfg: dict) -> str:
     units_core_path = root / "data" / "processed" / "units_core.json"
     if not resources_path.exists() or not units_core_path.exists():
         return "skipped"
-    from src.data import core_units
+    import sys
+    from pathlib import Path as _P
+    _repo = _P(root).resolve().parent
+    if str(_repo) not in sys.path:
+        sys.path.insert(0, str(_repo))
     try:
-        derived = core_units.read_resources(cfg, root)
+        from fireline.sim import coredata as _coredata
+    except Exception as exc:  # noqa: BLE001
+        raise AssertionError(f"resources.csv vs units_core.json: could not import coredata: {exc}")
+    try:
+        derived = _coredata.units_from_resources(
+            str(resources_path),
+            time_step_minutes=float((cfg.get("time") or {}).get("step_minutes", 10.0)),
+            cell_size_m=float((cfg.get("grid") or {}).get("cell_size_m", 100.0)),
+            orientation="engine")
     except Exception as exc:  # noqa: BLE001
         raise AssertionError(f"resources.csv vs units_core.json: could not read resources.csv: {exc}")
     try:
@@ -995,10 +1007,10 @@ def check_units_core_consistency(root: Path, cfg: dict) -> str:
     for i, (d, c) in enumerate(zip(derived, core_list)):
         if not isinstance(c, dict):
             raise AssertionError(f"resources.csv vs units_core.json: unit {i} is not an object")
-        if int(d["unit_id"]) != int(c.get("unit_id", i)):
+        if str(d.get("id")) != str(c.get("id", c.get("unit_id", i))):
             raise AssertionError(
-                f"resources.csv vs units_core.json: unit {i} unit_id differs "
-                f"({d['unit_id']} vs {c.get('unit_id')})")
+                f"resources.csv vs units_core.json: unit {i} id differs "
+                f"({d.get('id')} vs {c.get('id', c.get('unit_id'))})")
         if list(d["start"]) != [int(x) for x in (c.get("start") or [])]:
             raise AssertionError(
                 f"resources.csv vs units_core.json: unit {i} start differs "
@@ -1007,10 +1019,10 @@ def check_units_core_consistency(root: Path, cfg: dict) -> str:
             raise AssertionError(
                 f"resources.csv vs units_core.json: unit {i} speed_cells_per_step differs "
                 f"({d['speed_cells_per_step']} vs {c.get('speed_cells_per_step')})")
-        if int(d["capacity_cells_per_step"]) != int(c.get("capacity_cells_per_step", -1)):
+        if int(d["capacity_cells"]) != int(c.get("capacity_cells", c.get("capacity_cells_per_step", -1))):
             raise AssertionError(
-                f"resources.csv vs units_core.json: unit {i} capacity_cells_per_step differs "
-                f"({d['capacity_cells_per_step']} vs {c.get('capacity_cells_per_step')})")
+                f"resources.csv vs units_core.json: unit {i} capacity_cells differs "
+                f"({d['capacity_cells']} vs {c.get('capacity_cells', c.get('capacity_cells_per_step'))})")
         if int(d["cooldown_steps"]) != int(c.get("cooldown_steps", -1)):
             raise AssertionError(
                 f"resources.csv vs units_core.json: unit {i} cooldown_steps differs "
