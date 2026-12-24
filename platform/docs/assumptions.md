@@ -72,11 +72,11 @@
 
 ## Final docs additions
 
-- Real data is loaded through the adapters in `player_data.py`: core layers from `../data/processed/core/`, weather from `../data/processed/core/wind_hourly.npz`, resources from `../data/raw/core_reference/resources.csv` (or `../data/core/core_reference/resources.csv`), and scenario metadata from `scenario_catalog.csv`.
+- Real data is loaded through the adapters in `player_data.py`: core layers from `../data/processed/core/`, weather from `../data/processed/core/wind_hourly.npz`, resources from `../real dataset/core_reference/resources.csv` (falling back to the committed `data/processed/units_core.json` when it is absent), and scenario metadata from `scenario_catalog.csv`.
 - Cooldown is rounded up with `math.ceil`. A zero or negative cooldown is treated as no cooldown.
 - Wind direction is converted from FROM to TOWARD. Wind speed is converted from m/s to km/h.
 - Unit movement is limited by a step budget. A unit can move at most its step budget per step.
-- `strategy_map` maps platform names to teammate names: `none` -> `no_suppression`, `closest` -> `nearest_fire`, `threat` -> `threat_based`, `full` -> `full_suppression`.
+- `strategy_map` maps platform names to teammate names: `none` -> `noop`, `nearest` -> `sim_fixture`, `risk` -> `+priority`, `risk_firebreak` -> `+all`.
 - "Ever ignited" is computed by the dashboard from the run arrays. It is not stored in the run files.
 
 - Core resource start cells use core row 0 = south. The platform layers use row 0 = north, so the real adapter flips unit start rows: north_row = grid_size - 1 - south_row. Example: C0032 -> (63, 32) and C2048 -> (31, 0).
