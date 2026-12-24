@@ -540,11 +540,21 @@ def diminishing_returns_text(*args, **kwargs) -> str:
                     s_per_cell = int(min(counts.tolist()))
         if s_per_cell is None:
             s_per_cell = int(sub["burned_cells"].shape[0] // max(len(units), 1))
-        # seed spread (cells)
+        # largest within-cell best-to-worst gap (max - min at a single n_units)
+        seed_spread = 0.0
+        spread_unit = None
         try:
-            seed_spread = float(sub["burned_cells"].max()) - float(sub["burned_cells"].min())
+            for u in units:
+                vals = sub[sub["n_units"] == u]["burned_cells"].astype(float)
+                if vals.empty:
+                    continue
+                gap = float(vals.max()) - float(vals.min())
+                if spread_unit is None or gap > seed_spread:
+                    seed_spread = gap
+                    spread_unit = u
         except Exception:  # noqa: BLE001
             seed_spread = 0.0
+            spread_unit = None
         flat = (max(means) - min(means)) <= 1e-9
         monotone_falling = all(means[i] > means[i + 1] for i in range(len(means) - 1))
         drops = [means[i] - means[i + 1] for i in range(len(means) - 1)]
@@ -562,14 +572,19 @@ def diminishing_returns_text(*args, **kwargs) -> str:
                 best_idx = i
         n_from = units[best_idx]
         n_to = units[best_idx + 1]
-        text = (
-            f"No clear diminishing returns for {strategy}: "
-            f"largest drop from {n_from} to {n_to} units ({_fmt_cells(best_drop)} cells); "
-            f"seed spread up to {_fmt_cells(seed_spread)} cells ({s_per_cell} seeds per cell)."
+        lead = (
+            "Mean burned cells falls as units increase"
+            if monotone_falling
+            else "Mean burned cells does not fall monotonically as units increase"
         )
-        rises = any(means[i] < means[i + 1] for i in range(len(means) - 1))
-        if rises:
-            text += " mean is not monotone."
+        gap_unit_text = f" at {spread_unit} units" if spread_unit is not None else ""
+        text = (
+            f"{lead}, with no clear diminishing returns for the {strategy} strategy. "
+            f"The largest mean drop is from {n_from} to {n_to} units ({_fmt_cells(best_drop)} cells), "
+            f"but results vary widely between runs "
+            f"(best-to-worst gap up to {_fmt_cells(seed_spread)} cells{gap_unit_text}, {s_per_cell} seeds per cell), "
+            f"so gains at {n_from} and {n_to} units are uncertain."
+        )
         return text
     except Exception:  # noqa: BLE001
         return ""

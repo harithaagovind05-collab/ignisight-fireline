@@ -135,7 +135,7 @@ if not strategy_sens.empty:
     ci_high_vals = strategy_sens["ci_high"].tolist()
 
     fig.add_trace(go.Scatter(
-        x=n_units_vals, y=mean_vals, mode="lines+markers", name="mean",
+        x=n_units_vals, y=mean_vals, mode="lines+markers", name=f"{strategy} mean",
         line=dict(color=theme.strategy_color(strategy), width=3),
         marker=dict(size=8, color=theme.strategy_color(strategy)),
     ))
