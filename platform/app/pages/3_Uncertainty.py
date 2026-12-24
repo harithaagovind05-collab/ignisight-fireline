@@ -80,6 +80,7 @@ except (player.MissingFileError, player.InvalidFileError) as exc:
     st.stop()
 burn_prob = bp_data["burn_prob"]
 snap_steps = bp_data["snapshot_steps"]
+st.caption(f"Strategy: {strategy}; seeds: {', '.join(str(s) for s in cfg['runs']['seeds'])}")
 
 # Slider snapped strictly to available snapshot steps so displayed step == snapshot.
 hour_steps = sorted(set(int(s) for s in snap_steps))
@@ -87,7 +88,12 @@ if not hour_steps:
     st.error("No snapshot steps found in burn_prob file.")
     st.stop()
 
-_target_default = 0 if player.data_profile(cfg) == "mock" else min(48, max(0, n_steps // 3))
+_means = np.asarray(burn_prob).reshape(np.asarray(burn_prob).shape[0], -1).mean(axis=1)
+_pass_idx = np.where(_means > 0.5)[0]
+if len(_pass_idx):
+    _target_default = int(snap_steps[int(_pass_idx[0])])
+else:
+    _target_default = int(snap_steps[-1])
 _default_snap = min(hour_steps, key=lambda s: abs(s - _target_default))
 if len(hour_steps) > 1:
     selected_step = st.select_slider(

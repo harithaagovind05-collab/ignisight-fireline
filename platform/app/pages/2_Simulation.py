@@ -47,8 +47,8 @@ cell_size_m = float(cfg["grid"]["cell_size_m"])
 seeds = [int(s) for s in cfg["runs"]["seeds"]]
 speed_choices = player.speed_names(cfg)
 state = st.session_state
-state.setdefault("sim_mode", "Single strategy")
-state.setdefault("sim_seed", seeds[0])
+state.setdefault("sim_mode", "Side by side")
+state.setdefault("sim_seed", 7 if 7 in seeds else seeds[0])
 _default_step = 0 if player.data_profile(cfg) == "mock" else min(48, max(0, n_steps // 3))
 state.setdefault("sim_step", _default_step)
 state.setdefault("sim_playing", False)
@@ -74,7 +74,7 @@ with st.sidebar:
         st.selectbox("Strategy", player.STRATEGIES, key="sim_strategy")
     else:
         state.setdefault("sim_strategy_a", player.STRATEGIES[1])
-        state.setdefault("sim_strategy_b", player.STRATEGIES[-1])
+        state.setdefault("sim_strategy_b", player.STRATEGIES[2])
         st.selectbox("Left strategy", player.STRATEGIES, key="sim_strategy_a")
         st.selectbox("Right strategy", player.STRATEGIES, key="sim_strategy_b")
     st.selectbox("Seed", seeds, key="sim_seed")

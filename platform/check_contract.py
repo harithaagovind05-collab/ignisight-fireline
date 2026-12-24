@@ -1030,6 +1030,39 @@ def check_units_core_consistency(root: Path, cfg: dict) -> str:
     return f"{len(derived)} units consistent"
 
 
+def check_wind_override_summary(root: Path, cfg: dict, strict: bool = False) -> str:
+    """Warn if wind_override summary.csv columns are missing or burned_mean drifts."""
+    root = Path(root)
+    repo_root = root.parent
+    base = repo_root / "fireline" / "outputs" / "wind_override"
+    summary_path = base / "summary.csv"
+    if not summary_path.exists():
+        return "skipped"
+    import pandas as pd
+    sdf = pd.read_csv(summary_path)
+    expected_cols = ["strategy", "seeds", "burned_mean", "burned_std",
+                     "burned_gained_before_72", "burned_gained_after_72",
+                     "not_contained_rate", "replan_events_mean"]
+    missing_cols = [c for c in expected_cols if c not in sdf.columns]
+    if missing_cols:
+        _outcome_fail(f"wind_override summary.csv missing columns: {missing_cols}", strict)
+    burned_path = base / "burned_over_time.csv"
+    if burned_path.exists() and "burned_mean" in sdf.columns and "strategy" in sdf.columns:
+        bdf = pd.read_csv(burned_path)
+        if {"strategy", "seed", "step", "burned_cells"} <= set(bdf.columns):
+            last = bdf.groupby(["strategy", "seed"])["burned_cells"].last().reset_index()
+            rec = last.groupby("strategy")["burned_cells"].mean()
+            for _, row in sdf.iterrows():
+                strat = str(row["strategy"])
+                if strat in rec.index:
+                    diff = abs(float(row["burned_mean"]) - float(rec.loc[strat]))
+                    if diff > 0.01:
+                        _outcome_fail(
+                            f"wind_override {strat}: burned_mean={row['burned_mean']} "
+                            f"differs from burned_over_time.csv by {diff:.4f} > 0.01", strict)
+    return f"{len(sdf)} strategies in wind_override summary"
+
+
 def build_report(root: Path = ROOT, mock: bool = True, partial: bool = False,
                  profile: str | None = None) -> Report:
     """Run all checks on the handover files under root.
@@ -1078,6 +1111,11 @@ def build_report(root: Path = ROOT, mock: bool = True, partial: bool = False,
     if _units_core_path.exists() and _resources_path.exists():
         rep.add("data/processed/units_core.json vs core resources.csv",
                 lambda: check_units_core_consistency(root, cfg))
+
+    _wo_summary = root.parent / "fireline" / "outputs" / "wind_override" / "summary.csv"
+    if _wo_summary.exists():
+        rep.add("fireline/outputs/wind_override/summary.csv",
+                lambda m=mock: check_wind_override_summary(root, cfg, m))
 
     for strategy in STRATEGIES:
         for seed in seeds:

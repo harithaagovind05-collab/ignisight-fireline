@@ -351,8 +351,12 @@ def test_real_mode_pages_show_owner_messages_not_mock_numbers(tmp_path, monkeypa
     assert any("MOCK DATA" in w.value for w in at.warning) is False
     assert any("PARTIAL REAL DATA" in w.value and "items missing" in w.value for w in at.warning)
 
-    # Page 2: refuse to start with the missing run owner message.
-    at = _run_page(platform, monkeypatch, "2_Simulation.py")
+            # Page 2: refuse to start with the missing run owner message.
+    monkeypatch.setenv("FIRELINE_ROOT", str(platform))
+    at = AppTest.from_file(str(PAGES / "2_Simulation.py"), default_timeout=30)
+    at.session_state["sim_mode"] = "Single strategy"
+    at.session_state["sim_strategy"] = "risk_firebreak"
+    at = at.run()
     assert not at.exception, [e.message for e in at.exception]
     errors = " ".join(e.value for e in at.error)
     assert "results_real/risk_firebreak_" in errors

@@ -42,7 +42,7 @@ def _app(root, monkeypatch, **session):
 
 @pytest.mark.parametrize("strategy", player.STRATEGIES)
 def test_page_loads_for_each_strategy(mock_project, monkeypatch, strategy):
-    at = _app(mock_project, monkeypatch, sim_strategy=strategy)
+    at = _app(mock_project, monkeypatch, sim_mode="Single strategy", sim_strategy=strategy)
     assert not at.exception, [e.message for e in at.exception]
     assert not at.error, [e.value for e in at.error]
     cfg = _cfg(mock_project)
@@ -116,7 +116,7 @@ def test_missing_file_shows_path_and_owner_not_traceback(mock_project, tmp_path,
     rel = player.results_rel(cfg, f"{strategy}_{seed}.npz")
     (root / rel).unlink()
 
-    at = _app(root, monkeypatch)
+    at = _app(root, monkeypatch, sim_mode="Single strategy", sim_strategy=strategy)
     assert not at.exception, "the page showed a traceback"
     messages = [e.value for e in at.error]
     assert messages, "no error message shown"
@@ -139,7 +139,7 @@ def test_missing_config_shows_integration_owner(tmp_path, monkeypatch):
 def test_explainability_panel_shows_unit_decision_at_step(mock_project, monkeypatch):
     at = _app(
         mock_project, monkeypatch,
-        sim_strategy="risk_firebreak", sim_seed=7, sim_step=0, sim_explain_unit=1,
+        sim_mode="Single strategy", sim_strategy="risk_firebreak", sim_seed=7, sim_step=0, sim_explain_unit=1,
     )
     assert not at.exception, [e.message for e in at.exception]
     assert not at.error, [e.value for e in at.error]
@@ -154,7 +154,7 @@ def test_explainability_panel_shows_unit_decision_at_step(mock_project, monkeypa
 def test_explainability_panel_no_action_message(mock_project, monkeypatch):
     at = _app(
         mock_project, monkeypatch,
-        sim_strategy="none", sim_step=0, sim_explain_unit=0,
+        sim_mode="Single strategy", sim_strategy="none", sim_step=0, sim_explain_unit=0,
     )
     assert not at.exception, [e.message for e in at.exception]
     md = " ".join(m.value for m in at.markdown)

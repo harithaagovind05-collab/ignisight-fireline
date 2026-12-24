@@ -108,6 +108,53 @@ for _s in (strategy_a, strategy_b):
 if not _shift_detected:
     st.info("This scenario has no wind shift, so adaptability is not demonstrated here")
 
+# Injected wind shift (what-if) from teammate wind_override outputs (read only).
+_wo_base = ROOT.parent / "fireline" / "outputs" / "wind_override"
+_wo_summary_path = _wo_base / "summary.csv"
+_wo_wind_path = _wo_base / "wind_schedule.csv"
+if _wo_summary_path.exists() and _wo_wind_path.exists():
+    try:
+        _wo_wind = pd.read_csv(_wo_wind_path)
+        _wo_step = int(_wo_wind["shift_step"].iloc[0])
+        _wo_angle = float(_wo_wind["shift_deg"].iloc[0])
+        st.caption(f"Injected wind shift (what-if), not an organizer scenario (step {_wo_step}, angle {_wo_angle:.1f}°)")
+        _wo_summary = pd.read_csv(_wo_summary_path)
+        _show_cols = ["strategy", "seeds", "burned_mean", "burned_std",
+                      "burned_gained_before_72", "burned_gained_after_72",
+                      "not_contained_rate", "replan_events_mean"]
+        _show_cols = [c for c in _show_cols if c in _wo_summary.columns]
+        st.dataframe(_wo_summary[_show_cols], use_container_width=True)
+        # Containment sentence
+        if "not_contained_rate" in _wo_summary.columns and "strategy" in _wo_summary.columns:
+            _parts = [f"{r['strategy']} contained the fire in {1.0 - float(r['not_contained_rate']):.0%} of seeds"
+                      for _, r in _wo_summary.iterrows()]
+            st.markdown("Containment: " + "; ".join(_parts) + ".")
+        # Burned area after the shift sentence
+        if "burned_gained_after_72" in _wo_summary.columns:
+            _after = _wo_summary.set_index("strategy")["burned_gained_after_72"]
+            _stds = _wo_summary.set_index("strategy")["burned_std"] if "burned_std" in _wo_summary.columns else None
+            _gap = float(_after.max() - _after.min())
+            _spread = float(_stds.max()) if _stds is not None else 0.0
+            if _gap <= _spread:
+                _sent = "Burned area after the shift: no clear difference between strategies."
+            else:
+                _best = _after.idxmin()
+                _worst = _after.idxmax()
+                _sent = (f"Burned area after the shift: {_best} gained {_after[_best]:.1f} cells "
+                         f"vs {_worst} {_after[_worst]:.1f} cells.")
+            # Replanning help?
+            _replan_helps = False
+            for _s in list(_after.index):
+                _base = _s.replace("_replanning", "")
+                if _base in _after.index and _base != _s:
+                    if float(_after[_s]) < float(_after[_base]) - _spread:
+                        _replan_helps = True
+            if not _replan_helps and any("replan" in str(s) for s in _after.index):
+                _sent += " Replanning does not help."
+            st.markdown(_sent)
+    except Exception as _exc:  # noqa: BLE001
+        st.caption(f"Could not read wind_override outputs: {_exc}")
+
 # Burned area over time curves
 fig = go.Figure()
 for strategy in [strategy_a, strategy_b]:
@@ -156,9 +203,10 @@ for strategy in [strategy_a, strategy_b]:
     except Exception as e:
         st.sidebar.caption(f"Error computing {strategy}: {e}")
 
-theme.style_plotly(fig, height=440, margin=dict(l=54, r=18, t=28, b=46))
-fig.update_layout(xaxis_title="Step", yaxis_title="Burned cells")
-st.plotly_chart(fig, use_container_width=True)
+if _shift_detected:
+    theme.style_plotly(fig, height=440, margin=dict(l=54, r=18, t=28, b=46))
+    fig.update_layout(xaxis_title="Step", yaxis_title="Burned cells")
+    st.plotly_chart(fig, use_container_width=True)
 
 # Metrics before and after wind-shift step from config
 

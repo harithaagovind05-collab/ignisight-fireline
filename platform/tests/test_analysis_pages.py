@@ -269,7 +269,7 @@ def test_truncated_run_npz_shows_file_invalid_not_missing(mock_project, monkeypa
     path = root / rel
     path.write_bytes(path.read_bytes()[:100])
 
-    at = _run_page(root, monkeypatch, ALL_PAGES["2_Simulation"])
+    at = _run_page(root, monkeypatch, ALL_PAGES["2_Simulation"], sim_mode="Single strategy", sim_strategy=strategy)
     assert not at.exception, [e.message for e in at.exception]
     text = " ".join(e.value for e in at.error)
     assert "file invalid" in text
