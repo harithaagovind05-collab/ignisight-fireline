@@ -38,7 +38,6 @@
     "none",
     "nearest",
     "risk",
-    "priority",
     "priority_replanning"
   ],
   "git_commit": "33778720e731660972eaa6152e3b94e0b3890b6f",
@@ -67,16 +66,6 @@
     },
     {
       "strategy": "risk",
-      "seeds": 30,
-      "burned_mean": 2884.133333333333,
-      "burned_std": 757.2820152193717,
-      "burned_gained_before_72": 1782.0666666666666,
-      "burned_gained_after_72": 1102.0666666666666,
-      "not_contained_rate": 0.0,
-      "replan_events_mean": 0.0
-    },
-    {
-      "strategy": "priority",
       "seeds": 30,
       "burned_mean": 2884.133333333333,
       "burned_std": 757.2820152193717,
@@ -468,5 +457,14 @@
         ]
       }
     ]
+  },
+  "aliases": {
+    "priority": "risk"
+  },
+  "check_contract": {
+    "passed": 150,
+    "failed": 0,
+    "date": "2026-12-24",
+    "commit": "7d3e60f2a9a6c8ef99d493b247d17acca5484f4d"
   }
 }

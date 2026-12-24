@@ -84,6 +84,27 @@ try:
           f"rows 0..71 same={before_same}; "
           f"mean direction change rows 72..143={after_diff:.2f} deg")
     print(f"TOTAL: {len(files) - fails} passed, {fails} failed")
+    # Record the check result in runs_meta.json.
+    import datetime as dt
+    import json
+    import subprocess
+
+    meta_path = RUNS_DIR / "runs_meta.json"
+    if meta_path.is_file():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        try:
+            head = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True
+            ).strip()
+        except Exception:
+            head = "unknown"
+        meta["check_contract"] = {
+            "passed": len(files) - fails,
+            "failed": fails,
+            "date": dt.datetime.now(dt.timezone.utc).date().isoformat(),
+            "commit": head,
+        }
+        meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     sys.exit(1 if fails else 0)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
